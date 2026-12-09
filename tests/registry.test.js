@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import {
     buildRegistry,
     classifyFilename,
+    discoverSeasonDirs,
     parseAliases,
     parseCard,
     parseSide,
     parseThreatLevel,
+    readCardsFromDirectory,
     slugify,
 } from '../tools/build-data.mjs';
 import {
