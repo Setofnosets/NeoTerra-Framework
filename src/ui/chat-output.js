@@ -267,6 +267,23 @@ export function buildOpeningFrameText({ state, season, opening } = {}) {
     return openingText.length > 0 ? `${openingText}\n\n${kickoff}` : kickoff;
 }
 
+/**
+ * Opening directive for the Director (never shown in the chat): the season,
+ * who the player is, where, their goals, and the instruction to open the
+ * story. The "your move" kickoff lines belong to the UI, not the prompt.
+ */
+export function buildOpeningDirective({ state, season, opening = null } = {}) {
+    const lines = buildKickoffLines({ state, season, opening });
+    const facts = [
+        typeof opening?.text === 'string' ? opening.text.trim() : '',
+        lines[1] ?? '',
+        lines[2] ?? '',
+    ].filter((line) => line.length > 0);
+    facts.push('Open the season with an evocative first scene at this place and time. Introduce who is present '
+        + 'and what is at stake, then stop on a moment the player can act on. Do not act or speak for the player.');
+    return facts.join('\n');
+}
+
 /** Index of the last message in the chat array, or -1. */
 function lastIndex(messages) {
     return Array.isArray(messages) ? messages.length - 1 : -1;
@@ -297,81 +314,322 @@ function markSceneMessage(index, { retry = true } = {}) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Action messages: the chat holds narration only                      */
+/* ------------------------------------------------------------------ */
+
 /**
- * Post one scene frame, once per dedupe key.
- *
- * The frame is appended to `ctx.chat` and rendered with `ctx.addOneMessage`
- * (which only paints; ST's own send path owns generation). A repeated key posts
- * nothing, so a double `MAP_UPDATED`, a remount, or a swipe cannot duplicate
- * the frame.
- *
- * Never throws: a missing chat/addOneMessage/saveChat yields
- * `{ posted: false, reason }`.
- *
- * @returns {{ posted: boolean, index: number|null, reason?: string, deduped?: boolean }}
+ * Default player-side action line per frame kind. The line is a short user
+ * message (`*[Travel → The Old Subway]*`); the frame's facts ride along as
+ * hidden directives that only the prompt sees, and the Director narrates them.
  */
-export async function postSceneMessage(ctx, message, { dedupeKey = null, avatarUrl = null } = {}) {
-    if (!isObject(message) || typeof message.mes !== 'string') {
-        return { posted: false, index: null, reason: 'invalid-message' };
-    }
-    const payload = typeof avatarUrl === 'string' && avatarUrl.length > 0
-        ? { ...message, force_avatar: avatarUrl }
-        : message;
-    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
-    if (!messages) {
-        return { posted: false, index: null, reason: 'no-chat' };
-    }
-    const key = typeof dedupeKey === 'string' && dedupeKey.length > 0
-        ? dedupeKey
-        : sceneKeyOf(payload);
-    // Scan the current turn only (back to the last user message), not the whole
-    // history: a travel frame is often followed by its notice/description
-    // frames, and a remount must still recognise the original key. Scanning the
-    // full chat would also swallow a legitimate repeat after a new season.
-    if (key) {
-        let scanFrom = 0;
-        for (let index = messages.length - 1; index >= 0; index -= 1) {
-            if (messages[index]?.is_user === true) {
-                scanFrom = index + 1;
-                break;
-            }
-        }
-        for (let index = messages.length - 1; index >= scanFrom; index -= 1) {
-            if (sceneKeyOf(messages[index]) === key) {
-                return { posted: false, index, reason: 'duplicate', deduped: true };
-            }
-        }
-    }
+const ACTION_LABELS = Object.freeze({
+    opening: 'The story begins',
+    travel: 'Travel',
+    encounter: 'Encounter',
+    notice: 'Encounter',
+    combat: 'Combat',
+    resolution: 'The fight ends',
+    cut: 'Time passes',
+    scene: 'Scene',
+});
 
-    try {
-        messages.push(payload);
-    } catch (error) {
-        logger.warn('Could not append the Neo Terra scene frame', error);
-        return { posted: false, index: null, reason: 'append-failed' };
-    }
+/** How long to wait for more frames of the same action before narrating. */
+export const ACTION_SETTLE_MS = 350;
+
+export function formatActionLabel(label) {
+    const text = String(label ?? '').replace(/^\*?\[?/, '').replace(/\]?\*?$/, '').trim();
+    return `*[${text.length > 0 ? text : 'Action'}]*`;
+}
+
+/** The `extra.neoterra.action` record of a chat message, or null. */
+export function readActionExtra(message) {
+    const action = message?.extra?.neoterra?.action;
+    return isObject(action) ? action : null;
+}
+
+/** True for a player-side action line written by this extension. */
+export function isActionMessage(message) {
+    return message?.is_user === true && readActionExtra(message) !== null;
+}
+
+/** Index of the last message when it is an open (not yet narrated) action. */
+export function findOpenAction(messages) {
     const index = lastIndex(messages);
-
-    if (typeof ctx?.addOneMessage !== 'function') {
-        // The message is in the chat array but unrendered: a reload will show
-        // it, so this is a partial success.
-        return { posted: true, index, reason: 'not-rendered' };
+    if (index < 0) {
+        return -1;
     }
-    try {
-        ctx.addOneMessage(payload);
-    } catch (error) {
-        logger.warn('Could not render the Neo Terra scene frame', error);
-        return { posted: true, index, reason: 'render-failed' };
-    }
-    markSceneMessage(index);
+    const action = readActionExtra(messages[index]);
+    return messages[index]?.is_user === true && action?.open === true ? index : -1;
+}
 
+/**
+ * Directives the Director must honour for the next reply: every action line
+ * after the last narrator message, in order. Swipes of that reply see the same
+ * directives, because they live on the action message, not in state.
+ */
+export function collectPendingDirectives(messages) {
+    if (!Array.isArray(messages)) {
+        return [];
+    }
+    const directives = [];
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index];
+        if (!message) {
+            continue;
+        }
+        if (message.is_user !== true) {
+            if (isContextLike(message)) {
+                continue;
+            }
+            break;
+        }
+        const action = readActionExtra(message);
+        if (Array.isArray(action?.directives)) {
+            directives.unshift(...action.directives
+                .map((entry) => (typeof entry === 'string' ? entry : entry?.text))
+                .filter((text) => typeof text === 'string' && text.trim().length > 0));
+        }
+    }
+    return directives;
+}
+
+function isContextLike(message) {
+    return message?.extra?.neoterra?.context === true || message?.is_system === true;
+}
+
+function buildActionMessage(ctx, { label, kind, now = Date.now } = {}) {
+    const date = typeof now === 'function' ? now() : now;
+    const timestamp = new Date(date);
+    return {
+        name: typeof ctx?.name1 === 'string' && ctx.name1.length > 0 ? ctx.name1 : 'You',
+        is_user: true,
+        is_system: false,
+        send_date: (Number.isNaN(timestamp.getTime()) ? new Date() : timestamp).toISOString(),
+        mes: formatActionLabel(label),
+        extra: {
+            neoterra: {
+                action: { kind: kind ?? 'scene', open: true, directives: [], keys: [] },
+            },
+        },
+    };
+}
+
+async function persist(ctx) {
     try {
         const saving = typeof ctx?.saveChat === 'function' ? ctx.saveChat() : null;
         if (saving && typeof saving.then === 'function') {
             await saving;
         }
+        return true;
     } catch (error) {
-        logger.warn('Could not save the chat after posting a scene frame', error);
-        return { posted: true, index, reason: 'save-failed' };
+        logger.warn('Could not save the chat after an action', error);
+        return false;
     }
-    return { posted: true, index };
+}
+
+/**
+ * Append a new open action line (or reuse the open one). Call this before an
+ * action changes the world, so its delta anchors on the action message.
+ *
+ * @returns {Promise<{ posted: boolean, index: number|null, reason?: string }>}
+ */
+export async function beginSceneAction(ctx, { label = null, kind = 'scene', now = Date.now } = {}) {
+    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
+    if (!messages) {
+        return { posted: false, index: null, reason: 'no-chat' };
+    }
+    const open = findOpenAction(messages);
+    if (open >= 0) {
+        return { posted: false, index: open, reused: true };
+    }
+    const message = buildActionMessage(ctx, {
+        label: label ?? ACTION_LABELS[kind] ?? 'Action',
+        kind,
+        now,
+    });
+    try {
+        messages.push(message);
+    } catch (error) {
+        logger.warn('Could not append the action message', error);
+        return { posted: false, index: null, reason: 'append-failed' };
+    }
+    const index = lastIndex(messages);
+    if (typeof ctx?.addOneMessage === 'function') {
+        try {
+            ctx.addOneMessage(message);
+        } catch (error) {
+            logger.warn('Could not render the action message', error);
+            return { posted: true, index, reason: 'render-failed' };
+        }
+    } else {
+        return { posted: true, index, reason: 'not-rendered' };
+    }
+    const saved = await persist(ctx);
+    return saved ? { posted: true, index } : { posted: true, index, reason: 'save-failed' };
+}
+
+/**
+ * Remove the open action line when nothing happened (a rejected travel).
+ * Only an action with no directives is removed.
+ */
+export async function abandonSceneAction(ctx) {
+    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
+    const index = findOpenAction(messages);
+    if (index < 0) {
+        return false;
+    }
+    const action = readActionExtra(messages[index]);
+    if (Array.isArray(action?.directives) && action.directives.length > 0) {
+        return false;
+    }
+    try {
+        if (typeof ctx?.deleteLastMessage === 'function') {
+            await ctx.deleteLastMessage();
+        } else {
+            messages.pop();
+            await persist(ctx);
+        }
+        return true;
+    } catch (error) {
+        logger.warn('Could not remove the abandoned action message', error);
+        return false;
+    }
+}
+
+const pendingNarration = new WeakMap();
+
+/**
+ * Close the open action and ask the Director to narrate it. Debounced so the
+ * frames of one action (arrival, notice, ambush) become one reply.
+ */
+export function scheduleNarration(ctx, { delayMs = ACTION_SETTLE_MS, schedule = setTimeout, cancel = clearTimeout } = {}) {
+    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
+    if (!messages || typeof ctx?.generate !== 'function') {
+        return false;
+    }
+    const previous = pendingNarration.get(messages);
+    if (previous) {
+        try {
+            cancel(previous);
+        } catch {
+            // ignore
+        }
+    }
+    const handle = schedule(() => {
+        pendingNarration.delete(messages);
+        void narrateOpenAction(ctx);
+    }, delayMs);
+    pendingNarration.set(messages, handle);
+    return true;
+}
+
+/** Close the open action now and trigger one Director reply. */
+export async function narrateOpenAction(ctx) {
+    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
+    const index = findOpenAction(messages);
+    if (index < 0) {
+        return false;
+    }
+    const action = readActionExtra(messages[index]);
+    action.open = false;
+    await persist(ctx);
+    if (typeof ctx?.generate !== 'function') {
+        return false;
+    }
+    try {
+        await ctx.generate('normal');
+        return true;
+    } catch (error) {
+        logger.warn('Could not start the Director reply for an action', error);
+        return false;
+    }
+}
+
+/**
+ * Record one scene frame. The frame's text never enters the chat: it becomes a
+ * hidden directive on the open action line (posting `*[Travel]*`-style lines
+ * when no action is open), and the Director is asked to narrate once the
+ * action settles. A repeated key is a no-op.
+ *
+ * Never throws: a missing chat yields `{ posted: false, reason }`.
+ *
+ * @returns {Promise<{ posted: boolean, index: number|null, reason?: string, deduped?: boolean }>}
+ */
+export async function postSceneMessage(ctx, message, {
+    dedupeKey = null,
+    actionLabel = null,
+    narrate = true,
+} = {}) {
+    if (!isObject(message) || typeof message.mes !== 'string') {
+        return { posted: false, index: null, reason: 'invalid-message' };
+    }
+    const messages = Array.isArray(ctx?.chat) ? ctx.chat : null;
+    if (!messages) {
+        return { posted: false, index: null, reason: 'no-chat' };
+    }
+    const scene = readSceneExtra(message);
+    const kind = scene?.kind ?? 'scene';
+    const key = typeof dedupeKey === 'string' && dedupeKey.length > 0
+        ? dedupeKey
+        : sceneKeyOf(message);
+    // A key already recorded on a recent action (back to the last narrator
+    // reply and the action it answered) is a duplicate.
+    if (key) {
+        let seenNarrator = false;
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+            const entry = messages[index];
+            const action = readActionExtra(entry);
+            if (Array.isArray(action?.keys) && action.keys.includes(key)) {
+                return { posted: false, index, reason: 'duplicate', deduped: true };
+            }
+            if (sceneKeyOf(entry) === key) {
+                return { posted: false, index, reason: 'duplicate', deduped: true };
+            }
+            if (entry?.is_user !== true && !isContextLike(entry)) {
+                if (seenNarrator) {
+                    break;
+                }
+                seenNarrator = true;
+            }
+        }
+    }
+
+    let index = findOpenAction(messages);
+    let result = { posted: true, index };
+    if (index < 0) {
+        const label = actionLabel
+            ?? (typeof scene?.meta?.locationName === 'string' && kind === 'travel'
+                ? `Travel → ${scene.meta.locationName}`
+                : null);
+        result = await beginSceneAction(ctx, { label: label ?? ACTION_LABELS[kind], kind });
+        if (!result.posted && !result.reused) {
+            return result;
+        }
+        index = result.index;
+    }
+    const target = messages[index];
+    const action = readActionExtra(target);
+    const text = stripContextBlocks(message.mes);
+    if (text.length > 0) {
+        action.directives.push({ kind, text });
+    }
+    // Records other modules attach to a frame (the travel record) move to the
+    // action line, so a reload still knows where the player came from.
+    const carried = message?.extra?.neoterra;
+    if (isObject(carried)) {
+        for (const [field, value] of Object.entries(carried)) {
+            if (field !== 'scene' && field !== 'action' && value !== undefined) {
+                target.extra.neoterra[field] = value;
+            }
+        }
+    }
+    if (key) {
+        action.keys.push(key);
+    }
+    await persist(ctx);
+    if (narrate) {
+        scheduleNarration(ctx);
+    }
+    return { ...result, posted: true, index };
 }

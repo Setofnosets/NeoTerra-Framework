@@ -535,6 +535,14 @@ const HANDLERS = Object.freeze({
             }
             state.meta.timeOfDay = event.timeOfDay;
         }
+        if (event.minutesBank !== undefined) {
+            if (!Number.isFinite(event.minutesBank) || event.minutesBank < 0) {
+                fail('TICK_TIME minutesBank must be a non-negative number');
+            }
+            state.flags = isObject(state.flags) ? state.flags : {};
+            state.flags.clock = isObject(state.flags.clock) ? state.flags.clock : {};
+            state.flags.clock.minutesBank = event.minutesBank;
+        }
     },
 
     RELATIONSHIP_DELTA(state, event) {

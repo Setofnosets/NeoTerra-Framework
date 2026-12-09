@@ -547,7 +547,7 @@ test('the identity step hints at a player card only for a canon selection', () =
     assert.doesNotMatch(customMarkup, /data-neoterra-player-card-instruction/);
 });
 
-test('season start hands the opening frame back to the chat', () => {
+test('season start hands the opening to the Director as an action line', () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
     const shell = readFileSync(join(root, 'src/ui/shell.js'), 'utf8');
     const defaults = readFileSync(join(root, 'src/core/defaults.js'), 'utf8');
@@ -557,7 +557,9 @@ test('season start hands the opening frame back to the chat', () => {
     assert.match(shell, /onEntered:\s*\(result\)\s*=>/);
     assert.match(shell, /postSceneMessage\(/);
     assert.match(shell, /SCENE_KINDS\.OPENING/);
-    assert.match(shell, /buildOpeningFrameText\(/);
+    // The opening facts are a hidden directive; the Director narrates them.
+    assert.match(shell, /buildOpeningDirective\(/);
+    assert.match(shell, /story begins/);
     assert.match(shell, /closeShell\(\)/);
     assert.match(shell, /send_textarea'\)\?\.focus/);
 
@@ -566,8 +568,8 @@ test('season start hands the opening frame back to the chat', () => {
     assert.match(shell, /settings\?\.kickoff\?\.auto === true/);
     assert.match(shell, /sendChoiceText\(prompt\)/);
     assert.doesNotMatch(shell, /Generate\(/);
-    // An empty kickoff prompt must still request CYOA for the posted frame.
-    assert.match(shell, /if \(!\(auto && freshChat && prompt\.length > 0\)\)/);
+    // The legacy kickoff and frame choices only run when no action line was posted.
+    assert.match(shell, /if \(!narrated && !\(auto && freshChat && prompt\.length > 0\)\)/);
     assert.match(settingsHtml, /data-neoterra-path="kickoff\.auto"/);
     assert.match(settingsHtml, /data-neoterra-path="kickoff\.prompt"/);
 });

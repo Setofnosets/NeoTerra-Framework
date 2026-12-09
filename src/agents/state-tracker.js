@@ -133,8 +133,12 @@ export const STATE_TRACKER_SCHEMA = Object.freeze({
             },
         },
         rationale: { type: 'string', maxLength: 600 },
+        elapsedMinutes: { type: 'integer', minimum: 0, maximum: 720 },
     },
 });
+
+/** Upper bound for one message's fiction time (a long rest or journey). */
+export const MAX_ELAPSED_MINUTES = 720;
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -257,6 +261,9 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('Agenda is what the character is doing now; goals are what they are steering toward.');
     lines.push('Emit goals only when the prose shows the character choosing or abandoning a course.');
     lines.push('When you emit goals, return the complete new list (up to 5). It replaces the stored list; never invent a goal the prose does not support.');
+    lines.push('elapsedMinutes: the in-world time the latest assistant message covers. A few lines of');
+    lines.push('conversation are 1-10; a search, fight, or short errand 15-90; a rest, a long wait, or a trip');
+    lines.push('across the city several hours (max 720). Use 0 when the message only continues the same moment.');
     lines.push('Return JSON only. No prose.');
     lines.push('');
     lines.push('## Response shape');
@@ -456,6 +463,10 @@ export function normalizeStateTrackerResult({ result, state } = {}) {
         changedPaths,
         protectedPaths: [...protectedPaths],
         rationale: typeof output.rationale === 'string' ? output.rationale.slice(0, 600) : '',
+        elapsedMinutes: Number.isFinite(Number(output.elapsedMinutes)) && output.elapsedMinutes !== null
+            && output.elapsedMinutes !== ''
+            ? clamp(Math.round(Number(output.elapsedMinutes)), 0, MAX_ELAPSED_MINUTES)
+            : null,
     };
 }
 
@@ -739,6 +750,7 @@ export async function runTurnPipeline({
     message = '',
     recentMessages = [],
     tickTurns = 1,
+    elapsedMinutes = undefined,
     worldTick = null,
     onStage = null,
     log = null,
@@ -812,6 +824,58 @@ export async function runTurnPipeline({
         logWarning(log, 'Could not resolve the clock auto-hold', error);
     }
 
+    // Stage 1: the player tracker runs first: it also estimates how much
+    // fiction time the message covered, which the clock stage needs.
+    // (Formerly stage 2.) Disabled means no run call at all; a failed
+    // or aborted pass keeps the state and never blocks the later stages.
+    const enabled = settings?.agents?.stateTracker?.enabled !== false;
+    let trackerElapsedMinutes = null;
+    let trackerReport = { ran: false, reason: 'disabled' };
+    if (enabled && typeof tracker?.run === 'function') {
+        emitStage('tracker', 'start');
+        try {
+            const result = await tracker.run({
+                state: store.get(),
+                message,
+                recentMessages,
+            });
+            const applied = applyStateTrackerResult(store, result, { log });
+            trackerElapsedMinutes = Number.isFinite(result?.elapsedMinutes) ? result.elapsedMinutes : null;
+            trackerReport = {
+                ran: true,
+                applied: applied?.ok === true,
+                cleared: applied?.cleared ?? 0,
+                events: Array.isArray(result?.events) ? result.events.length : 0,
+                source: result?.source ?? null,
+                error: applied?.error ?? null,
+            };
+            if (applied?.ok !== true) {
+                errors.push({ stage: 'tracker', error: applied?.error ?? 'tracker apply failed' });
+                emitStage('tracker', 'failed', { error: applied?.error ?? 'tracker apply failed' });
+            } else {
+                emitStage('tracker', 'done', { source: result?.source ?? null });
+            }
+        } catch (error) {
+            const aborted = isAbortError(error);
+            trackerReport = {
+                ran: false,
+                reason: aborted ? 'aborted' : 'failed',
+                error: error?.message ?? String(error),
+            };
+            logWarning(log, 'Player tracker pass failed; state unchanged', error);
+            errors.push({
+                stage: 'tracker',
+                error: error?.message ?? String(error),
+            });
+            emitStage('tracker', 'failed', { error: error?.message ?? String(error) });
+        }
+    } else if (enabled) {
+        trackerReport = { ran: false, reason: 'no-tracker' };
+        emitStage('tracker', 'skipped', { reason: 'no-tracker' });
+    } else {
+        emitStage('tracker', 'skipped', { reason: 'disabled' });
+    }
+
     // Stage 1: advance the world clock once per genuine assistant turn. An
     // automatic turn uses the clock-aware payload; an explicit multi-turn tick
     // keeps its exact length.
@@ -820,10 +884,24 @@ export async function runTurnPipeline({
         emitStage('clock', 'start', { turns: tickTurns });
         try {
             const current = store.get();
+            // Story time (default): the clock moves by what the message covered,
+            // not by one slot per message. An explicit hint (an arrival the
+            // travel already timed) wins over the tracker's estimate.
+            const storyTime = settings?.clock?.storyTime !== false;
+            const fallbackMinutes = Number.isFinite(Number(settings?.clock?.minutesPerMessage))
+                ? Number(settings.clock.minutesPerMessage)
+                : 10;
+            const minutes = elapsedMinutes ?? trackerElapsedMinutes ?? fallbackMinutes;
             const tick = tickTurns === 1
-                ? buildClockTurn({ state: current, settings })
+                ? buildClockTurn({
+                    state: current,
+                    settings,
+                    ...(storyTime ? { elapsedMinutes: minutes } : {}),
+                })
                 : buildClockTick({ state: current, settings, turns: tickTurns });
             store.dispatch(tick);
+            // The world tick measures elapsed fiction time itself, so it runs
+            // after every successful clock stage (a zero-time turn is a no-op).
             ticked = true;
             emitStage('clock', 'done');
         } catch (error) {
@@ -891,54 +969,6 @@ export async function runTurnPipeline({
         }
     } else {
         emitStage('pacing', 'skipped', { reason: 'disabled' });
-    }
-
-    // Stage 2: the player tracker. Disabled means no run call at all; a failed
-    // or aborted pass keeps the state and never blocks the later stages.
-    const enabled = settings?.agents?.stateTracker?.enabled !== false;
-    let trackerReport = { ran: false, reason: 'disabled' };
-    if (enabled && typeof tracker?.run === 'function') {
-        emitStage('tracker', 'start');
-        try {
-            const result = await tracker.run({
-                state: store.get(),
-                message,
-                recentMessages,
-            });
-            const applied = applyStateTrackerResult(store, result, { log });
-            trackerReport = {
-                ran: true,
-                applied: applied?.ok === true,
-                cleared: applied?.cleared ?? 0,
-                events: Array.isArray(result?.events) ? result.events.length : 0,
-                source: result?.source ?? null,
-                error: applied?.error ?? null,
-            };
-            if (applied?.ok !== true) {
-                errors.push({ stage: 'tracker', error: applied?.error ?? 'tracker apply failed' });
-                emitStage('tracker', 'failed', { error: applied?.error ?? 'tracker apply failed' });
-            } else {
-                emitStage('tracker', 'done', { source: result?.source ?? null });
-            }
-        } catch (error) {
-            const aborted = isAbortError(error);
-            trackerReport = {
-                ran: false,
-                reason: aborted ? 'aborted' : 'failed',
-                error: error?.message ?? String(error),
-            };
-            logWarning(log, 'Player tracker pass failed; state unchanged', error);
-            errors.push({
-                stage: 'tracker',
-                error: error?.message ?? String(error),
-            });
-            emitStage('tracker', 'failed', { error: error?.message ?? String(error) });
-        }
-    } else if (enabled) {
-        trackerReport = { ran: false, reason: 'no-tracker' };
-        emitStage('tracker', 'skipped', { reason: 'no-tracker' });
-    } else {
-        emitStage('tracker', 'skipped', { reason: 'disabled' });
     }
 
     // Stage 3: the storyline keeps its own cadence inside `initiative`.

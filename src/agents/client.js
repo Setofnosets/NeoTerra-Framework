@@ -203,6 +203,17 @@ export function collectCompletionText(response) {
 /**
  * Create an agent client. All dependencies are injectable for tests.
  */
+/**
+ * Set when the main chat-completions route fails for a non-abort reason; later
+ * calls in this session go straight to the next route. Reset by a reload.
+ */
+let mainRouteFailed = false;
+
+/** For tests: forget a recorded main-route failure. */
+export function resetMainRouteHealth() {
+    mainRouteFailed = false;
+}
+
 export function createAgentClient(options = {}) {
     const {
         ctx,
@@ -548,6 +559,10 @@ export function createAgentClient(options = {}) {
             );
         }
 
+        function isAbortLike(error) {
+            return error?.name === 'AbortError' || error instanceof AgentAbortedError;
+        }
+
         function buildRoutes(attemptConfig) {
             if (typeof transport === 'function') {
                 return [{ kind: 'transport' }];
@@ -560,7 +575,10 @@ export function createAgentClient(options = {}) {
             ) {
                 routes.push({ kind: 'profile' });
             }
-            if (typeof ctx?.ChatCompletionService?.processRequest === 'function') {
+            const chatCompletionApi = ctx?.mainApi === undefined || ctx?.mainApi === 'openai';
+            if (typeof ctx?.ChatCompletionService?.processRequest === 'function'
+                && chatCompletionApi
+                && !mainRouteFailed) {
                 routes.push({ kind: 'main' });
             }
             if (resolveGenerateRaw() !== null) {
@@ -617,15 +635,39 @@ export function createAgentClient(options = {}) {
             }
 
             if (route.kind === 'main') {
-                return ctx.ChatCompletionService.processRequest(
-                    {
-                        stream: false,
-                        messages,
-                        max_tokens: routeConfig.maxTokens,
-                        model: routeConfig.model || undefined,
-                    },
-                    { signal, presetName: undefined },
-                );
+                // The chat-completions endpoint needs the source and model of
+                // the main connection; without them every call is an HTTP 400.
+                const cc = ctx?.chatCompletionSettings ?? {};
+                let mainModel;
+                try {
+                    mainModel = typeof ctx?.getChatCompletionModel === 'function'
+                        ? ctx.getChatCompletionModel()
+                        : undefined;
+                } catch {
+                    mainModel = undefined;
+                }
+                try {
+                    return await ctx.ChatCompletionService.processRequest(
+                        {
+                            stream: false,
+                            messages,
+                            max_tokens: routeConfig.maxTokens,
+                            temperature: routeConfig.temperature,
+                            model: routeConfig.model || mainModel || undefined,
+                            chat_completion_source: cc.chat_completion_source || undefined,
+                            custom_url: cc.custom_url || undefined,
+                            reverse_proxy: cc.reverse_proxy || undefined,
+                            proxy_password: cc.proxy_password || undefined,
+                        },
+                        { signal, presetName: undefined },
+                    );
+                } catch (error) {
+                    if (!isAbortLike(error)) {
+                        // Do not pay for a failing route on every later call.
+                        mainRouteFailed = true;
+                    }
+                    throw error;
+                }
             }
 
             const raw = resolveGenerateRaw();

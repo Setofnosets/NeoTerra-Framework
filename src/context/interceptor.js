@@ -13,6 +13,8 @@ import { createLogger } from '../core/logger.js';
 import { getSettings } from '../core/settings.js';
 import { loadRegistry } from '../data/registry.js';
 import { renderContext } from './renderer.js';
+import { waitForWorldIdle } from '../core/turn-barrier.js';
+import { collectPendingDirectives } from '../ui/chat-output.js';
 
 export const INTERCEPTOR_GLOBAL_NAME = 'neoTerraGenerateInterceptor';
 export const CONTEXT_MESSAGE_NAME = 'Neo Terra';
@@ -156,6 +158,8 @@ export function createGenerationInterceptor(options = {}) {
         getSeason = defaultGetSeason,
         getRegistry = defaultGetRegistry,
         render = renderContext,
+        waitForIdle = waitForWorldIdle,
+        idleTimeoutMs = 20000,
         log = logger,
     } = options;
 
@@ -170,6 +174,16 @@ export function createGenerationInterceptor(options = {}) {
             return;
         }
         let settings;
+        // The previous turn's trackers (or a travel) may still be writing the
+        // world: never narrate from a half-updated state.
+        try {
+            const settled = await waitForIdle(idleTimeoutMs);
+            if (settled === false) {
+                log.warn('World update still running; narrating from the current state');
+            }
+        } catch (error) {
+            log.debug?.('Waiting for the world update failed', error);
+        }
         try {
             const ctx = getContext();
             settings = readSettings(ctx);
@@ -185,16 +199,75 @@ export function createGenerationInterceptor(options = {}) {
                 registry,
             });
             const depth = settings?.context?.depth ?? DEFAULT_CONTEXT_DEPTH;
-            injectContextPrompt(chat, result?.text ?? '', {
+            // Legacy chats still hold templated "Neo Terra" frames; the model
+            // copies their headers, so they never reach the prompt.
+            stripLegacySceneFrames(chat);
+            const contextText = typeof result?.text === 'string' && result.text.trim().length > 0
+                ? `${result.text}\n\n${NARRATION_RULES}`
+                : '';
+            injectContextPrompt(chat, contextText, {
                 depth,
                 generation: type,
             });
+            injectDirectives(chat, collectPendingDirectives(ctx?.chat ?? chat), { generation: type });
         } catch (error) {
             // Never abort a generation because context rendering failed.
             log.warn('Context injection failed; generation continues', error);
             stripContextPrompt(chat);
         }
     };
+}
+
+/** Standing output rules: the chat is narration only. */
+export const NARRATION_RULES = [
+    '[NEOTERRA_RULES]',
+    'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
+    'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
+    'The framework shows game information in its own interface; you turn the facts above into prose.',
+].join('\n');
+
+/** Remove templated scene frames (pre-1.4 chats) from the prompt copy. */
+export function stripLegacySceneFrames(chat) {
+    if (!Array.isArray(chat)) {
+        return 0;
+    }
+    let removed = 0;
+    for (let index = chat.length - 1; index >= 0; index -= 1) {
+        const scene = chat[index]?.extra?.neoterra?.scene;
+        if (scene && typeof scene === 'object' && chat[index]?.is_user !== true) {
+            chat.splice(index, 1);
+            removed += 1;
+        }
+    }
+    return removed;
+}
+
+/**
+ * Insert the pending action directives right before the reply (depth 0). The
+ * block is marked like the context block, so a later pass strips it.
+ */
+export function injectDirectives(chat, directives, { generation = null } = {}) {
+    if (!Array.isArray(chat) || !Array.isArray(directives) || directives.length === 0) {
+        return null;
+    }
+    const text = [
+        '[NEOTERRA_DIRECTIVE]',
+        'The player just took the action in the last bracketed line. These facts are already true in the world.',
+        'Narrate them now, in your own voice, from the player character\'s point of view, and end on a situation',
+        'the player can respond to. Do not repeat the bracketed line or these notes verbatim.',
+        ...directives.map((entry) => `- ${String(entry).trim().replace(/\n+/g, ' ')}`),
+    ].join('\n');
+    const message = {
+        name: CONTEXT_MESSAGE_NAME,
+        mes: text,
+        is_user: false,
+        extra: {
+            type: 'narrator',
+            neoterra: { context: true, directive: true, generation, version: 1 },
+        },
+    };
+    chat.push(message);
+    return message;
 }
 
 /** Singleton referenced by `manifest.json`. */

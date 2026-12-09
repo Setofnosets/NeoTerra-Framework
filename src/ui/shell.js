@@ -52,7 +52,16 @@ import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
-import { getSharedWorldStateStore, releaseSharedWorldStateStore, loadWorldStateFromMetadata, WAL_PREFIX } from '../state/store.js';
+import {
+    getSharedWorldStateStore,
+    releaseSharedWorldStateStore,
+    loadWorldStateFromMetadata,
+    onSharedStoreCreated,
+    peekSharedWorldStateStore,
+    WAL_PREFIX,
+} from '../state/store.js';
+import { createTimelineController } from '../state/timeline-controller.js';
+import { trackWorldWork } from '../core/turn-barrier.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
@@ -106,6 +115,7 @@ import {
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
+    buildOpeningDirective,
     buildOpeningSceneKey,
     buildSceneChatMessage,
     buildSceneKey,
@@ -113,6 +123,9 @@ import {
     buildTravelSceneKey,
     hasStoryHistory,
     postSceneMessage,
+    beginSceneAction,
+    abandonSceneAction,
+    isActionMessage,
 } from './chat-output.js';
 import {
     applySceneDecorations,
@@ -198,6 +211,100 @@ let timelinePending = false;
 /** Per-message gate and serialized queue for the assistant-turn pipeline. */
 const turnGate = createTurnGate();
 let turnQueue = Promise.resolve();
+
+/* ------------------------------------------------------------------ */
+/* World timeline (message-anchored deltas, rollback)                  */
+/* ------------------------------------------------------------------ */
+
+let worldTimeline = null;
+let offSharedStoreCreated = null;
+let timelineSubscriptions = [];
+
+function startWorldTimeline(context) {
+    stopWorldTimeline();
+    worldTimeline = createTimelineController({
+        getContext: () => refreshContext() ?? context,
+        getChatId: (live) => currentChatId(live),
+        log: logger,
+        onRollback: ({ reason }) => handleWorldRollback(reason),
+    });
+    offSharedStoreCreated = onSharedStoreCreated((chatId, store) => {
+        worldTimeline?.offerStore(chatId, store);
+    });
+    attachWorldTimeline(context);
+    const eventSource = context?.eventSource;
+    const types = context?.eventTypes ?? {};
+    if (typeof eventSource?.on !== 'function') {
+        return;
+    }
+    const subscribe = (event, handler) => {
+        if (!event) {
+            return;
+        }
+        try {
+            eventSource.on(event, handler);
+            timelineSubscriptions.push({ eventSource, event, handler });
+        } catch (error) {
+            logger.debug(`Could not subscribe to ${event}`, error);
+        }
+    };
+    subscribe(types.MESSAGE_SWIPED ?? 'message_swiped', () => worldTimeline?.rollback('swipe'));
+    subscribe(types.MESSAGE_DELETED ?? 'message_deleted', () => worldTimeline?.rollback('delete'));
+    subscribe(types.MESSAGE_SWIPE_DELETED ?? 'message_swipe_deleted', () => worldTimeline?.rollback('swipe-delete'));
+    subscribe(types.MESSAGE_EDITED ?? 'message_edited', (messageId) => {
+        const live = refreshContext();
+        const messages = Array.isArray(live?.chat) ? live.chat : [];
+        const index = Number(messageId);
+        const message = messages[index];
+        // An edited narrator reply is re-read: revert its changes, then run
+        // the turn again against the new text.
+        if (message && message.is_user !== true && index === messages.length - 1
+            && worldTimeline?.wasTurnProcessed(index)) {
+            worldTimeline.revertLast('edit');
+            void enqueueAssistantTurn(message, index, live);
+        }
+    });
+}
+
+function attachWorldTimeline(context) {
+    if (!worldTimeline) {
+        return;
+    }
+    try {
+        worldTimeline.attach(peekSharedWorldStateStore(currentChatId(context)));
+    } catch (error) {
+        logger.warn('Could not attach the world timeline', error);
+    }
+}
+
+function stopWorldTimeline() {
+    for (const { eventSource, event, handler } of timelineSubscriptions) {
+        try {
+            (eventSource.removeListener ?? eventSource.off)?.call(eventSource, event, handler);
+        } catch {
+            // ignore
+        }
+    }
+    timelineSubscriptions = [];
+    offSharedStoreCreated?.();
+    offSharedStoreCreated = null;
+    worldTimeline?.detach();
+    worldTimeline = null;
+}
+
+/** The world was rebuilt from the timeline (swipe/delete/edit): repaint. */
+function handleWorldRollback(reason) {
+    const live = refreshContext();
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'rollback', cause: reason });
+    try {
+        mapRuntime?.panelRef?.refresh?.();
+    } catch (error) {
+        logger.debug('Map refresh after rollback failed', error);
+    }
+    clockChip?.refresh?.();
+    refreshHud(live);
+    void refreshInteractionUi(live);
+}
 
 function hasDom() {
     return typeof document !== 'undefined' && typeof window !== 'undefined';
@@ -555,10 +662,16 @@ async function handleSeasonEntered(result) {
     // store; drop the cached runtimes so the map, choices, and turn pipeline
     // read the new season instead of writing the previous document back.
     invalidateChatRuntimes(live);
+    // The new season is the timeline's base: earlier messages carry no world.
+    const seededState = result?.state ?? live?.chatMetadata?.neoterra?.worldState ?? null;
+    if (worldTimeline && seededState) {
+        worldTimeline.resetBase(seededState, live.chat.length);
+        attachWorldTimeline(live);
+    }
     const key = buildOpeningSceneKey({ chatId, seasonId, turn });
     const message = buildSceneChatMessage({
         kind: SCENE_KINDS.OPENING,
-        text: buildOpeningFrameText({
+        text: buildOpeningDirective({
             state: result?.state ?? null,
             season: live?.chatMetadata?.neoterra?.seasonDefinition ?? null,
             opening: result?.opening ?? null,
@@ -574,12 +687,15 @@ async function handleSeasonEntered(result) {
         logger.warn('Chat changed during season start; skipping the opening frame');
         return null;
     }
+    const openingPlayer = result?.opening?.playerName ?? result?.state?.player?.displayName ?? null;
+    const openingPlace = result?.opening?.locationName ?? null;
     const posted = await postSceneMessage(live, message, {
         dedupeKey: key,
-        avatarUrl: resolveSceneAvatar(live),
+        actionLabel: openingPlayer && openingPlace
+            ? `${openingPlayer}'s story begins — ${openingPlace}`
+            : 'The story begins',
     });
     if (posted.posted || posted.deduped) {
-        decorateSceneAt(live, posted.index);
         closeShell();
     }
     document.getElementById('send_textarea')?.focus?.();
@@ -616,10 +732,14 @@ async function handleSeasonEntered(result) {
     // With an immediate auto-kickoff the narrator's reply owns the choices;
     // requesting them for the frame too would flash and then replace chips.
     // An empty kickoff prompt still only posts the frame, so it keeps chips.
-    if (!(auto && freshChat && prompt.length > 0)) {
+    // The opening is narrated by the Director; its reply runs the turn
+    // pipeline and requests choices. A legacy auto-kickoff would collide with
+    // that generation, so it only runs when no action line was posted.
+    const narrated = Number.isInteger(index) && isActionMessage(live?.chat?.[index]);
+    if (!narrated && !(auto && freshChat && prompt.length > 0)) {
         await requestChoicesFor(live, index);
     }
-    if (auto && freshChat && prompt.length > 0) {
+    if (!narrated && auto && freshChat && prompt.length > 0) {
         // A chat switch during the awaited save must not send into the new chat.
         if (currentChatId(refreshContext() ?? live) !== chatId) {
             logger.warn('Chat changed before the auto-kickoff; skipping the send');
@@ -633,6 +753,10 @@ async function handleSeasonEntered(result) {
 
 async function requestChoicesFor(live, messageIndex, { mode = null } = {}) {
     if (!Number.isInteger(messageIndex) || messageIndex < 0) {
+        return null;
+    }
+    // An action line is answered by the Director; choices follow that reply.
+    if (isActionMessage(live?.chat?.[messageIndex])) {
         return null;
     }
     const runtime = await refreshInteractionUi(live);
@@ -1784,7 +1908,17 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         return { ok: false, reason: 'chat-changed' };
     }
     const beforeTravel = snapshotWorldState(runtime.store.get());
-    const result = await travel.travel({ to });
+    // Post the player's action line first so the move (and everything the
+    // travel agents write) is anchored to it: deleting the line undoes the trip.
+    const destination = runtime.store.get()?.locations?.[to]?.name ?? to;
+    const actionContext = refreshContext() ?? context;
+    if (runtime.store.get()?.scene?.locationId !== to) {
+        await beginSceneAction(actionContext, { kind: 'travel', label: `Travel → ${destination}` });
+    }
+    const result = await trackWorldWork(travel.travel({ to }));
+    if (!result.ok || result.alreadyThere === true) {
+        await abandonSceneAction(refreshContext() ?? context);
+    }
     if (!result.ok) {
         logger.info('Travel rejected', { reason: result.reason, message: result.message });
         bus.emit(EVENTS.MAP_UPDATED, { travel: result });
@@ -1864,9 +1998,11 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
             announce();
             return { ok: true, result, posted: null, alreadyThere: true };
         }
+        // The Director narrates the arrival from the directives; the separate
+        // scene-describer frame is no longer posted.
         const posted = await postTravelOutcome(context, runtime, result, {
             onPosted: announce,
-            describer: resolveSceneDescriber(runtime, live),
+            describer: null,
         })
             .catch((error) => {
                 // The move is already committed. A save/post failure must not
@@ -3028,8 +3164,11 @@ async function handleEncounterAction(actionId) {
     }
 
     if (actionId === 'engage') {
+        // Anchor the fight on the player's action line (deleting it undoes it).
+        await beginSceneAction(live, { kind: 'combat', label: 'Engage' });
         const outcome = await engageEncounterWithRuntime(runtime, live, model.encounter);
         if (!outcome.ok) {
+            await abandonSceneAction(refreshContext() ?? live);
             encounterBar?.setStatus(outcome.message, 'error');
             return;
         }
@@ -3260,6 +3399,13 @@ function abortStaleTurnRuntime(chatId) {    if (!chatId) {
     turnGate.reset();
 }
 
+/** True when the reply answers an action line whose time is already spent. */
+function answersTimedAction(messages, messageIndex) {
+    const previous = Array.isArray(messages) ? messages[messageIndex - 1] : null;
+    const kind = previous?.extra?.neoterra?.action?.kind;
+    return isActionMessage(previous) && (kind === 'opening' || kind === 'travel');
+}
+
 async function handleAssistantMessage(message, messageIndex, context = null) {
     const live = context ?? refreshContext();
     // A queued turn may run after a chat switch; never apply it to the new chat.
@@ -3280,11 +3426,20 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
     }
     // A swipe or a re-render of the same message is not a new turn: only a
     // genuinely new assistant message ticks the clock and runs the trackers.
-    const isNewTurn = turnGate.accept({
-        chatId,
-        messageIndex,
-        identity: messageTurnIdentity(message),
-    });
+    // A swipe that already ran (swiping back) is not a new turn; a fresh swipe
+    // was rolled back by the timeline and runs again. Without a timeline the
+    // in-memory gate keeps the old behaviour.
+    const isNewTurn = worldTimeline
+        ? !worldTimeline.wasTurnProcessed(messageIndex)
+            && messageIndex === (Array.isArray(live?.chat) ? live.chat.length - 1 : messageIndex)
+        : turnGate.accept({
+            chatId,
+            messageIndex,
+            identity: messageTurnIdentity(message),
+        });
+    if (isNewTurn) {
+        worldTimeline?.markTurnProcessed(messageIndex);
+    }
     let turnResult = null;
     let status = null;
     if (isNewTurn) {
@@ -3292,7 +3447,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         const beforeState = snapshotWorldState(runtime.store.get());
         status = beginTurnStatus();
         try {
-            turnResult = await runTurnPipeline({
+            turnResult = await trackWorldWork(runTurnPipeline({
                 store: runtime.store,
                 tracker: runtime.tracker,
                 initiative: runtime.initiative,
@@ -3301,10 +3456,13 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 message: typeof message?.mes === 'string' ? message.mes : '',
                 recentMessages: recentMessagesBefore(messages, messageIndex),
                 tickTurns: 1,
+                // An opening or an arrival was already timed by the action
+                // that produced it; its narration costs no extra time.
+                elapsedMinutes: answersTimedAction(messages, messageIndex) ? 0 : undefined,
                 worldTick: runtime.worldTick,
                 onStage: (event) => status?.event(event),
                 log: (m, e) => logger.warn(m, e),
-            });
+            }));
         } catch (error) {
             status?.finish({ errors: [{ stage: 'pipeline', error: error?.message ?? String(error) }] });
             throw error;
@@ -3863,6 +4021,7 @@ function exposeDebugApi(context) {
         openPalette: openCommandPalette,
         refreshWorld: () => {
             invalidateChatRuntimes(context);
+            attachWorldTimeline(refreshContext() ?? context);
             bus.emit(EVENTS.MAP_UPDATED, { reason: 'world-refresh' });
             return true;
         },
@@ -3912,6 +4071,7 @@ export async function initialize(options = {}) {
             log: (message, error) => logger.warn(message, error),
         });
         subscribeChatChanges(ctx);
+        startWorldTimeline(ctx);
         subscribeInteractionEvents(ctx);
         subscribeSceneRendering(ctx);
         window.setTimeout(() => decorateSceneFrames(refreshContext()), 250);
@@ -3976,6 +4136,8 @@ function subscribeChatChanges(context) {
     }
     const handler = () => {
         disposeChatRuntimes();
+        // A loaded or branched chat is rebuilt from its own timeline.
+        attachWorldTimeline(refreshContext() ?? context);
         disposeTurnSurfaces();
         disposeCommandPalette();
         closeWindowLayer();
@@ -4065,6 +4227,7 @@ export function dispose() {
 
     unregisterSlashCommand(ctx);
     unregisterCombatIntegrations({ ctx });
+    stopWorldTimeline();
     unsubscribeChatChanges();
     unsubscribeInteractionEvents();
     unsubscribeSceneRendering();

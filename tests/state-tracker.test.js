@@ -423,7 +423,7 @@ test('the sheet reflects state without a reload', () => {
     assert.match(renderPlayerPanelMarkup(after), /12\/100/);
 });
 
-test('the turn pipeline ticks, tracks, advances the storyline, then refreshes the cast', async () => {
+test('the turn pipeline tracks, ticks, advances the storyline, then refreshes the cast', async () => {
     const store = makeStore('s1');
     const startTurn = store.get().meta.turn;
     const order = [];
@@ -437,7 +437,9 @@ test('the turn pipeline ticks, tracks, advances the storyline, then refreshes th
     const tracker = {
         run: async ({ state }) => {
             order.push('tracker');
-            assert.equal(state.meta.turn, startTurn + 1);
+            // The tracker reads the message before the clock moves: it also
+            // estimates the elapsed time the clock stage then applies.
+            assert.equal(state.meta.turn, startTurn);
             return normalizeStateTrackerResult({
                 result: trackerResult({
                     changes: [{ path: 'stamina.current', value: 64, reason: 'Took a hit' }],
@@ -470,7 +472,7 @@ test('the turn pipeline ticks, tracks, advances the storyline, then refreshes th
         message: 'A blow lands.',
     });
 
-    assert.deepEqual(order, ['tick', 'tracker', 'initiative', 'cast']);
+    assert.deepEqual(order, ['tracker', 'tick', 'initiative', 'cast']);
     assert.equal(result.ok, true);
     assert.equal(result.ticked, true);
     assert.equal(result.turn, startTurn + 1);
@@ -704,12 +706,12 @@ test('a failed clock tick is recorded and the player tracker still runs', async 
     assert.ok(result.errors.some((entry) => entry.stage === 'tick'));
 });
 
-test('an unheld turn advances the slot and date once', async () => {
+test('legacy clock: an unheld turn advances the slot and date once', async () => {
     const store = makeStore('s1');
     const before = store.get();
     const result = await runTurnPipeline({
         store,
-        getSettings: () => ({ clock: { enabled: true } }),
+        getSettings: () => ({ clock: { enabled: true, storyTime: false } }),
         log: () => {},
     });
     const after = store.get();
@@ -761,7 +763,7 @@ test('a disabled clock leaves the date and slot byte-identical', async () => {
 test('the encounter auto-hold is set and released per settings', async () => {
     const store = makeStore('s1');
     const before = store.get();
-    const settings = { clock: { enabled: true, autoHold: { encounter: true } } };
+    const settings = { clock: { enabled: true, storyTime: false, autoHold: { encounter: true } } };
     const withEncounter = {
         encounter: { characterIds: ['s1.vaiva.colorgarde'], locationId: before.scene.locationId },
         refreshCast: async () => ({ applied: [] }),
@@ -807,7 +809,7 @@ test('the cast refresh still runs while time is held', async () => {
     assert.ok(result.cast);
 });
 
-test('the world tick runs after the clock and before the player tracker', async () => {
+test('the world tick runs after the clock; the tracker reads the pre-tick world', async () => {
     const store = makeStore('s1dark');
     const worldTick = createWorldTick({
         store,
@@ -844,8 +846,9 @@ test('the world tick runs after the clock and before the player tracker', async 
     assert.equal(result.worldTick.ran, true);
     assert.equal(result.worldTick.reason, 'ok');
     assert.equal(result.worldTick.summary.appliedDays, 1);
-    // The tracker saw the post-tick faction influence (85 + 1.0/day).
-    assert.equal(seenInfluence, 86);
+    // The tracker runs first (it times the message), so it saw the influence
+    // before the day's tick; the tick then applied +1.0/day.
+    assert.equal(seenInfluence, 85);
     assert.equal(store.get().factions.clarity.influence, 86);
     assert.equal(result.tracker.ran, true);
 });
@@ -981,4 +984,47 @@ test('a long scene reaches the cut level through the real pipeline stage', async
     assert.equal(result.pacing.level, 'cut');
     assert.equal(store.get().flags.pacing.sceneStartedTurn, 0);
     assert.equal(store.get().flags.pacing.sceneLocationId, store.get().scene.locationId);
+});
+
+
+test('story time: a short exchange banks minutes; a long one moves the clock', async () => {
+    const store = makeStore('s1');
+    const before = store.get();
+    const settings = () => ({ clock: { enabled: true } });
+    const trackerFor = (minutes) => ({
+        run: async ({ state }) => ({
+            ...normalizeStateTrackerResult({ result: { ...trackerResult(), elapsedMinutes: minutes }, state }),
+            source: 'agent',
+        }),
+    });
+
+    await runTurnPipeline({ store, tracker: trackerFor(5), getSettings: settings, log: () => {} });
+    assert.equal(store.get().meta.timeOfDay, before.meta.timeOfDay, 'a few lines of talk do not move the slot');
+    assert.equal(store.get().meta.storyTurn, before.meta.storyTurn);
+    assert.equal(store.get().meta.turn, before.meta.turn + 1, 'the mechanical turn still counts');
+    assert.equal(store.get().flags.clock.minutesBank, 5);
+
+    await runTurnPipeline({ store, tracker: trackerFor(300), getSettings: settings, log: () => {} });
+    assert.equal(store.get().meta.storyTurn, before.meta.storyTurn + 1, 'a long search passes one slot');
+    assert.notEqual(store.get().meta.timeOfDay, before.meta.timeOfDay);
+    assert.equal(store.get().flags.clock.minutesBank, 305 - 288);
+});
+
+test('story time: an explicit hint wins over the tracker, and no tracker uses the per-message default', async () => {
+    const store = makeStore('s1');
+    const before = store.get();
+    await runTurnPipeline({
+        store,
+        tracker: { run: async ({ state }) => ({ ...normalizeStateTrackerResult({ result: { ...trackerResult(), elapsedMinutes: 600 }, state }) }) },
+        elapsedMinutes: 0,
+        getSettings: () => ({ clock: { enabled: true } }),
+        log: () => {},
+    });
+    assert.equal(store.get().meta.storyTurn, before.meta.storyTurn, 'an arrival already timed by travel costs nothing');
+    await runTurnPipeline({
+        store,
+        getSettings: () => ({ clock: { enabled: true, minutesPerMessage: 288 } }),
+        log: () => {},
+    });
+    assert.equal(store.get().meta.storyTurn, before.meta.storyTurn + 1);
 });

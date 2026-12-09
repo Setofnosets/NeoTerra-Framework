@@ -59,6 +59,13 @@ export const DEFAULT_SETTINGS = freezeDeep({
     // in-game date and slot.
     clock: {
         enabled: true,
+        // Story time: the State Tracker estimates how many minutes each reply
+        // covers and the clock moves only when a slot's worth has passed, so
+        // talking is cheap and searching, resting, or travelling costs time.
+        // Off restores the old rule of one slot per message.
+        storyTime: true,
+        // Used when the tracker is off or gives no estimate.
+        minutesPerMessage: 10,
         slotsPerDay: 5,
         timeOfDayStart: 'evening',
         autoHold: { combat: true, encounter: false, beat: false },

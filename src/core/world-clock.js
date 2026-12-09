@@ -192,18 +192,56 @@ export function slotsPerDay(settings) {
  * `turns: 1` always advances the mechanical clock; `storyTurns` decides
  * whether fiction time moves.
  */
-export function buildClockTurn({ state, settings } = {}) {
+/** Fiction minutes in one time slot (a day split into the slot list). */
+export function slotMinutes() {
+    return Math.round(1440 / DEFAULT_SLOTS_PER_DAY);
+}
+
+/** Minutes banked toward the next slot. */
+export function getMinutesBank(state) {
+    const bank = Number(state?.flags?.clock?.minutesBank);
+    return Number.isFinite(bank) && bank > 0 ? bank : 0;
+}
+
+/**
+ * One assistant turn. Without `elapsedMinutes` this is the legacy rule (one
+ * slot per message). With it, time follows the story: the minutes are banked
+ * and a slot passes only when the bank fills, so a conversation is cheap and a
+ * long search or a rest moves the clock.
+ */
+export function buildClockTurn({ state, settings, elapsedMinutes = undefined } = {}) {
     if (!clockEnabled(settings)) {
         return { type: 'TICK_TIME', turns: 1 };
     }
     if (isClockHeld(state)) {
         return { type: 'TICK_TIME', turns: 1, storyTurns: 0 };
     }
+    let slots = 1;
+    let minutesBank;
+    if (elapsedMinutes !== undefined && elapsedMinutes !== null) {
+        const minutes = Number.isFinite(Number(elapsedMinutes)) ? Math.max(0, Number(elapsedMinutes)) : 0;
+        const total = getMinutesBank(state) + minutes;
+        slots = Math.floor(total / slotMinutes());
+        minutesBank = Math.round(total - slots * slotMinutes());
+    }
+    if (slots <= 0) {
+        return { type: 'TICK_TIME', turns: 1, storyTurns: 0, minutesBank };
+    }
     const advanced = advanceClock({
         date: state?.meta?.inGameDate ?? null,
         timeOfDay: state?.meta?.timeOfDay ?? DEFAULT_SLOT,
-        turns: 1,
+        turns: slots,
     });
+    if (minutesBank !== undefined) {
+        return {
+            type: 'TICK_TIME',
+            turns: 1,
+            storyTurns: slots,
+            date: advanced.date,
+            timeOfDay: advanced.timeOfDay,
+            minutesBank,
+        };
+    }
     return {
         type: 'TICK_TIME',
         turns: 1,

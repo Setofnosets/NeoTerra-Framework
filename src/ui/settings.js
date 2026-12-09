@@ -38,6 +38,7 @@ import {
 } from '../core/settings.js';
 import { downloadJson } from './download.js';
 import { createWorldStateStore } from '../state/store.js';
+import { writeTimeline } from '../state/timeline.js';
 import { migrateWorldState } from '../state/migrations.js';
 import { cloneWorldState, validateWorldState } from '../state/world-state.js';
 import { seasonWorldBookName } from '../flows/season-start.js';
@@ -1345,6 +1346,12 @@ async function importWorld(ctx, root, file) {
         });
         store.replace(live.chatMetadata.neoterra.worldState);
         store.flush();
+        // The imported world is the new timeline base: earlier messages no
+        // longer replay into it.
+        writeTimeline(live.chatMetadata, {
+            base: live.chatMetadata.neoterra.worldState,
+            baseIndex: Array.isArray(live.chat) ? live.chat.length : 0,
+        });
         live?.saveMetadataDebounced?.();
     } catch (error) {
         logger.warn('Could not write the imported world', error);
