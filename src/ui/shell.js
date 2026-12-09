@@ -61,7 +61,8 @@ import {
     WAL_PREFIX,
 } from '../state/store.js';
 import { createTimelineController } from '../state/timeline-controller.js';
-import { trackWorldWork } from '../core/turn-barrier.js';
+import { isWorldBusy, trackWorldWork } from '../core/turn-barrier.js';
+import { runSmoke } from '../debug/smoke.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
@@ -4002,6 +4003,84 @@ async function resetChatWorld(context = null) {
     return true;
 }
 
+/** Live debugging tools: the smoke playthrough and a state/timeline peek. */
+function buildDebugTools() {
+    const liveChat = () => {
+        const live = refreshContext();
+        return Array.isArray(live?.chat) ? live.chat : [];
+    };
+    const liveState = () => {
+        const live = refreshContext();
+        return buildInteractionRuntime(live)?.store?.get?.() ?? null;
+    };
+    const hooks = {
+        getChat: liveChat,
+        getState: liveState,
+        send: (text) => sendChoiceText(text),
+        travel: async (to) => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const map = ensureMapRuntimeForChoices(live, runtime);
+            if (!map?.travel) {
+                return { ok: false, reason: 'no-travel' };
+            }
+            const panelRef = map.panelRef
+                && (typeof map.panelRef.refresh === 'function' || typeof map.panelRef.getSources === 'function')
+                ? map.panelRef
+                : null;
+            return runTravelTo(live, map, panelRef, to);
+        },
+        neighbours: async () => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const state = runtime?.store?.get?.();
+            const connections = await buildChoiceConnections(runtime, state);
+            const list = connections?.[state?.scene?.locationId] ?? [];
+            return list.map((entry) => entry.id);
+        },
+        swipe: () => document.querySelector('#chat .last_mes .swipe_right')?.click?.(),
+        edit: async (index, text) => {
+            const live = refreshContext();
+            const message = live?.chat?.[index];
+            if (!message) {
+                return;
+            }
+            message.mes = text;
+            if (Array.isArray(message.swipes)) {
+                message.swipes[message.swipe_id ?? 0] = text;
+            }
+            await live.saveChat?.();
+            const type = live.eventTypes?.MESSAGE_EDITED ?? 'message_edited';
+            await live.eventSource?.emit?.(type, index);
+        },
+        deleteLast: async (count = 1) => {
+            for (let step = 0; step < count; step += 1) {
+                await refreshContext()?.deleteLastMessage?.();
+            }
+        },
+        isSettled: () => {
+            const chat = liveChat();
+            const stop = document.getElementById('mes_stop');
+            const generating = stop ? getComputedStyle(stop).display !== 'none' : false;
+            const index = chat.length - 1;
+            const last = chat[index];
+            const processed = last && last.is_user !== true
+                ? worldTimeline?.wasTurnProcessed(index) !== false
+                : true;
+            return !generating && !isWorldBusy() && processed;
+        },
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    };
+    return {
+        smoke: (options = {}) => runSmoke(hooks, {
+            log: (entry) => logger.info(`smoke ${entry.step}: ${entry.ok ? (entry.skipped ? 'skipped' : 'pass') : 'FAIL'}`, entry.detail),
+            ...options,
+        }),
+        inspect: () => ({ state: liveState(), timeline: worldTimeline?.inspect?.() ?? null }),
+        hooks,
+    };
+}
+
 function exposeDebugApi(context) {
     const api = {
         version: EXTENSION_VERSION,
@@ -4027,6 +4106,7 @@ function exposeDebugApi(context) {
         },
         mount: initialize,
         dispose,
+        debug: buildDebugTools(),
     };
     globalThis.NeoTerra = Object.assign(globalThis.NeoTerra ?? {}, api);
     return api;
