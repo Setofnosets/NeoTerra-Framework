@@ -57,7 +57,10 @@ function stripQuotes(text) {
 }
 
 function splitSentences(text) {
+    // Parenthetical asides are authoring notes ("(The suit was developed by
+    // …)"), never a capability of their own.
     return stripQuotes(normalizeText(text))
+        .replace(/\s*\([^()]*\)/g, ' ')
         .split(/(?<=[.!?])\s+|\n+/)
         .map((part) => part.trim())
         .filter((part) => part.length > 0);
@@ -82,8 +85,16 @@ function capitalize(text) {
     return value[0].toUpperCase() + value.slice(1);
 }
 
+/** True when a lead is only (part of) the character's own name. */
+function isNameOnly(lead, name) {
+    const nameWords = new Set(String(name ?? '').toLowerCase().split(/\s+/).filter(Boolean));
+    const words = String(lead ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length > 0 && words.every((word) => nameWords.has(word));
+}
+
 function stripDeterminers(text) {
     return String(text ?? '')
+        .replace(/^(?:even|also|only|just|still)\s+/i, '')
         .replace(/^(?:the|a|an|some|any|her|his|their|its|our|my|this|that)\s+/i, '')
         .replace(/^(?:to|and|or|then|also)\s+/i, '')
         .trim();
@@ -231,7 +242,9 @@ function abilityCandidates(sentence, name = '') {
     let match;
     // "allows her to <verb phrase>" — the capability is the verb phrase, not
     // the pronoun or the device that grants it.
-    const allowPattern = /\b(?:allows?|enables?|lets?)\s+(?:it|her|him|them|you|someone|anyone|the (?:user|wearer|suit))\s+to\s+(.+)$/gi;
+    // The object may also be a proper name ("allows Akui to fly"); cards name
+    // characters by first name even when the profile carries an alias.
+    const allowPattern = /\b(?:[Aa]llows?|[Ee]nables?|[Ll]ets?)\s+(?:it|her|him|them|you|someone|anyone|the (?:user|wearer|suit)|[A-Z][\w'’-]*)\s+to\s+(.+)$/g;
     while ((match = allowPattern.exec(text)) !== null) {
         const { head, tail } = splitObject(stripSubject(match[1], name));
         const lead = finishLead(head);
@@ -244,6 +257,12 @@ function abilityCandidates(sentence, name = '') {
     while ((match = ABILITY_VERB.exec(text)) !== null) {
         const { head, tail } = splitObject(stripSubject(match[1], name));
         const lead = finishLead(head);
+        // "allows Akui to fly": the grant verb's object is the character
+        // herself, already handled by the allow pattern above.
+        if (lead && (isNameOnly(lead, name)
+            || (/^(?:allows?|enables?|lets?)\b/i.test(match[0]) && /^\S+\s+to\s+/i.test(match[1])))) {
+            continue;
+        }
         if (lead) {
             candidates.push({ lead, detail: cleanDetail(tail) });
         }

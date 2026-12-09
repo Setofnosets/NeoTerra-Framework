@@ -193,17 +193,20 @@ export function createGenerationInterceptor(options = {}) {
                 return;
             }
             const registry = await getRegistry(ctx);
+            const season = getSeason(ctx);
             const result = render(state, {
                 settings,
-                season: getSeason(ctx),
+                season,
                 registry,
+                // The narrator reads world numbers as words.
+                descriptive: true,
             });
             const depth = settings?.context?.depth ?? DEFAULT_CONTEXT_DEPTH;
             // Legacy chats still hold templated "Neo Terra" frames; the model
             // copies their headers, so they never reach the prompt.
             stripLegacySceneFrames(chat);
             const contextText = typeof result?.text === 'string' && result.text.trim().length > 0
-                ? `${result.text}\n\n${NARRATION_RULES}`
+                ? `${result.text}\n\n${buildNarrationRules({ pov: season?.narrationPov })}`
                 : '';
             injectContextPrompt(chat, contextText, {
                 depth,
@@ -219,12 +222,26 @@ export function createGenerationInterceptor(options = {}) {
 }
 
 /** Standing output rules: the chat is narration only. */
-export const NARRATION_RULES = [
-    '[NEOTERRA_RULES]',
-    'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
-    'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
-    'The framework shows game information in its own interface; you turn the facts above into prose.',
-].join('\n');
+const POV_RULES = Object.freeze({
+    second: 'Narrate the player character in the second person ("you") in every reply; never switch them to the third person.',
+    third: 'Narrate the player character in the third person by name in every reply; never switch them to "you".',
+});
+
+/**
+ * The narrator's standing rules. A season may set `narrationPov: 'third'`;
+ * the default keeps the player in the second person.
+ */
+export function buildNarrationRules({ pov = 'second' } = {}) {
+    return [
+        '[NEOTERRA_RULES]',
+        'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
+        'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
+        'The framework shows game information in its own interface; you turn the facts above into prose.',
+        POV_RULES[pov] ?? POV_RULES.second,
+    ].join('\n');
+}
+
+export const NARRATION_RULES = buildNarrationRules();
 
 /** Remove templated scene frames (pre-1.4 chats) from the prompt copy. */
 export function stripLegacySceneFrames(chat) {

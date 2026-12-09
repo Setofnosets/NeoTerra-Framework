@@ -129,6 +129,41 @@ const PROFILE_KEYS = Object.freeze([
 
 const LIST_KEYS = new Set(['likes', 'dislikes', 'goals']);
 
+/** Descriptive fields that must read as narration, never as dialogue. */
+const DESCRIPTIVE_KEYS = Object.freeze(['appearance', 'attire', 'abilities', 'background']);
+/** A quoted span at least this long is a spoken line, not a scare-quoted word. */
+const MIN_SPOKEN_QUOTE = 20;
+const MAX_QUOTES = 8;
+
+/**
+ * Move spoken lines out of descriptive prose. Cards often end an Appearance or
+ * Attire paragraph with the character's own retort; in a prompt that reads as
+ * narration and the narrator copies it. Short quoted words ("dripping") stay.
+ *
+ * @param {string} text
+ * @returns {{ text: string, quotes: string[] }}
+ */
+export function extractSpokenQuotes(text) {
+    const quotes = [];
+    const take = (whole, inner) => {
+        const line = inner.replace(/\s+/g, ' ').trim();
+        if (line.length < MIN_SPOKEN_QUOTE) {
+            return whole;
+        }
+        quotes.push(line);
+        return ' ';
+    };
+    const cleaned = normalizeCardText(text)
+        .replace(/"([^"\n]*)"/g, take)
+        .replace(/“([^”\n]*)”/g, take)
+        .split('\n')
+        .map((line) => line.replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim())
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    return { text: cleaned, quotes };
+}
+
 const MAX_GOALS = 5;
 const MAX_GOAL_CHARS = 160;
 const TRAILING_GOAL_JUNK = /[\s,;:.\-\u2013\u2014]+$/;
@@ -414,6 +449,17 @@ function collectFields(sections) {
 
 function buildProfile({ sections, name, source, description = '' }) {
     const { fields, forms, sensitive, extras } = collectFields(sections);
+    const quotes = [];
+    const descriptive = {};
+    for (const key of DESCRIPTIVE_KEYS) {
+        const extracted = extractSpokenQuotes(pickSection(fields, key));
+        descriptive[key] = extracted.text;
+        for (const line of extracted.quotes) {
+            if (!quotes.includes(line) && quotes.length < MAX_QUOTES) {
+                quotes.push(line);
+            }
+        }
+    }
 
     const goals = splitListText(pickSection(fields, 'goals'))
         .map((goal) => (goal.length > MAX_GOAL_CHARS
@@ -423,7 +469,7 @@ function buildProfile({ sections, name, source, description = '' }) {
         .slice(0, MAX_GOALS);
     const explicitTraits = pickSection(fields, 'traits');
     const explicitSkills = pickSection(fields, 'skills');
-    const abilities = pickSection(fields, 'abilities');
+    const abilities = descriptive.abilities;
     const facets = deriveCardFacets({
         name,
         abilities,
@@ -438,8 +484,8 @@ function buildProfile({ sections, name, source, description = '' }) {
         occupation: pickSection(fields, 'occupation'),
         faction: pickSection(fields, 'faction'),
         aliases: parseAliases(description, { displayName: name }),
-        appearance: pickSection(fields, 'appearance'),
-        attire: pickSection(fields, 'attire'),
+        appearance: descriptive.appearance,
+        attire: descriptive.attire,
         abilities,
         abilitySummary: facets.abilitySummary,
         skills: facets.skills,
@@ -449,11 +495,13 @@ function buildProfile({ sections, name, source, description = '' }) {
         likes: splitListText(pickSection(fields, 'likes')),
         dislikes: splitListText(pickSection(fields, 'dislikes')),
         goals,
-        background: pickSection(fields, 'background'),
+        background: descriptive.background,
         identity: pickSection(fields, 'identity'),
         combatStyle: pickSection(fields, 'combatStyle'),
         gear: pickSection(fields, 'gear'),
         weakness: pickSection(fields, 'weakness'),
+        // Spoken lines lifted out of the descriptive fields: voice samples.
+        quotes,
         sensitive,
         extras,
         forms,

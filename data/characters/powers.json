@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "notes": "Hand-written powers for the playable cast. An entry replaces the powers the build derives from the card. Keys are registry ids. Fields: name, description, type (attack, defense, movement, control, transformation, sense, utility), cost (none, stamina, willpower, corruption).",
+  "powers": {
+    "s1dark.carol.bleeding-heart": [
+      {
+        "name": "Gunfighter's grit",
+        "description": "Physically frail, but carries a firearm and fights in a gritty, brutal style backed by extensive survival skills.",
+        "type": "attack",
+        "cost": "stamina"
+      },
+      {
+        "name": "Bleeding Heart form",
+        "description": "Calls on magic from Wonderland to take her Bleeding Heart form for a time: she becomes extremely powerful and her gun becomes a queen's magical scepter.",
+        "type": "transformation",
+        "cost": "willpower"
+      },
+      {
+        "name": "Knighting",
+        "description": "In Bleeding Heart form she can 'knight' a person, brainwashing them into her Knight. Knights obey her completely in either form and keep a twisted version of their personality.",
+        "type": "control",
+        "cost": "willpower"
+      },
+      {
+        "name": "Queen of Wonderland",
+        "description": "In Wonderland everything, the world included, is her Knight: there she bends reality at will, without limit.",
+        "type": "control",
+        "cost": "none"
+      }
+    ]
+  }
+}

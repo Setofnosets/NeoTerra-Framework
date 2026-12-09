@@ -25,6 +25,15 @@ import {
 } from './budget.js';
 import { buildCastProfiles } from './worldbook.js';
 import { encounterKey } from '../flows/encounter.js';
+import { powerLines } from '../data/powers.js';
+import {
+    describeAffinity,
+    describeCorruption,
+    describeInfluence,
+    describeProgress,
+    describeResource,
+    describeStagePhase,
+} from './descriptors.js';
 
 export const BLOCK_HEADINGS = Object.freeze({
     scene: '[NEOTERRA_SCENE]',
@@ -231,14 +240,19 @@ function renderPlayer(state, settings) {
     if (character.status) {
         lines.push(`Status: ${character.status}`);
     }
-    const stamina = formatResource(character.stamina);
-    const willpower = formatResource(character.willpower);
+    const words = settings?.__descriptive === true;
+    const stamina = words ? describeResource(character.stamina, 'stamina') : formatResource(character.stamina);
+    const willpower = words ? describeResource(character.willpower, 'willpower') : formatResource(character.willpower);
     if (stamina || willpower) {
-        lines.push(`Resources: stamina ${stamina ?? '—'}; willpower ${willpower ?? '—'}`);
+        lines.push(words
+            ? `Condition: body ${stamina || 'unknown'}; will ${willpower || 'unknown'}`
+            : `Resources: stamina ${stamina ?? '—'}; willpower ${willpower ?? '—'}`);
     }
     if (isObject(character.corruption)
         && (Number(character.corruption.stage) > 0 || Number(character.corruption.progress) > 0)) {
-        lines.push(`Corruption: stage ${character.corruption.stage ?? 0} (${character.corruption.progress ?? 0}%)`);
+        lines.push(words
+            ? `Corruption: ${describeCorruption(character.corruption.stage ?? 0)}`
+            : `Corruption: stage ${character.corruption.stage ?? 0} (${character.corruption.progress ?? 0}%)`);
     }
     if (character.agenda) {
         lines.push(`Agenda: ${character.agenda}`);
@@ -253,6 +267,16 @@ function renderPlayer(state, settings) {
     }
     if (character.appearance) {
         lines.push(`Appearance: ${character.appearance}`);
+    }
+    // The player's own powers: without them the narrator invents some.
+    const powers = Array.isArray(character.powers) && character.powers.length > 0
+        ? powerLines(character.powers)
+        : (Array.isArray(character.abilities) ? character.abilities.filter((line) => typeof line === 'string' && line.trim()) : []);
+    if (powers.length > 0) {
+        lines.push('Powers:');
+        for (const line of powers) {
+            lines.push(`- ${line}`);
+        }
     }
     if (player.personaNotes) {
         lines.push(`Persona: ${player.personaNotes}`);
@@ -348,13 +372,16 @@ function renderCombat(state, settings) {
 
 function renderWorld(state, settings) {
     const lines = [];
+    const words = settings?.__descriptive === true;
     const factions = Object.values(state?.factions ?? {}).filter(isObject);
     if (factions.length > 0) {
         lines.push('Factions:');
         for (const faction of factions) {
             const facts = [
                 faction.side,
-                Number.isFinite(faction.influence) ? `influence ${faction.influence}` : null,
+                Number.isFinite(faction.influence)
+                    ? (words ? `${describeInfluence(faction.influence)} influence` : `influence ${faction.influence}`)
+                    : null,
                 faction.status,
             ].filter(Boolean).join(', ');
             lines.push(`- ${faction.name ?? faction.id}${facts ? ` — ${facts}` : ''}`);
@@ -372,13 +399,17 @@ function renderWorld(state, settings) {
             const stageIndex = Number.isFinite(threat.stage) ? threat.stage : 0;
             const stageLabel = stages[stageIndex] ? `: ${stages[stageIndex]}` : '';
             const stageText = stages.length > 0
-                ? `stage ${Math.min(stageIndex + 1, stages.length)}/${stages.length}${stageLabel}`
+                ? (words
+                    ? `${describeStagePhase(stageIndex, stages.length)}${stageLabel}`
+                    : `stage ${Math.min(stageIndex + 1, stages.length)}/${stages.length}${stageLabel}`)
                 : null;
             const facts = [
                 threat.rank,
                 threat.status,
                 stageText,
-                Number.isFinite(threat.progress) ? `${threat.progress}%` : null,
+                Number.isFinite(threat.progress)
+                    ? (words ? describeProgress(threat.progress) : `${threat.progress}%`)
+                    : null,
             ].filter(Boolean).join(', ');
             lines.push(`- ${threat.name ?? threat.id} — ${facts}`);
             if (threat.agenda) {
@@ -512,6 +543,7 @@ function renderDomain(state, options, settings) {
     if (!view.active) {
         return null;
     }
+    const words = settings?.__descriptive === true;
     const lines = [`Domain: ${view.wonderland.name}`];
     if (view.wonderland.description) {
         lines.push(view.wonderland.description);
@@ -522,15 +554,17 @@ function renderDomain(state, options, settings) {
             const facts = [
                 knight.active ? 'on duty' : 'latent',
                 knight.locationName ?? 'location unknown',
-                `corruption ${knight.corruptionStage}`,
-                `affinity ${knight.affinity}`,
+                words ? `corruption ${describeCorruption(knight.corruptionStage)}` : `corruption ${knight.corruptionStage}`,
+                words ? describeAffinity(knight.affinity) : `affinity ${knight.affinity}`,
             ].join(', ');
             lines.push(`- ${knight.name} — ${facts}`);
         }
     }
     const spread = Object.entries(view.corruptionSpread.byStage ?? {})
         .sort(([a], [b]) => Number(a) - Number(b))
-        .map(([stage, count]) => `stage ${stage}: ${count}`);
+        .map(([stage, count]) => (settings?.__descriptive === true
+            ? `${count} ${describeCorruption(stage)}`
+            : `stage ${stage}: ${count}`));
     if (spread.length > 0) {
         lines.push(`Corruption: ${spread.join(', ')}`);
     }
@@ -543,6 +577,11 @@ function renderDomain(state, options, settings) {
     if (view.resistance.length > 0) {
         lines.push('Resistance:');
         for (const threat of view.resistance.slice(0, 3)) {
+            if (settings?.__descriptive === true) {
+                const phase = describeStagePhase(threat.stageIndex, threat.stageCount);
+                lines.push(`- ${threat.name} — ${threat.stageLabel}${phase ? ` (${phase})` : ''}, ${describeProgress(threat.progress)}`);
+                continue;
+            }
             const stage = threat.stageCount > 0
                 ? ` (stage ${threat.stageIndex + 1}/${threat.stageCount})`
                 : '';
@@ -663,6 +702,8 @@ export function renderContext(state, options = {}) {
         __gateLevel: gateLevel,
         __limits: limits,
         __gateContext: {},
+        // Narrator prompts read numbers as words; agents keep raw values.
+        __descriptive: options.descriptive === true,
     };
     const tokenBudget = options.tokenBudget ?? settings.tokenBudget ?? DEFAULT_SETTINGS.tokenBudget;
 
