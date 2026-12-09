@@ -4,6 +4,16 @@ All notable changes to the Neo Terra Framework are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Season 4 cards Annabelle1, Broken Bunny, Lord Noah, and Phage & Jack are
+  linked into the registry: Annabelle Verd / Iron Maiden (S4) joins the S4
+  roster at PetraByte Tower; Broken Bunny is a corrupted alternate of S4
+  Vaiva / Colorgarde (`s4.vaiva`); Lord Noah is a reversible alt-version of
+  Noah Atropos / Phage Clotho (`s4.noah`); Phage & Jack is a hero bundle.
+
 ## [1.3.0] - 2026-11-19
 
 **Player POV, actor feedback, and agent control.** Closes the seven reported

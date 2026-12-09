@@ -7,9 +7,9 @@
     "s1dark": 10,
     "s2": 13,
     "s3": 19,
-    "s4": 21,
+    "s4": 25,
     "others": 4,
-    "total": 78
+    "total": 82
   },
   "entries": [
     {
@@ -2533,6 +2533,45 @@
       "threatLevelRaw": "S"
     },
     {
+      "id": "s4.annabelle.verd.iron.maiden",
+      "file": "Chars/S4/Annabelle1.json",
+      "cardPath": "Chars/S4/Annabelle1.json",
+      "seasonId": "s4",
+      "dataName": "Annabelle",
+      "displayName": "Annabelle Verd",
+      "aliases": [
+        "Iron Maiden",
+        "Steel Heart",
+        "Warden",
+        "Green",
+        "Hyde",
+        "Luna",
+        "Anna"
+      ],
+      "side": "hero",
+      "threatLevel": "SS",
+      "formRole": "base",
+      "altOf": null,
+      "formKind": "base",
+      "formGroup": null,
+      "tags": [
+        "Female",
+        "OC",
+        "Hero",
+        "Dominant",
+        "AnyPOV",
+        "Smut",
+        "Dead Dove",
+        "#superhero",
+        "#maid",
+        "#kuudere"
+      ],
+      "bundle": false,
+      "actors": null,
+      "npcEligible": true,
+      "threatLevelRaw": "SS"
+    },
+    {
       "id": "s4.bird.cage.corrupted.hula.hawk",
       "file": "Chars/S4/Bird Cage (Corrupted Hula Hawk).json",
       "cardPath": "Chars/S4/Bird Cage (Corrupted Hula Hawk).json",
@@ -2615,6 +2654,40 @@
       "actors": null,
       "npcEligible": true,
       "threatLevelRaw": "A+"
+    },
+    {
+      "id": "s4.broken.bunny.corrupted.colorgarde",
+      "file": "Chars/S4/Broken Bunny.json",
+      "cardPath": "Chars/S4/Broken Bunny.json",
+      "seasonId": "s4",
+      "dataName": "Broken Bunny",
+      "displayName": "Broken Bunny",
+      "aliases": [
+        "Broken Bunny",
+        "Mother of Monsters"
+      ],
+      "side": "villain",
+      "threatLevel": "OMEGA",
+      "formRole": "alt",
+      "altOf": "s4.vaiva.petrauskaite.colorgarde.season.4.ver",
+      "formKind": "corrupted",
+      "formGroup": "s4.vaiva",
+      "tags": [
+        "Female",
+        "OC",
+        "Villain",
+        "Submissive",
+        "AnyPOV",
+        "Smut",
+        "Dead Dove",
+        "#supervillain",
+        "#badending",
+        "#corruption"
+      ],
+      "bundle": false,
+      "actors": null,
+      "npcEligible": true,
+      "threatLevelRaw": "OMEGA"
     },
     {
       "id": "s4.christina.chris.goldclaw.crimson.crush",
@@ -3062,6 +3135,40 @@
       "threatLevelRaw": "Variable based on opponent's feelings (A+ at base)"
     },
     {
+      "id": "s4.lord.noah.alt-version.noah.atropos",
+      "file": "Chars/S4/Lord Noah.json",
+      "cardPath": "Chars/S4/Lord Noah.json",
+      "seasonId": "s4",
+      "dataName": "Lord Noah",
+      "displayName": "Lord Noah",
+      "aliases": [
+        "Lord Noah",
+        "President Noah"
+      ],
+      "side": "villain",
+      "threatLevel": "Noah",
+      "formRole": "alt",
+      "altOf": "s4.noah.atropos.phage.clotho",
+      "formKind": "alt-version",
+      "formGroup": "s4.noah",
+      "tags": [
+        "Male",
+        "OC",
+        "Villain",
+        "Dominant",
+        "AnyPOV",
+        "Smut",
+        "Dead Dove",
+        "#supervillain",
+        "#badending",
+        "#femalebody"
+      ],
+      "bundle": false,
+      "actors": null,
+      "npcEligible": true,
+      "threatLevelRaw": "Noah has surpassed definition"
+    },
+    {
       "id": "s4.noah.atropos.phage.clotho",
       "file": "Chars/S4/Noah Atropos-Phage Clotho.json",
       "cardPath": "Chars/S4/Noah Atropos-Phage Clotho.json",
@@ -3076,7 +3183,7 @@
       "formRole": "base",
       "altOf": null,
       "formKind": "base",
-      "formGroup": null,
+      "formGroup": "s4.noah",
       "tags": [
         "Sci-fi",
         "Smut",
@@ -3134,6 +3241,50 @@
       "actors": null,
       "npcEligible": true,
       "threatLevelRaw": "EX (Just Snowfall). BEYOND+ (O.V.E.N.'s full fleet)"
+    },
+    {
+      "id": "s4.phage.and.jack",
+      "file": "Chars/S4/Phage & Jack.json",
+      "cardPath": "Chars/S4/Phage & Jack.json",
+      "seasonId": "s4",
+      "dataName": "Phage & Jack",
+      "displayName": "Phage & Jack",
+      "aliases": [
+        "Phage & Jack",
+        "Phage Clotho",
+        "Jack Dune",
+        "Gold Slasher"
+      ],
+      "side": "hero",
+      "threatLevel": "Varies",
+      "formRole": "base",
+      "altOf": null,
+      "formKind": "base",
+      "formGroup": null,
+      "tags": [
+        "OC",
+        "Hero",
+        "Multiple",
+        "AnyPOV",
+        "Smut",
+        "Dead Dove",
+        "#goodending"
+      ],
+      "bundle": true,
+      "actors": [
+        {
+          "name": "Phage Clotho",
+          "aliases": []
+        },
+        {
+          "name": "Jack Dune",
+          "aliases": [
+            "Gold Slasher"
+          ]
+        }
+      ],
+      "npcEligible": false,
+      "threatLevelRaw": "Varies. Formerly B at base, grew to S at base during war."
     },
     {
       "id": "s4.pink.icicle.coldhearted-pink-power",
@@ -3318,7 +3469,7 @@
       "formRole": "base",
       "altOf": null,
       "formKind": "alt-version",
-      "formGroup": null,
+      "formGroup": "s4.vaiva",
       "tags": [
         "Female",
         "OC",

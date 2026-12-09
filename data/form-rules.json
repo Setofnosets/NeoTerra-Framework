@@ -414,6 +414,33 @@
       "sourceFaction": null,
       "reversibleBy": null,
       "permanent": true
+    },
+    {
+      "id": "rule.s4.vaiva.corrupted",
+      "from": "s4.vaiva.petrauskaite.colorgarde.season.4.ver",
+      "to": "s4.broken.bunny.corrupted.colorgarde",
+      "trigger": "corrupted",
+      "sourceFaction": "clarity",
+      "reversibleBy": null,
+      "permanent": true
+    },
+    {
+      "id": "rule.s4.noah.alt-version",
+      "from": "s4.noah.atropos.phage.clotho",
+      "to": "s4.lord.noah.alt-version.noah.atropos",
+      "trigger": "alt-version",
+      "sourceFaction": null,
+      "reversibleBy": "identity",
+      "permanent": false
+    },
+    {
+      "id": "rule.s4.noah.alt-version.reverse",
+      "from": "s4.lord.noah.alt-version.noah.atropos",
+      "to": "s4.noah.atropos.phage.clotho",
+      "trigger": "alt-version",
+      "sourceFaction": null,
+      "reversibleBy": "identity",
+      "permanent": false
     }
   ]
 }

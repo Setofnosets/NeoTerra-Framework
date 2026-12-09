@@ -56,16 +56,16 @@ const formRules = readJson(join(ROOT, 'data', 'form-rules.json'));
 const byCardPath = new Map(registry.entries.map((entry) => [entry.cardPath, entry]));
 const byId = new Map(registry.entries.map((entry) => [entry.id, entry]));
 
-test('counts cover all 78 cards and every season', () => {
-    assert.equal(registry.entries.length, 78);
+test('counts cover all 82 cards and every season', () => {
+    assert.equal(registry.entries.length, 82);
     assert.deepEqual(registry.counts, {
         s1: 11,
         s1dark: 10,
         s2: 13,
         s3: 19,
-        s4: 21,
+        s4: 25,
         others: 4,
-        total: 78,
+        total: 82,
     });
 
     const actual = {};
@@ -76,7 +76,7 @@ test('counts cover all 78 cards and every season', () => {
     assert.equal(actual.s1dark, 10);
     assert.equal(actual.s2, 13);
     assert.equal(actual.s3, 19);
-    assert.equal(actual.s4, 21);
+    assert.equal(actual.s4, 25);
     assert.equal(actual.others, 4);
 });
 
@@ -204,7 +204,7 @@ test('registry IDs are unique, season-scoped, and include the required correctio
 });
 
 test('every form group has exactly one base and resolves every member', () => {
-    assert.equal(formGroups.groups.length, 30);
+    assert.equal(formGroups.groups.length, 32);
     assert.equal(validateFormGroups(formGroups).ok, true);
 
     for (const group of formGroups.groups) {
@@ -459,7 +459,7 @@ test('loadRegistry validates through an injected fetch and caches the result', a
             return { ok: true, json: async () => registry };
         },
     });
-    assert.equal(loaded.entries.length, 78);
+    assert.equal(loaded.entries.length, 82);
     assert.equal(loaded, registry);
 
     const cached = await loadRegistry({

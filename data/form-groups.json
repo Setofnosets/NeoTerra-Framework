@@ -305,6 +305,26 @@
         "Others/Evelyn Yukon (Silent Whisp).json",
         "Others/Peppermint Phantom (Corrupted Silent Whisp).json"
       ]
+    },
+    {
+      "id": "s4.vaiva",
+      "seasonId": "s4",
+      "label": "Vaiva Petrauskaite / Colorgarde (S4) / Broken Bunny",
+      "base": "S4/Vaiva Petrauskaite-Colorgarde (Season 4 ver.).json",
+      "members": [
+        "S4/Vaiva Petrauskaite-Colorgarde (Season 4 ver.).json",
+        "S4/Broken Bunny.json"
+      ]
+    },
+    {
+      "id": "s4.noah",
+      "seasonId": "s4",
+      "label": "Noah Atropos / Phage Clotho / Lord Noah",
+      "base": "S4/Noah Atropos-Phage Clotho.json",
+      "members": [
+        "S4/Noah Atropos-Phage Clotho.json",
+        "S4/Lord Noah.json"
+      ]
     }
   ]
 }

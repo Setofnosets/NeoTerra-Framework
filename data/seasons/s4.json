@@ -25,6 +25,11 @@
       "locationId": "maple-heights"
     },
     {
+      "characterId": "s4.annabelle.verd.iron.maiden",
+      "formId": "s4.annabelle.verd.iron.maiden",
+      "locationId": "petrabyte-tower"
+    },
+    {
       "characterId": "s4.brie.anderson.hula.hawk",
       "formId": "s4.brie.anderson.hula.hawk",
       "locationId": "neon-docks"
@@ -387,7 +392,9 @@
     "s4.cyber.dragon.infected.crimson.crush",
     "s4.ice.queen.coldhearted.claire.atropos",
     "s4.shattered.shard.corrupted.pink.power",
-    "s4.pink.icicle.coldhearted-pink-power"
+    "s4.pink.icicle.coldhearted-pink-power",
+    "s4.broken.bunny.corrupted.colorgarde",
+    "s4.lord.noah.alt-version.noah.atropos"
   ],
   "postVictory": {
     "resistance": {
