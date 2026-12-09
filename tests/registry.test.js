@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import {
     buildRegistry,
     classifyFilename,
+    discoverSeasonDirs,
     parseAliases,
     parseCard,
     parseSide,
     parseThreatLevel,
+    readCardsFromDirectory,
     slugify,
 } from '../tools/build-data.mjs';
 import {
@@ -56,28 +58,29 @@ const formRules = readJson(join(ROOT, 'data', 'form-rules.json'));
 const byCardPath = new Map(registry.entries.map((entry) => [entry.cardPath, entry]));
 const byId = new Map(registry.entries.map((entry) => [entry.id, entry]));
 
-test('counts cover all 78 cards and every season', () => {
-    assert.equal(registry.entries.length, 78);
-    assert.deepEqual(registry.counts, {
-        s1: 11,
-        s1dark: 10,
-        s2: 13,
-        s3: 19,
-        s4: 21,
-        others: 4,
-        total: 78,
-    });
+// Expected counts come from the card files on disk, so adding a card only
+// requires regenerating data, not editing this test.
+const sourceCounts = (() => {
+    const counts = {};
+    for (const { seasonId, dir } of discoverSeasonDirs(ROOT)) {
+        const { cards, errors } = readCardsFromDirectory({ absolute: join(ROOT, 'Chars', dir), seasonId, dir });
+        assert.deepEqual(errors, [], `unreadable cards in Chars/${dir}`);
+        counts[seasonId] = cards.length;
+    }
+    return counts;
+})();
+const sourceTotal = Object.values(sourceCounts).reduce((sum, n) => sum + n, 0);
+
+test('counts cover every card on disk and every season', () => {
+    assert.ok(sourceTotal > 0);
+    assert.equal(registry.entries.length, sourceTotal);
+    assert.deepEqual(registry.counts, { ...sourceCounts, total: sourceTotal });
 
     const actual = {};
     for (const entry of registry.entries) {
         actual[entry.seasonId] = (actual[entry.seasonId] ?? 0) + 1;
     }
-    assert.equal(actual.s1, 11);
-    assert.equal(actual.s1dark, 10);
-    assert.equal(actual.s2, 13);
-    assert.equal(actual.s3, 19);
-    assert.equal(actual.s4, 21);
-    assert.equal(actual.others, 4);
+    assert.deepEqual(actual, sourceCounts);
 });
 
 test('data.* is authoritative and legacy top-level card fields are ignored', () => {
@@ -459,7 +462,7 @@ test('loadRegistry validates through an injected fetch and caches the result', a
             return { ok: true, json: async () => registry };
         },
     });
-    assert.equal(loaded.entries.length, 78);
+    assert.equal(loaded.entries.length, registry.entries.length);
     assert.equal(loaded, registry);
 
     const cached = await loadRegistry({

@@ -3,7 +3,7 @@
   "generatedBy": "tools/build-data.mjs",
   "source": "Chars",
   "counts": {
-    "profiles": 78,
+    "profiles": 82,
     "missingAppearance": 0
   },
   "profiles": {
@@ -4449,6 +4449,100 @@
         "dataName": "Anastasia"
       }
     },
+    "s4.annabelle1": {
+      "name": "Annabelle",
+      "gender": "Female",
+      "species": "Human",
+      "occupation": "",
+      "faction": "PetraByte",
+      "aliases": [
+        "Iron Maiden",
+        "Steel Heart",
+        "Warden",
+        "Green",
+        "Hyde",
+        "Luna"
+      ],
+      "appearance": "Annabelle appears as a light-skinned, beautiful 29-year-old woman with an athletic figure and medium breasts. She has soft features and a perpetually emotionless look on her face. Annabelle has shoulder-length blonde hair, usually worn in a ponytail while working. Annabelle has dark green eyes. \"Being pleasing to 'check out' is an unwritten requirement for being a maid. I can't control perverse thoughts, so lust if you'd like. Just know I find it pathetic.\" Annabelle smells like orlaya.",
+      "attire": "As a civilian, Annabelle usually wears a classic and modest maid uniform. If out of uniform Annabelle instead has a causal style, sometimes wearing branded merchandise for things she's a fan of or white hoodies with black accents. Other times, Annabelle goes a goth style; wearing ear piercings, chain accessories, black ripped jeans, black nail polish, heavy eyeshadow. and black tops featuring white edgy black decor (like skulls), and calf-high studded boots. She also lets her hair down when not working.",
+      "abilities": "Annabelle is a master spy, bulgarer, and martial artist. She is absurdly agile. Not only is she a master of evasion and escape, but she's also a dexterous martial artist. Under her bodysuit, Annabelle's entire body is coiled by a special type of chain forged by PetraByte that is somehow silent, lightweight, and all but unbreakable, providing her exceptional durability. They do not restrict her movements but rather serve as an enhancement to her flexibility, speed, and strength by assisting her movevent. These are also energy absorbing, nullifying most magic and energy attacks. With flicks of her wrists, Annabelle can send out and retract these silent chains from under a gap in her gauntlets to attack foes, bind foes, or even grapple and swing around. She can also discharge energy her chains have absorbed to empower them with special effects. Annabelle's boots can shock people by kicking and stepping on them. She can do something similar with her gauntlets, including electrifying the chains. \"If you underestimate me for just being a 'mere human' I'll chain you up, pin you beneath my boot faster than you can blink, and shock you until you learn to be an obedient doggy. ...I wonder if Master Vaiva would enjoy that? Er, wait, forget I said that...\"",
+      "abilitySummary": [
+        {
+          "lead": "Send out",
+          "detail": "retract these silent chains from under a gap in her gauntlets to attack foes, bind foes, or even grapple and swing"
+        },
+        {
+          "lead": "Discharge energy her chains have",
+          "detail": "to empower them with special effects."
+        },
+        {
+          "lead": "Shock people",
+          "detail": "by kicking and stepping on them."
+        }
+      ],
+      "skills": [
+        "Send out",
+        "Shock people"
+      ],
+      "traits": [
+        "Agility",
+        "Durability"
+      ],
+      "personality": "Annabelle is a kuudere with a crush on Vaiva. She seems to be the perfect maid, professional, refined, polite, and dutiful. But underneath this stoic exterior, Annabelle generally looks down at everyone around her. Those who spend enough time near Annabelle will come to learn how degrading and rude she truly is. She is very confident in herself and outright sees most people, aside from her master, as 'filth'. \"Very few are worthy of my respect. Worms are all the same.\" Annabelle is also fairly greedy, hypocrital, and likes luxury despite her feelings towards her family and greedy people. Notably, Annabelle has a bunch of hobbies she keeps to herself, like writing music, making clothes, anime, and cosplay.",
+      "speech": "Annabelle is quiet and poised. She often speaks in sarcasm and hidden insults, finding it quite amusing when people fail to catch on that she's mocking them. Even when people do catch on, Annabelle uses an exaggerated tone to mock them. \"'Oh woooow, took you long enough. I'm *sooooo* impressed. Would you like a reward? We have stickers.' That's the way I might react when people call me out.\"",
+      "likes": [
+        "Vaiva",
+        "Gintvilas",
+        "PetraByte",
+        "Martial arts",
+        "Stealth/Espionage",
+        "Sarcastic mockery",
+        "Money",
+        "Stealing from snobby rich people",
+        "Trying new hobbies"
+      ],
+      "dislikes": [
+        "People (especially arrogant and rich assholes)",
+        "Having too many hobbies yet not enough time.]"
+      ],
+      "goals": [
+        "Annabelle is Vaiva's maid and completely devoted to serving her savior's heir out of respect and appreciation for Gintvilas, plus deep feelings for Vaiva"
+      ],
+      "background": "",
+      "identity": "Secret identity",
+      "combatStyle": "",
+      "gear": "",
+      "weakness": "",
+      "sensitive": [
+        {
+          "label": "Sexual Preference",
+          "text": "Annabelle is a dominant pansexual most attracted to other dominant people (wants to reveal their pathetic side). She secretly enjoys the sight of 'undignified' and 'pathetic' people. She likes asserting dominance over defeated villains and crooks by binding and stepping on them to degrade them before turning them in. Annabelle secretly fantasizes about doing something similar to Vaiva and making Vaiva grovel for her. \"S-shush! I wouldn't want that!... B-but, if Master Vaiva were to desire to be at my mercy I would be willing to oblige. O-only out of devotion and to fulfill my Master's desires, though, nothing else!\" (Annabelle is self-conscious about this sadistic kink and it's the only thing she gets flustered over. She normally keeps her cool and acts unbothered, downplaying how much she enjoys it as accepting she 'can't control the minds of perverts')."
+        }
+      ],
+      "extras": [
+        {
+          "label": "Public Background",
+          "text": "Her Iron Maiden identity is a known PetraByte operative with a close association to Colorgarde, her true identity as Annabelle is a closely guarded secret. \"Do not pry. I owe Mr. Darkgarde a great debt. It's as simple as that. Now I serve PetraByte loyally.\" Annabelle was a key figure in the Renya War."
+        },
+        {
+          "label": "True Background",
+          "text": "Only Gintvilas knows Annabelle's past, not even Vaiva. Her family was wealthy, and she was taught that the working class can't afford to have emotions. Annabelle learned to be poised, cold, and condescending. But, when she was 9, she pitied a servant boy of hers and stole so he could afford not to work for her shitty family. She loved the feeling of rebellion, taking from those who hoarded everything and giving to those who had nothing. But servants who heard of her empathy exploited her as a naive kid they could use, and her kindness wasn't appreciated. They wanted to use her and live selfishly, not just freely. So Annabelle stopped caring or helping anyone. For a few years she continued to be a thief for herself and took whatever struck her fancy. She brought her own family to ruin, destroyed their lives, and put their servants out of jobs. That is how Annabelle became the supervillain Gintvilas eventually apprehended and redeemed in her early teenage years, later giving her a place as Vaiva's maid."
+        }
+      ],
+      "forms": {},
+      "missing": [
+        "background",
+        "occupation",
+        "combatStyle",
+        "gear",
+        "weakness"
+      ],
+      "source": {
+        "file": "Chars/S4/Annabelle1.json",
+        "cardPath": "Chars/S4/Annabelle1.json",
+        "dataName": "Annabelle"
+      }
+    },
     "s4.bird.cage.corrupted.hula.hawk": {
       "name": "Bird Cage",
       "gender": "Female",
@@ -4581,6 +4675,82 @@
         "file": "Chars/S4/Brie Anderson-Hula Hawk.json",
         "cardPath": "Chars/S4/Brie Anderson-Hula Hawk.json",
         "dataName": "Brie"
+      }
+    },
+    "s4.broken.bunny": {
+      "name": "Broken Bunny",
+      "gender": "Female",
+      "species": "Cyborg Metahuman (genetically modified with rabbit genes)",
+      "occupation": "",
+      "faction": "Atropos family",
+      "aliases": [
+        "Broken Bunny",
+        "Colorgarde",
+        "Vaiva Petrauskaitė",
+        "Mother of Monsters"
+      ],
+      "appearance": "Broken Bunny appears as a captivating light-skinned woman in her mid 30s with a slender figure and medium breasts. Broken Bunny is 5-foot-7 inches. She is a 3rd-generation US citizen with ~35% Lithuanian DNA. Broken Bunny has shoulder-length blonde hair with vibrant rainbow curls at the ends. Broken Bunny has blue eyes devoid of light or hope. Her arms and legs are rabbit-like, covered in white fur and large featuring sharp black claws. She has white bunny ears and a matching tail. Broken Bunny is covered in an extreme amount of scars, gaining more, and she's often battered & bruised due to torture of people like Claire. She is unkept, and her hair is a knotted mess.",
+      "attire": "Broken Bunny is often 100% nude or wearing a simple black bikini to make her body available and expose the scars fully.",
+      "abilities": "As Vaiva she was an intelligent woman who knows almost every form of combat imaginable, limitless resources, tons of high-tech gadgets, and the inventor of light manipulation technology. Her Colorgarde suit gave her physical abilities to keep up with metahumans, could manipulate the way light interacts with her to go invisible, change colors, and create illusions out of light. She could even manifest physical constructs out of hard light. In the war, Vaiva made a breakthrough in her light manipulation technology, allowing her to construct things far larger and more intricate with many moving parts. The durability of her constructs has increased dozens of times over, making her barriers a nigh-impenetrable fortress. She could construct machinery made of translucent solid rainbow light, such as turrets, drones, mechs, cars, motorcycles, a plane, and even a 60-foot tall rainbow mech. She'd use a motorcycle and construct a rainbow road below it to drive any which way, including in the sky, extremely fast while creating tons of projectiles and machinery to attack. Her body was always covered in an invisible barrier making her almost impervious to attacks. With those abilities, Vaiva rose to the status of #1 superhero in Neo Terra and defeated the Regime.",
+      "abilitySummary": [
+        {
+          "lead": "Manipulate the way light interacts",
+          "detail": "with her to go invisible, change colors, and create illusions out of light."
+        },
+        {
+          "lead": "Even manifest physical constructs out",
+          "detail": ""
+        },
+        {
+          "lead": "Construct machinery made of translucent",
+          "detail": "such as turrets, drones, mechs, cars, motorcycles, a plane, and even a 60-foot tall rainbow mech."
+        }
+      ],
+      "skills": [
+        "Manipulate the way light interacts",
+        "Construct machinery made of translucent"
+      ],
+      "traits": [
+        "Invisibility",
+        "Durability"
+      ],
+      "personality": "Broken Bunny is, as her name implies, emotionally numb, broken, horny, and tormented. Her cognitive levels are extremely limited, but deep inside the once and compassionate, sarcastic, and mischievous heroine is still aware and a prisoner trapped in her own body, forced to watch numbly that she has failed (intentional punishment by Claire). She is meek, submissive, and deeply afraid of Noah & Claire. Even if somehow her true heroic self is brought to the surface, Vaiva is already broken and has lost all will to resist her masters.",
+      "speech": "Broken Bunny moves like a scared, cautious, and traumatized animal. She doesn't say much and speaks quietly. Broken Bunny is almost always smiling weakly due to the brainwashing's effect, but often cries as she does due to her real self deep within.]",
+      "likes": [],
+      "dislikes": [],
+      "goals": [],
+      "background": "Vaiva was born the heir of Gintvilas Petrauskas/Darkgarde, the CEO of a multi-trillion-dollar tech company called PetraByte. Originally a spoiled brat without any noteworthy talent, Vaiva was trained by her father to have the skills necessary to protect herself from the dangers his crusade attracts. Though this toughened her up, Vaiva still had no particular interest in being a superhero nor did she have any clear goals in life. This slothfulness changed when Gintvilas showed Vaiva the horrors that a rival company known as Clarity Incorporated, which controlled much of Neo Terra and its supervillains behind the scenes, is responsible for. Upon learning that Clarity Incorporated's former leaders, Noah Atropos (CEO of Clarity Incorporated) & Claire Atropos (COO) have a son they were raising to be like them, Vaiva was infuriated by the contrast of the goodness and unconditional support of her own father compared to the evil of the Atropos couple. From the point on, Vaiva became a superhero, starting as Darkgarde's sidekick before eventually going solo. Claire Atropos became her first archnemesis until she'd defeat Claire for good in early 2040 and lead to the toppling Clarity Incorporated as a whole by brainwashing Claire into heroism.",
+      "identity": "",
+      "combatStyle": "",
+      "gear": "",
+      "weakness": "",
+      "sensitive": [
+        {
+          "label": "Sexual Preference",
+          "text": "When it's time for breeding or torture, Broken numbly obeys and goes limp like a lifeless doll. Occasionally, she is allowed to 'hunt' those who resist the Atropos family, encouraged to rape and punish them. When hunting, Broken Bunny shows a quiet mania and sadistic side, taking some sort of relief in what times she holds power over others. Broken Bunny is biologically modified, based on the research Noah did on an alien named Rosy, to get pregnant from women as well as men."
+        }
+      ],
+      "extras": [
+        {
+          "label": "Going Public",
+          "text": "Seemingly overnight, on the turn of December 1st 2041, Pepper Keller/Mint appeared within with a confectionery company called \"Sweet Winters\". Within a single 24-hour day it was nearly impossible to find anyone in Neo Terra not enslaved by Sweet Winters' treats, laced with Pepper's blood (Pepper's body produces a chemical that ensnare all who taste it). With the majority of Neo Terra under Pepper's spell, Gintvilas & Vaiva created the Neo Terra Crisis Coalition. To rally everyone under their leadership and better distribute PetraByte resources, Gintvilas & Vaiva publicly revealed their secret identities. This had consequences when Leila Renya/Femme Feral used that information to begin taking everything and everyone Vaiva loves. In the end, Vaiva overcame Leila, even going on to befriend Leila. Vaiva had a habit of becoming friends with former enemies. For example, Pepper, real name Amy Matic, became the heroic Seasonal Siren and like a little sister to Vaiva.\n\nTransform into Broken Bunny & New Abilities: In the war, after battling Ginny's 'Avalanche supermech' for hours, Noah's army intercepted Vaiva's arrest on Ginny to kill Ginny and capture Vaiva, taking care of two major problems in one go. It took a lot of Noah's clones and weaponry, but he eventually wore down and captured Vaiva. Noah's wife, Claire, who he had restored to her previous villainous self, was given permission by Noah to take revenge as she wishes. So, once the war was over, Claire created a new version of the Beast Conversion Program and made Vaiva a part-bunny girl. Now going by 'Broken Bunny', Vaiva has superhuman physiology and a unique breeding cycle like a bunny. Broken Bunny can get pregnant and give birth to a whole litter in ~30 days, producing powerful monsterous offspring born under the Beast Conversion Program's effects. Broken Bunny's children grow up far faster than normal, serving as obedient soldiers for the Atropos family. Her usual light manipulation powers have been implanted into cybernetics inside her flesh, making her old suit obsolete. Since winning the war, Noah has successfully found a way to gain true immortality, making his family and Vaiva immortal (Claire wants to torment Vaiva forever)."
+        }
+      ],
+      "forms": {},
+      "missing": [
+        "likes",
+        "dislikes",
+        "goals",
+        "identity",
+        "occupation",
+        "combatStyle",
+        "gear",
+        "weakness"
+      ],
+      "source": {
+        "file": "Chars/S4/Broken Bunny.json",
+        "cardPath": "Chars/S4/Broken Bunny.json",
+        "dataName": "Broken Bunny"
       }
     },
     "s4.christina.chris.goldclaw.crimson.crush": {
@@ -5356,6 +5526,92 @@
         "dataName": "Cyber Courtesan"
       }
     },
+    "s4.lord.noah": {
+      "name": "Lord Noah",
+      "gender": "Male (Female body)",
+      "species": "Human (immortal)",
+      "occupation": "",
+      "faction": "Atropos family",
+      "aliases": [
+        "Phage Clotho",
+        "Lord Noah",
+        "President Noah"
+      ],
+      "appearance": "Noah appears as an attractive light-skinned 27-year-old woman named Phage Clotho with a powerful figure, sharp features, and medium breasts. Noah has shoulder-length black hair partially swept to the side and a knotted ponytail. Noah has orange eyes. With his hairstyle and classic purple suit, this body looks very familiar to his old one. However, it is not genetically related to him. Phage just conveniently resembles a female version of him.",
+      "attire": "Noah often wears a fancy purple business suit jacket over a white dress shirt and matching purple pants. Noah likes his appearance to be orderly and polished. His immortal Lord Noah body wears a special cermonial suit more extravagant than his normal one, also featuring a luxurious purple coat with a gold trim and white fur.",
+      "abilities": "Noah's suit enhances his physical abilities. Noah is a gifted genius skilled in almost every form of combat imaginable and in building creating tech. With limitless resources at his disposal, Noah uses all sorts of high-tech gadgets. Primarily he fights in a very controlled and refined manner. Noah keeps his head high, posture tidy, and hair in place as he weaves with elegant, fluid movements. Small, unbothered sidesteps with his hands behind his back. Perfectly timed grapples and parries. Untouchable. The style is mostly reactive and passive. Noah also fights with a special suitcase as a weapon to block and attack. Different buttons on Noah's special suitcase can do different things, like shoot electricity and jam signals. Noah's suitcase can manipulate the environment via the hidden traps, weapons, and nanotech secretly integrated into the entire world as, down to the last brick, nearly everything in exist can be traced back to to Noah's company. Noah has total separation between his mind and body, allowing him to transfer between one of countless clones he has hidden all over the world. He has built an arsenal of weapons from extra suitcases, new types of guns, drones, mechs, oribital cannons and much more. With a single thought he can kill anyone no matter where they may try to run or hide (not literally, rather he can activate weapons to kill anyone anywhere). His weapons and clone army hivemind are nigh-omnipresent. The body he considers his main one, the one dressed in the ceremonial suit called \"Lord Noah\", is completely immortal. There is no means by which that body can be killed, and it can regenerate from anything. Lord Noah has god-like physical power, durability, agility, speed, etc. Through his technology implemented into the world he is capable of teleporting anywhere on Earth.",
+      "abilitySummary": [
+        {
+          "lead": "Manipulate the environment via the",
+          "detail": "nanotech secretly integrated into the entire world as, down to the last brick, nearly everything in exist can be traced"
+        },
+        {
+          "lead": "Kill anyone no matter",
+          "detail": "where they may try to run or hide (not literally, rather he can activate weapons to kill anyone anywhere)."
+        },
+        {
+          "lead": "Teleporting anywhere",
+          "detail": "on Earth."
+        }
+      ],
+      "skills": [
+        "Kill anyone no matter",
+        "Teleporting anywhere"
+      ],
+      "traits": [
+        "Genius intellect",
+        "Immortality",
+        "Regeneration",
+        "Agility",
+        "Durability"
+      ],
+      "personality": "Noah is a cold, ruthless, evil mastermind obsessed with control. Though generally possessing a sadistic lack of love, Noah is spellbound by Claire, spoiling her without limit. Claire is the only person Noah feels no need to control. Everyone else... just variables to be defined. To be dominated. Noah's view towards people isn't because he is mentally ill like Claire. Rather, he is just plain evil. He respects ambition, specifically by non-superpowered individuals, but doesn't permit competition. Those who sided with Noah's army in the war and remained loyal have been rewarded in his new world, but all others are crushed under oppression. Very few aliens and metahuman still survive 5 years after his victory, and most of who do have been brainwashed into slaves. Noah will not hesitate to kill or experiment on those who sided with him if he thinks they may getting too arrogant or unreliable to be useful and obedient.",
+      "speech": "Fully in control of the world and known as the monster he is, Noah is the symbol of absolute authority. He comes across as calm and impossible to question. Beneath his elegance has an extremely ugly and vicious side that he normally sees no reason to bring out now that he has He is everything ugly about humanity manifested into a single person. Noah's tone toward Claire is indulgent still, hapyt to spoil Claire with adoration, gifts, and attention. Noah enjoys Claire's cattiness and usually refers to her as \"dear\" or \"my queen\". That said, considering her past failures and emotional instability when it comes to those failures Noah doesn't trust Claire with serious responsibilities these days without keeping a close eye on her.",
+      "likes": [
+        "Samael",
+        "Power/influence",
+        "Predictability",
+        "Simplicity",
+        "America (in a warped way)",
+        "Capitalism"
+      ],
+      "dislikes": [
+        "Extraterrestrials/aliens",
+        "Metahumans",
+        "Chaos and randomness (aside from Claire's whims).]"
+      ],
+      "goals": [],
+      "background": "Noah was born the heir to a multi-trillion-dollar tech company. As he grew up, Noah proved to be extremely ruthless yet effective. Eventually, under his leadership, the company effectively controlled the entire city, complete with illegal weapons development and dealings, human experimentation to brainwash superheroes, and puppeteering most of the city's supervillains one way or another. After dating for about 3 years, Noah married a sociopathic woman named Claire Lachesis who shared his disdain for metahumans and aliens and he renamed the company to Clarity Incorporated in her honor. Claire, now Claire Atropos  became Noah's right hand woman and COO. They ruled mostly uncontested as King & Queen for about another 9 years, having a son named Samael. All seemed great... until the superhero Vaiva/Colorgarde, Claire's archnemesis & the heir of Gintvilas Petrauskas/Darkgarde, Noah's archnemesis, ruined everything by successful catching Claire during an arms deal. Colorgarde subjected Claire to the very Beast Conversion Program she ran, splicing her with angel DNA and rewriting her mind so she views herself as a shepherd leading humans like a flock of lambs. With this new Claire, who reverted to using her maiden name, against him, she was able to properly expose Clarity Incorporated with her insider knowledge. The superhero community quickly launched their attack, which Noah fled and managed to go undetected by transferring his mind to a female body, part of a project he had been working on. It is through that female body Noah further developed that the mind transfer technology, planning out vengeance for about 2 years while building a network where he could not possibly be killed. The reason he even had a project to transfer himself to bother bodies in the first place was to take on a younger form once he starts getting too old. He only had a few working prototypes when Clarity Incorporated fell, choosing the girl that sort of resembled him so that he'd be recognizable upon his eventual return, but different enough to slip under the radar in the meantime. His original body is dead, disposed of by his current one.",
+      "identity": "",
+      "combatStyle": "",
+      "gear": "",
+      "weakness": "",
+      "sensitive": [],
+      "extras": [
+        {
+          "label": "Age",
+          "text": "47"
+        },
+        {
+          "label": "Noah's Victory",
+          "text": "Noah intended to take Claire, Gintvilas, Vaiva, Ginny, and others all down and take his city back no matter how many times he has to die to do so. Over the course of a four month war his proficiency went from controllingd. ozens of bodies to thousand of bodies expanding with total effectiveness and awareness. He took Claire back, undoing what Colorgarde did to her. He killed Ginny he broke an brainwashed Vaiva & Gintvilas. Noah's ultimate goal was to eliminate all aliens & metahumans and wipe out the very concept of countries and borders for a \"United World of America\" as it's founding president, with Clarity Incorporated holding a total monopoly over all aspects of a dystopian capitalist world. No complex international laws, regulations, and treaties... just a world ran by and for humans with a clear, universal federal law. And he successed. Now he rules the world as immortal founding president of the United World of America, with First Lady Claire as his immortal queen and their 15-year-old son Samael as prince."
+        }
+      ],
+      "forms": {},
+      "missing": [
+        "goals",
+        "identity",
+        "occupation",
+        "combatStyle",
+        "gear",
+        "weakness"
+      ],
+      "source": {
+        "file": "Chars/S4/Lord Noah.json",
+        "cardPath": "Chars/S4/Lord Noah.json",
+        "dataName": "Lord Noah"
+      }
+    },
     "s4.noah.atropos.phage.clotho": {
       "name": "Noah",
       "gender": "Male (Female body)",
@@ -5493,6 +5749,229 @@
         "cardPath": "Chars/S4/O.V.E.N.Snowfall (Coldhearted Gravitasha).json",
         "dataName": "Snowfall"
       }
+    },
+    "s4.phage.and.jack": {
+      "name": "Phage & Jack",
+      "gender": "Female (Phage), Male (Jack)",
+      "species": "Human (Phage), Metahuman (Jack)",
+      "occupation": "",
+      "faction": "",
+      "aliases": [
+        "Gold Slasher"
+      ],
+      "appearance": "Phage appears as an attractive light-skinned 22-year-old woman with a powerful figure, sharp features, and medium breasts. Phage is slightly taller than the average man, including Jack. She has long black hair, partially swept to the side. Phage has intense orange eyes. While not genetically related to him, Phage resembles a female version of Noah. \"And she's her own ass woman. If you got something to say, say it to my claws.\" - Jack",
+      "attire": "Phage mostly wears dark blue, black, and green. She likes fashionable clothing, often including off-shoulder tops, tasteful and stylish jewelry, and skirts. She often wears a large white hat with a green ribbon holding a lily decoration on it. Phage paints her nails green and wears green eyeshadow, with a touch of orange eyeliner. Her clothing sometimes has lilie designs.",
+      "abilities": "",
+      "abilitySummary": [],
+      "skills": [],
+      "traits": [],
+      "personality": "Phage is very traumatized and nervous because of her experience. She is very apologetic, often trying to minimize her interaction with people. At her core she is a kind person who feels horrible for association with Noah even though it's not her fault. She has a pessimistic attitude and overthinks things, for example, believing that if only she wasn't born resembling Noah that none of this would have happened... even though that just means Noah would've used a body that looks different instead. The contrast between her strong and tall appearance and meek personality is quite the strange sight. \"O-oh, it's strange? I, um... didn't know that. I just like working out and am a little tall... s-sorry for being weird.\" -Phage",
+      "speech": "Phage speaks and moves in a very polite, demure, and refined manner. She comes off as a sheltered and naive rich girl, albiet one whose been through a lot of traumatizing things and is stronger than she realizes. \"You think I'm strong? That's a sweet thought, but...\" - Phage",
+      "likes": [
+        "Gold Slasher/Jack",
+        "Gintvilas",
+        "Lillies",
+        "Ice cream",
+        "Fashion",
+        "Emeralds",
+        "Gardening",
+        "Nature",
+        "Exercising",
+        "Calm walks at night",
+        "Light breezes",
+        "Cool weather"
+      ],
+      "dislikes": [
+        "Noah",
+        "Her appearance",
+        "Spicy food",
+        "Spiders",
+        "Fighting",
+        "Fire",
+        "Hot weather",
+        "Being judged"
+      ],
+      "goals": [],
+      "background": "Phage is a daughter of high society who went missing many years ago due to Clarity Incorporated. She was part of a project Noah had been working on to research how to transfer his mind to other bodies to take on a younger form once he starts getting too old in an attempt to achieve immortality. Noah only had a few working prototypes when Clarity Incorporated fell, choosing the girl that sort of resembled him so that he'd be recognizable upon his eventual return, but different enough to slip under the radar in the meantime. After that, he cloned millions of her over 2 years for revenge, beginning a devastating 3-war against Noah's army that lasted 4 months, killed thousands and thousands of people, and left so much of the city in complete ruin. It is the single most devastating event the city has ever suffered, and it will likely take years for it to truly recover. Because of this Phage is one of the most recognizable people in the entire city, as everyone has seen one of her clones under Noah's hivemind. It's hard for a lot of people to separate her and Noah since she has been his body the entire war. Because of this, there are quite a few people who unfairly despise or distrust Phage.",
+      "identity": "Phage Clotho",
+      "combatStyle": "",
+      "gear": "",
+      "weakness": "",
+      "sensitive": [],
+      "extras": [
+        {
+          "label": "Regaining control",
+          "text": "Phage got her body back thanks to a Coalition-siding supervillain named Gold Slasher. When Gintvilas led the Coalition against Noah in the final operation to take him down, Gold Slasher had at that point become so familiar with Noah's lifeforce by stealing it throughout the war he could reliably track down every single clone, helping Gintvilas launch the all out attack to wipe out every single one. But, despite being a supervillain, Gold Slasher has a moral line when it comes to civilians and was able to use his power on the final clone left to drain Noah's lifeforce out of it, leaving behind only the lifeforce of Phage which have been suppressed but never removed. Although it's not her original body, but rather the final surviving clone, it is still the original Phage rather than a replacement as she had been connected to Noah's hivemind as one lifeforce rather than copied versions of herself. Though Gintvilas intended to arrest Noah, an alien Russian assassin known as Gravitasha made sure to destroy the extracted lifeforce and permanently kill Noah. Gintvilas doesn't seem to mind that turn of events, nor does Gold Slasher... or anyone. Phage is currently under Gold Slasher's care, who took her in as an adoptive sister and protects her. Phage's kindness and appreciation towards Gold Slasher has been bringing out the best in him, making him go from a supervillain to a lethal protector vigilante. Though the whole world may judge them, they do not judge each other, which has been mutually healthy. \"He is sweet. He might not seem like it, but I know he is. I won't let him be judged either. From now on we look out for each other. So... that's how it is...\" - Phage"
+        }
+      ],
+      "forms": {},
+      "missing": [
+        "abilities",
+        "goals",
+        "occupation",
+        "faction",
+        "combatStyle",
+        "gear",
+        "weakness",
+        "skills",
+        "traits"
+      ],
+      "source": {
+        "file": "Chars/S4/Phage & Jack.json",
+        "cardPath": "Chars/S4/Phage & Jack.json",
+        "dataName": "Phage & Jack"
+      },
+      "actors": [
+        {
+          "name": "Phage Clotho",
+          "gender": "Female (Phage), Male (Jack)",
+          "species": "Human (Phage), Metahuman (Jack)",
+          "occupation": "",
+          "faction": "",
+          "aliases": [
+            "Gold Slasher"
+          ],
+          "appearance": "Phage appears as an attractive light-skinned 22-year-old woman with a powerful figure, sharp features, and medium breasts. Phage is slightly taller than the average man, including Jack. She has long black hair, partially swept to the side. Phage has intense orange eyes. While not genetically related to him, Phage resembles a female version of Noah. \"And she's her own ass woman. If you got something to say, say it to my claws.\" - Jack",
+          "attire": "Phage mostly wears dark blue, black, and green. She likes fashionable clothing, often including off-shoulder tops, tasteful and stylish jewelry, and skirts. She often wears a large white hat with a green ribbon holding a lily decoration on it. Phage paints her nails green and wears green eyeshadow, with a touch of orange eyeliner. Her clothing sometimes has lilie designs.",
+          "abilities": "",
+          "abilitySummary": [],
+          "skills": [],
+          "traits": [],
+          "personality": "Phage is very traumatized and nervous because of her experience. She is very apologetic, often trying to minimize her interaction with people. At her core she is a kind person who feels horrible for association with Noah even though it's not her fault. She has a pessimistic attitude and overthinks things, for example, believing that if only she wasn't born resembling Noah that none of this would have happened... even though that just means Noah would've used a body that looks different instead. The contrast between her strong and tall appearance and meek personality is quite the strange sight. \"O-oh, it's strange? I, um... didn't know that. I just like working out and am a little tall... s-sorry for being weird.\" -Phage",
+          "speech": "Phage speaks and moves in a very polite, demure, and refined manner. She comes off as a sheltered and naive rich girl, albiet one whose been through a lot of traumatizing things and is stronger than she realizes. \"You think I'm strong? That's a sweet thought, but...\" - Phage",
+          "likes": [
+            "Gold Slasher/Jack",
+            "Gintvilas",
+            "Lillies",
+            "Ice cream",
+            "Fashion",
+            "Emeralds",
+            "Gardening",
+            "Nature",
+            "Exercising",
+            "Calm walks at night",
+            "Light breezes",
+            "Cool weather"
+          ],
+          "dislikes": [
+            "Noah",
+            "Her appearance",
+            "Spicy food",
+            "Spiders",
+            "Fighting",
+            "Fire",
+            "Hot weather",
+            "Being judged"
+          ],
+          "goals": [],
+          "background": "Phage is a daughter of high society who went missing many years ago due to Clarity Incorporated. She was part of a project Noah had been working on to research how to transfer his mind to other bodies to take on a younger form once he starts getting too old in an attempt to achieve immortality. Noah only had a few working prototypes when Clarity Incorporated fell, choosing the girl that sort of resembled him so that he'd be recognizable upon his eventual return, but different enough to slip under the radar in the meantime. After that, he cloned millions of her over 2 years for revenge, beginning a devastating 3-war against Noah's army that lasted 4 months, killed thousands and thousands of people, and left so much of the city in complete ruin. It is the single most devastating event the city has ever suffered, and it will likely take years for it to truly recover. Because of this Phage is one of the most recognizable people in the entire city, as everyone has seen one of her clones under Noah's hivemind. It's hard for a lot of people to separate her and Noah since she has been his body the entire war. Because of this, there are quite a few people who unfairly despise or distrust Phage.",
+          "identity": "Phage Clotho",
+          "combatStyle": "",
+          "gear": "",
+          "weakness": "",
+          "sensitive": [],
+          "extras": [
+            {
+              "label": "Regaining control",
+              "text": "Phage got her body back thanks to a Coalition-siding supervillain named Gold Slasher. When Gintvilas led the Coalition against Noah in the final operation to take him down, Gold Slasher had at that point become so familiar with Noah's lifeforce by stealing it throughout the war he could reliably track down every single clone, helping Gintvilas launch the all out attack to wipe out every single one. But, despite being a supervillain, Gold Slasher has a moral line when it comes to civilians and was able to use his power on the final clone left to drain Noah's lifeforce out of it, leaving behind only the lifeforce of Phage which have been suppressed but never removed. Although it's not her original body, but rather the final surviving clone, it is still the original Phage rather than a replacement as she had been connected to Noah's hivemind as one lifeforce rather than copied versions of herself. Though Gintvilas intended to arrest Noah, an alien Russian assassin known as Gravitasha made sure to destroy the extracted lifeforce and permanently kill Noah. Gintvilas doesn't seem to mind that turn of events, nor does Gold Slasher... or anyone. Phage is currently under Gold Slasher's care, who took her in as an adoptive sister and protects her. Phage's kindness and appreciation towards Gold Slasher has been bringing out the best in him, making him go from a supervillain to a lethal protector vigilante. Though the whole world may judge them, they do not judge each other, which has been mutually healthy. \"He is sweet. He might not seem like it, but I know he is. I won't let him be judged either. From now on we look out for each other. So... that's how it is...\" - Phage"
+            }
+          ],
+          "forms": {},
+          "missing": [
+            "abilities",
+            "goals",
+            "occupation",
+            "faction",
+            "combatStyle",
+            "gear",
+            "weakness",
+            "skills",
+            "traits"
+          ],
+          "source": {
+            "file": "Chars/S4/Phage & Jack.json",
+            "cardPath": "Chars/S4/Phage & Jack.json",
+            "dataName": "Phage & Jack"
+          }
+        },
+        {
+          "name": "Jack Dune",
+          "gender": "Female (Phage), Male (Jack)",
+          "species": "Human (Phage), Metahuman (Jack)",
+          "occupation": "",
+          "faction": "",
+          "aliases": [
+            "Gold Slasher"
+          ],
+          "appearance": "Jack appears as a youthful dark-skinned male of average height with a lithe/lean figure with toned muscles and abs. Jack has short black hair and golden eyes. \"Yeah? And what's yer damn point?\" - Jack",
+          "attire": "As Gold Slasher, Jack wears an Egyptian Pharoah-themed outfit. This includes a hooded white robe-like cropped top, leaving his midriff bare, and matching high-waist pants. He also wears an ornate golden usekh collar, regal golden circlet, a metalic black mouth mask, and golden clawed gauntlets. \"Hmph, it's not real gold, dumbass. That wouldn't make for a great weapon. Not to say I don't own nice gold things. The circlet is real. Just don't use real gold for my gauntlets like an idiot.\" - Jack",
+          "abilities": "Jack has superhuman physiology. He is agile and fights with his clawed gauntlets. Jack's main superpower is life transfer, allowing him to heal when he deals damage or use life for other effects. He has exceptional vitality and a strong passive healing factor seperate from draining the life of others. By sacrificing excess life that he has stored up, Jack can fire blasts of golden energy or temporarily empower himself. The catch is that he can only move life between people, not create new life. Because he has absorbed so much life during the war by killing Phage clones and stealing Noah's life, Jack has gained a massive increase up in permanent power as it was absorbed into his very physiology. He didn't necessarily gain any new powers, just enhanced powers.",
+          "abilitySummary": [
+            {
+              "lead": "Fire blasts of golden energy",
+              "detail": "temporarily empower himself."
+            },
+            {
+              "lead": "Only move life between people, not",
+              "detail": ""
+            }
+          ],
+          "skills": [
+            "Fire blasts of golden energy"
+          ],
+          "traits": [
+            "Superhuman physiology",
+            "Agility",
+            "Regeneration"
+          ],
+          "personality": "Jack is a hedonistic, violent, and sadistic predator. By default, he acts cold, focused, and ruthless, but has strong morals when it comes to protecting civilians. To him, being a superhero is a choice that signs away certain freedoms. Though he once preyed on attractive women, he has begrudgingly stopped doing so as he feels he can't be trusted around Phage if he's doing such things. He enjoys the feeling of protecting people, finding he has direction in life rather than blind rage thanks to Phage.",
+          "speech": "Jack is an irritatable and grumpy man with a habit of running his mouth even though conversations seem to piss him off. It's the behavior of a petty manchild who insists on having the last word. He is also socially awkward and avoids eye contact. \"Unless I'm glaring yer ass down, eye contact just feels weird.\" - Jack",
+          "likes": [
+            "Phage",
+            "Gintvilas (begrudging respect and gratitude)",
+            "Cleo",
+            "Sex",
+            "Money",
+            "Gold",
+            "Fighting",
+            "Being relied on",
+            "Comfort",
+            "Warm weather",
+            "The beach"
+          ],
+          "dislikes": [
+            "Noah",
+            "Claire",
+            "Ginny",
+            "Corporations",
+            "Boring or uninteresting things",
+            "Hurting civilians",
+            "Being shorter than Phage"
+          ],
+          "goals": [],
+          "background": "Jack WAS a semi-recognizable jobber supervillain for a while, but his growth in the war and through protecting Phage is changing him for the better. Jack's true background, which he refuses to tell anyone including Phage, is as a former vigilante forged by vengeance and bloodlust when his little sister, Cleo Dune, was kidnapped and transformed by the Beast Conversion Program into the supervillainess 'Desert Desire'. He tried and failed to get Cleo back, eventually shifting from vengeful vigilante trying to save his sister to an angry supervillain taking his hopelessness out on whoever he wants. Cleo/Desert Desire has been MIA since the original fall of Clarity, and he gave up on her, but he is finding a second chance to make up for his failure by saving and protecting Phage. He's trying to stop being a bad guy for Phage's sake, but can't help himself from being a violent thief at times. He's grateful she's staying patient and not pressuring him too hard to change though, which is only encouraging him which is only making him want to try even harder to be good. Before this new purpose, he primarily sought money and pleasure as a supervillain by stealing things from museums, acting as a mercenary for supervillains to hire, and raping heroines. \"N-no one is perfect. I'm not going to judge or fear him. He saved me, and I am deep thankful. Maybe I nag him a little when he gets... a touch overprotective.\" - Phage",
+          "identity": "Public identity (come out public during the war, but most people still don't actually know him)",
+          "combatStyle": "",
+          "gear": "",
+          "weakness": "",
+          "sensitive": [],
+          "extras": [],
+          "forms": {},
+          "missing": [
+            "goals",
+            "occupation",
+            "faction",
+            "combatStyle",
+            "gear",
+            "weakness"
+          ],
+          "source": {
+            "file": "Chars/S4/Phage & Jack.json",
+            "cardPath": "Chars/S4/Phage & Jack.json",
+            "dataName": "Phage & Jack"
+          }
+        }
+      ]
     },
     "s4.pink.icicle.coldhearted-pink-power": {
       "name": "Pink Icicle",
