@@ -88,7 +88,30 @@ export function getSharedWorldStateStore(options = {}) {
     }
     const store = createWorldStateStore(options);
     sharedStores.set(chatId, store);
+    for (const listener of [...sharedStoreListeners]) {
+        try {
+            listener(chatId, store);
+        } catch (error) {
+            console.warn('[neoterra] shared store listener failed', error);
+        }
+    }
     return store;
+}
+
+const sharedStoreListeners = new Set();
+
+/** Observe shared-store creation: `listener(chatId, store)`. Returns an unsubscribe. */
+export function onSharedStoreCreated(listener) {
+    if (typeof listener !== 'function') {
+        return () => {};
+    }
+    sharedStoreListeners.add(listener);
+    return () => sharedStoreListeners.delete(listener);
+}
+
+/** The shared store for a chat if one exists, without creating it. */
+export function peekSharedWorldStateStore(chatId) {
+    return typeof chatId === 'string' ? sharedStores.get(chatId) ?? null : null;
 }
 
 /**
@@ -152,6 +175,20 @@ export function createWorldStateStore(options = {}) {
 
     let current = null;
     let timer = null;
+    const listeners = new Set();
+
+    function notify(prev, next, kind) {
+        if (prev === next) {
+            return;
+        }
+        for (const listener of [...listeners]) {
+            try {
+                listener(prev, next, { kind });
+            } catch (error) {
+                report(error);
+            }
+        }
+    }
 
     function report(error) {
         if (onError) {
@@ -258,7 +295,7 @@ export function createWorldStateStore(options = {}) {
         return current;
     }
 
-    function adopt(state) {
+    function adopt(state, kind = 'replace') {
         const normalized = migrateWorldState(state);
         if (!normalized) {
             throw new Error('WorldState store requires a document');
@@ -267,9 +304,11 @@ export function createWorldStateStore(options = {}) {
         if (!validation.ok) {
             throw new Error(`Invalid WorldState: ${formatErrors(validation)}`);
         }
+        const prev = current;
         current = normalized;
         writeWal();
         scheduleSave();
+        notify(prev, current, kind);
         return current;
     }
 
@@ -332,7 +371,7 @@ export function createWorldStateStore(options = {}) {
 
         /** Install an already-built state, validating it first. */
         setInitial(state) {
-            return adopt(state);
+            return adopt(state, 'initial');
         },
 
         /** Build and install a state from `createWorldState` options. */
@@ -344,7 +383,7 @@ export function createWorldStateStore(options = {}) {
                 factions: context.factions,
                 locations: context.locations,
                 ...seedOptions,
-            }));
+            }), 'seed');
         },
 
         /** Apply one event through the reducer and persist it. */
@@ -352,15 +391,30 @@ export function createWorldStateStore(options = {}) {
             if (!current) {
                 throw new Error('WorldState store is empty');
             }
+            const prev = current;
             current = applyWorldEvent(current, event, context);
             writeWal();
             scheduleSave();
+            notify(prev, current, 'dispatch');
             return current;
         },
 
         /** Migrate, validate, and persist a replacement document. */
-        replace(state) {
-            return adopt(state);
+        replace(state, { kind = 'replace' } = {}) {
+            return adopt(state, kind);
+        },
+
+        /**
+         * Observe every change: `listener(prev, next, { kind })`, where kind is
+         * `dispatch`, `replace`, `initial`, `seed`, or a caller-supplied kind
+         * (the timeline uses `rollback`). Returns an unsubscribe function.
+         */
+        subscribe(listener) {
+            if (typeof listener !== 'function') {
+                return () => {};
+            }
+            listeners.add(listener);
+            return () => listeners.delete(listener);
         },
 
         /** Persist immediately and drop the WAL. */

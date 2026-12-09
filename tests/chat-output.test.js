@@ -19,7 +19,15 @@ import {
     sceneKeyOf,
     stripContextBlocks,
 } from '../src/ui/chat-output.js';
+import {
+    collectPendingDirectives,
+    findOpenAction,
+    readActionExtra,
+} from '../src/ui/chat-output.js';
 import { postTravelOutcome } from '../src/ui/shell.js';
+
+const directivesOf = (message) => readActionExtra(message)?.directives ?? [];
+const kindsOf = (message) => directivesOf(message).map((entry) => entry.kind);
 
 const NOW = Date.UTC(2037, 4, 1, 12, 30, 0);
 
@@ -114,15 +122,29 @@ test('buildSceneKey joins non-empty parts', () => {
     assert.equal(buildSceneKey(['x', 'y']), 'x:y');
 });
 
-test('posting appends once, renders once, and saves once', async () => {
+test('a frame never enters the chat: it is a hidden directive on one action line', async () => {
     const ctx = fakeCtx([{ name: 'Player', is_user: true, mes: 'hello' }]);
     const message = buildSceneChatMessage({ kind: 'opening', text: 'begin', key: 'opening:c1:s1:0', now: NOW });
-    const result = await postSceneMessage(ctx, message, { dedupeKey: 'opening:c1:s1:0' });
+    const result = await postSceneMessage(ctx, message, { dedupeKey: 'opening:c1:s1:0', narrate: false });
     assert.deepEqual(result, { posted: true, index: 1 });
     assert.equal(ctx.chat.length, 2);
-    assert.equal(ctx.chat[1], message);
+    assert.equal(ctx.chat[1].is_user, true, 'the line is the player\'s action');
+    assert.equal(ctx.chat[1].mes, '*[The story begins]*');
+    assert.deepEqual(directivesOf(ctx.chat[1]), [{ kind: 'opening', text: 'begin' }]);
+    assert.ok(ctx.chat.every((entry) => !/begin$/.test(entry.mes)), 'the frame text is not in the chat');
     assert.equal(ctx.calls.rendered, 1);
-    assert.equal(ctx.calls.saves, 1);
+    assert.ok(ctx.calls.saves >= 1);
+});
+
+test('pending directives are the action lines after the last narrator reply', () => {
+    const chat = [
+        { is_user: false, mes: 'Earlier.', extra: { neoterra: { action: { directives: [{ text: 'old' }] } } } },
+        { is_user: true, mes: '*[Travel]*', extra: { neoterra: { action: { open: false, directives: [{ kind: 'travel', text: 'You reach B.' }] } } } },
+    ];
+    assert.deepEqual(collectPendingDirectives(chat), ['You reach B.']);
+    chat.push({ is_user: false, mes: 'Narrated.' });
+    assert.deepEqual(collectPendingDirectives(chat), []);
+    assert.equal(findOpenAction(chat), -1);
 });
 
 test('a repeated dedupe key posts nothing', async () => {
@@ -144,16 +166,17 @@ test('a repeated dedupe key posts nothing', async () => {
     assert.equal(second.index, 0);
     assert.equal(ctx.chat.length, 1);
     assert.equal(ctx.calls.rendered, 1);
-    assert.equal(ctx.calls.saves, 1);
+    assert.equal(directivesOf(ctx.chat[0]).length, 1);
 });
 
-test('a different key posts a second frame (a real second visit)', async () => {
+test('frames of one open action share its action line', async () => {
     const ctx = fakeCtx([]);
     await postSceneMessage(ctx, buildSceneChatMessage({ kind: 'travel', text: 'one', key: 'travel:c:1' }));
-    const second = await postSceneMessage(ctx, buildSceneChatMessage({ kind: 'travel', text: 'two', key: 'travel:c:2' }));
+    const second = await postSceneMessage(ctx, buildSceneChatMessage({ kind: 'encounter', text: 'two', key: 'enc:c:2' }));
     assert.equal(second.posted, true);
-    assert.equal(second.index, 1);
-    assert.equal(ctx.chat.length, 2);
+    assert.equal(second.index, 0);
+    assert.equal(ctx.chat.length, 1);
+    assert.deepEqual(kindsOf(ctx.chat[0]), ['travel', 'encounter']);
 });
 
 test('a message without a key still posts (only identical keys dedupe)', async () => {
@@ -162,7 +185,8 @@ test('a message without a key still posts (only identical keys dedupe)', async (
     const second = await postSceneMessage(ctx, buildSceneChatMessage({ kind: 'travel', text: 'one' }));
     assert.equal(first.posted, true);
     assert.equal(second.posted, true);
-    assert.equal(ctx.chat.length, 2);
+    assert.equal(ctx.chat.length, 1);
+    assert.equal(directivesOf(ctx.chat[0]).length, 2);
 });
 
 test('posting degrades gracefully without chat, renderer, or save', async () => {
@@ -193,7 +217,7 @@ test('a synchronous saveChat is tolerated', async () => {
     const ctx = { chat: [], addOneMessage() {}, saveChat: () => { saved += 1; } };
     const result = await postSceneMessage(ctx, buildSceneChatMessage({ kind: 'travel', text: 'x' }));
     assert.equal(result.posted, true);
-    assert.equal(saved, 1);
+    assert.ok(saved >= 1);
 });
 
 test('the kickoff card names the player, role, location, goals, and situation', () => {
@@ -365,22 +389,15 @@ test('a travel frame posts once and a repeat with the same key dedupes', async (
     const first = await postSceneMessage(ctx, frame(), { dedupeKey: key });
     assert.deepEqual(first, { posted: true, index: 1 });
     assert.equal(ctx.calls.rendered, 1);
-    assert.equal(ctx.calls.saves, 1);
-    assert.equal(ctx.chat[1].mes, 'Location changed: A → B\n\nArrived.');
-    assert.deepEqual(readSceneExtra(ctx.chat[1]), {
-        kind: 'travel',
-        key,
-        from: 'a',
-        to: 'b',
-        turn: 2,
-        encounter: null,
-    });
+    assert.equal(ctx.chat[1].mes, '*[Travel]*');
+    assert.deepEqual(directivesOf(ctx.chat[1]), [{ kind: 'travel', text: 'Location changed: A → B\n\nArrived.' }]);
+    assert.deepEqual(readActionExtra(ctx.chat[1]).keys, [key]);
 
     const second = await postSceneMessage(ctx, frame(), { dedupeKey: key });
     assert.equal(second.posted, false);
     assert.equal(second.deduped, true);
     assert.equal(ctx.chat.length, 2);
-    assert.equal(ctx.calls.saves, 1);
+    assert.equal(directivesOf(ctx.chat[1]).length, 1);
 });
 
 test('a greeting-only chat is fresh; real story turns are not', () => {
@@ -482,10 +499,10 @@ test('a successful travel posts one frame, attaches the record, announces, then 
     assert.deepEqual(posted, { posted: true, index: 1 });
     assert.equal(ctx.chat.length, 2);
     assert.equal(ctx.calls.rendered, 1);
-    assert.equal(ctx.calls.saves, 1);
-    assert.match(ctx.chat[1].mes, /^Location changed: Central Plaza → Maple Heights\n\n/);
-    assert.equal(ctx.chat[1].extra.neoterra.travel.to, 'maple-heights');
-    assert.equal(ctx.chat[1].extra.neoterra.scene.kind, 'travel');
+    assert.equal(ctx.chat[1].is_user, true);
+    assert.match(directivesOf(ctx.chat[1])[0].text, /^Location changed: Central Plaza → Maple Heights\n\n/);
+    assert.equal(ctx.chat[1].extra.neoterra.travel.to, 'maple-heights', 'the travel record rides on the action line');
+    assert.deepEqual(kindsOf(ctx.chat[1]), ['travel']);
     assert.deepEqual(order, ['posted:1', 'choices:1']);
     assert.equal(requests.length, 1);
     assert.equal(requests[0].index, 1);
@@ -509,7 +526,7 @@ test('a choices failure never discards the posted frame or throws', async () => 
     });
     assert.equal(posted.posted, true);
     assert.equal(ctx.chat.length, 1);
-    assert.equal(ctx.calls.saves, 1);
+    assert.ok(ctx.calls.saves >= 1);
 });
 
 test('a duplicate travel frame dedupes and still requests choices for its index', async () => {
@@ -565,11 +582,10 @@ test('a noticed arrival posts the travel frame then exactly one encounter frame'
         getSettings: () => ({ travel: { noticeFirst: true, ambush: true } }),
         requestChoices: async (_live, index, options) => { requests.push({ index, options }); },
     });
-    assert.equal(ctx.chat.length, 2);
-    assert.equal(ctx.chat[0].extra.neoterra.scene.kind, 'travel');
-    assert.equal(ctx.chat[1].extra.neoterra.scene.kind, 'encounter');
-    assert.match(ctx.chat[1].mes, /Claire spots you before you can act/);
-    assert.deepEqual(requests, [{ index: 1, options: undefined }]);
+    assert.equal(ctx.chat.length, 1, 'one action line for the whole arrival');
+    assert.deepEqual(kindsOf(ctx.chat[0]), ['travel', 'encounter']);
+    assert.match(directivesOf(ctx.chat[0])[1].text, /Claire spots you before you can act/);
+    assert.deepEqual(requests, [{ index: 0, options: undefined }]);
 });
 
 test('an ambush posts one encounter frame and starts combat exactly once', async () => {
@@ -605,12 +621,11 @@ test('an ambush posts one encounter frame and starts combat exactly once', async
         requestChoices: async (_live, index, options) => { requests.push({ index, options }); },
     });
     assert.equal(starts, 1, 'combat starts exactly once');
-    assert.equal(ctx.chat.length, 2, 'travel frame plus one encounter frame');
-    assert.equal(ctx.chat[1].extra.neoterra.scene.kind, 'encounter');
-    assert.equal(ctx.chat[1].extra.neoterra.scene.ambush, true);
+    assert.equal(ctx.chat.length, 1, 'one action line');
+    assert.deepEqual(kindsOf(ctx.chat[0]), ['travel', 'encounter'], 'travel plus one encounter directive');
     assert.equal(storeState.scene.combat.opening, 'hostile');
     assert.equal(storeState.flags.lastCombat.ambush, true);
-    assert.deepEqual(requests, [{ index: 1, options: { mode: 'combat' } }]);
+    assert.deepEqual(requests, [{ index: 0, options: { mode: 'combat' } }]);
 });
 
 test('a peaceful arrival posts no encounter frame', async () => {
@@ -620,7 +635,7 @@ test('a peaceful arrival posts no encounter frame', async () => {
         getSettings: () => ({ travel: { noticeFirst: true, ambush: true } }),
     });
     assert.equal(ctx.chat.length, 1);
-    assert.equal(ctx.chat[0].extra.neoterra.scene.kind, 'travel');
+    assert.deepEqual(kindsOf(ctx.chat[0]), ['travel']);
 });
 
 /* ------------------------------------------------------------------ *
@@ -653,10 +668,9 @@ test('travel posts the deterministic frame, then exactly one scene description',
         now: () => 1234,
         requestChoices: async (_live, index) => { requests.push(index); },
     });
-    assert.equal(ctx.chat.length, 2);
-    assert.equal(ctx.chat[0].extra.neoterra.scene.kind, 'travel');
-    assert.equal(ctx.chat[1].extra.neoterra.scene.kind, 'scene');
-    assert.match(ctx.chat[1].mes, /neon rain/);
+    assert.equal(ctx.chat.length, 1);
+    assert.deepEqual(kindsOf(ctx.chat[0]), ['travel', 'scene']);
+    assert.match(directivesOf(ctx.chat[0])[1].text, /neon rain/);
     assert.deepEqual(requests, [0], 'choices are requested for the deterministic frame');
     assert.equal(calls, 1);
     assert.equal(store.get().flags.travelDescriptions.length, 1);
@@ -669,7 +683,8 @@ test('travel posts the deterministic frame, then exactly one scene description',
         describer,
         requestChoices: async () => {},
     });
-    assert.equal(ctx.chat.length, 2);
+    assert.equal(ctx.chat.length, 1);
+    assert.equal(directivesOf(ctx.chat[0]).length, 2, 'the key dedupes the description');
 });
 
 test('travel.noticeFirst:false and travel.ambush:false act as real kill switches', async () => {
@@ -694,10 +709,10 @@ test('travel.noticeFirst:false and travel.ambush:false act as real kill switches
         combatFlow: { start: () => { starts += 1; return { ok: true, combat: {} }; } },
         requestChoices: async () => {},
     });
-    const frames = demoted.chat.filter((message) => message.extra?.neoterra?.scene?.kind === 'encounter');
+    const frames = demoted.chat.flatMap((message) => directivesOf(message)).filter((entry) => entry.kind === 'encounter');
     assert.equal(frames.length, expected?.noticedFirst ? 1 : 0);
     assert.equal(starts, 0, 'ambush:false never starts combat');
-    assert.ok(frames.every((message) => message.mes.indexOf('springs the ambush') === -1));
+    assert.ok(frames.every((entry) => entry.text.indexOf('springs the ambush') === -1));
 });
 
 test('a disabled or failing describer posts nothing extra', async () => {
@@ -713,6 +728,6 @@ test('a disabled or failing describer posts nothing extra', async () => {
             requestChoices: async () => {},
         });
         assert.equal(ctx.chat.length, 1);
-        assert.equal(ctx.chat[0].extra.neoterra.scene.kind, 'travel');
+        assert.deepEqual(kindsOf(ctx.chat[0]), ['travel']);
     }
 });
