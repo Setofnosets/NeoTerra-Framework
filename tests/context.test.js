@@ -29,6 +29,7 @@ import {
     CONTEXT_MARKER,
     createGenerationInterceptor,
     injectContextPrompt,
+    isBackgroundGeneration,
     isContextMessage,
     neoTerraGenerateInterceptor,
     stripContextPrompt,
@@ -999,4 +1000,55 @@ test('the news block is content-gated', () => {
     assert.ok(block);
     assert.doesNotMatch(block.text, /Graphic violence/i);
     assert.match(block.text, /PATROL VANISHES/);
+});
+
+test('isBackgroundGeneration flags quiet prompts only', () => {
+    assert.equal(isBackgroundGeneration('quiet'), true);
+    assert.equal(isBackgroundGeneration(' Quiet '), true);
+    for (const type of ['normal', 'swipe', 'regenerate', 'continue', 'impersonate', undefined, null, '']) {
+        assert.equal(isBackgroundGeneration(type), false, `type ${String(type)}`);
+    }
+});
+
+test('interceptor leaves quiet/background generations without Neo Terra context', async () => {
+    const settings = settingsWith();
+    let rendered = 0;
+    let readContext = 0;
+    const intercept = createGenerationInterceptor({
+        getContext: () => {
+            readContext += 1;
+            return { chatMetadata: { neoterra: { worldState: makeState(), season: SEASON } } };
+        },
+        getSettings: () => settings,
+        render: () => {
+            rendered += 1;
+            return { text: '[NEOTERRA_SCENE] leak' };
+        },
+    });
+
+    const chat = [
+        { name: 'User', mes: 'Hello', is_user: true },
+        { name: 'Assistant', mes: 'Welcome', is_user: false },
+    ];
+    const before = JSON.parse(JSON.stringify(chat));
+    await intercept(chat, 4096, () => {}, 'quiet');
+    assert.deepEqual(chat, before, 'quiet prompt copy is untouched');
+    assert.equal(rendered, 0, 'no render for a background prompt');
+    assert.equal(readContext, 0, 'no state read for a background prompt');
+
+    // A stale block from an earlier pass is still removed.
+    const stale = [
+        { name: 'User', mes: 'Hello', is_user: true },
+        { name: 'Neo Terra', mes: 'stale', is_user: false, extra: { neoterra: { context: true } } },
+    ];
+    await intercept(stale, 4096, () => {}, 'quiet');
+    assert.equal(stale.filter(isContextMessage).length, 0);
+    assert.equal(stale.length, 1);
+
+    // Story turns still get context.
+    for (const type of ['normal', 'swipe', 'regenerate', 'continue', 'impersonate', undefined]) {
+        const turn = [{ name: 'User', mes: 'Hello', is_user: true }];
+        await intercept(turn, 4096, () => {}, type);
+        assert.equal(turn.filter(isContextMessage).length, 1, `type ${String(type)} keeps context`);
+    }
 });
