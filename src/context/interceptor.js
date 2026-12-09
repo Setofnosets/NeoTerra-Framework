@@ -63,6 +63,21 @@ async function defaultGetRegistry(ctx) {
     return slice;
 }
 
+/**
+ * Generation types that SillyTavern runs in the background on behalf of other
+ * extensions or slash commands (`generateQuietPrompt`, `/gen`, summaries,
+ * image prompt builders, ...). They are not story turns, so Neo Terra context
+ * must not leak into them. Neo Terra's own agents call the API directly and
+ * never pass through this interceptor.
+ */
+export const BACKGROUND_GENERATION_TYPES = Object.freeze(['quiet']);
+
+/** True when the interceptor was invoked for a quiet/background generation. */
+export function isBackgroundGeneration(type) {
+    return typeof type === 'string'
+        && BACKGROUND_GENERATION_TYPES.includes(type.trim().toLowerCase());
+}
+
 /** True for messages this extension injected into a prompt copy. */
 export function isContextMessage(message) {
     return Boolean(
@@ -146,6 +161,12 @@ export function createGenerationInterceptor(options = {}) {
 
     return async function intercept(chat, _contextSize, _abort, type) {
         if (!Array.isArray(chat)) {
+            return;
+        }
+        if (isBackgroundGeneration(type)) {
+            // Background prompt from another extension: leave it untouched,
+            // apart from removing any stale block a previous pass left behind.
+            stripContextPrompt(chat);
             return;
         }
         let settings;
