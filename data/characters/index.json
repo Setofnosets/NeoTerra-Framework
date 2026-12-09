@@ -2533,19 +2533,20 @@
       "threatLevelRaw": "S"
     },
     {
-      "id": "s4.annabelle1",
+      "id": "s4.annabelle.verd.iron.maiden",
       "file": "Chars/S4/Annabelle1.json",
       "cardPath": "Chars/S4/Annabelle1.json",
       "seasonId": "s4",
       "dataName": "Annabelle",
-      "displayName": "Annabelle1",
+      "displayName": "Annabelle Verd",
       "aliases": [
         "Iron Maiden",
         "Steel Heart",
         "Warden",
         "Green",
         "Hyde",
-        "Luna"
+        "Luna",
+        "Anna"
       ],
       "side": "hero",
       "threatLevel": "SS",
@@ -2655,7 +2656,7 @@
       "threatLevelRaw": "A+"
     },
     {
-      "id": "s4.broken.bunny",
+      "id": "s4.broken.bunny.corrupted.colorgarde",
       "file": "Chars/S4/Broken Bunny.json",
       "cardPath": "Chars/S4/Broken Bunny.json",
       "seasonId": "s4",
@@ -2663,16 +2664,14 @@
       "displayName": "Broken Bunny",
       "aliases": [
         "Broken Bunny",
-        "Colorgarde",
-        "Vaiva Petrauskaitė",
         "Mother of Monsters"
       ],
       "side": "villain",
       "threatLevel": "OMEGA",
-      "formRole": "base",
-      "altOf": null,
-      "formKind": "base",
-      "formGroup": null,
+      "formRole": "alt",
+      "altOf": "s4.vaiva.petrauskaite.colorgarde.season.4.ver",
+      "formKind": "corrupted",
+      "formGroup": "s4.vaiva",
       "tags": [
         "Female",
         "OC",
@@ -3136,23 +3135,22 @@
       "threatLevelRaw": "Variable based on opponent's feelings (A+ at base)"
     },
     {
-      "id": "s4.lord.noah",
+      "id": "s4.lord.noah.alt-version.noah.atropos",
       "file": "Chars/S4/Lord Noah.json",
       "cardPath": "Chars/S4/Lord Noah.json",
       "seasonId": "s4",
       "dataName": "Lord Noah",
       "displayName": "Lord Noah",
       "aliases": [
-        "Phage Clotho",
         "Lord Noah",
         "President Noah"
       ],
       "side": "villain",
       "threatLevel": "Noah",
-      "formRole": "base",
-      "altOf": null,
-      "formKind": "base",
-      "formGroup": null,
+      "formRole": "alt",
+      "altOf": "s4.noah.atropos.phage.clotho",
+      "formKind": "alt-version",
+      "formGroup": "s4.noah",
       "tags": [
         "Male",
         "OC",
@@ -3185,7 +3183,7 @@
       "formRole": "base",
       "altOf": null,
       "formKind": "base",
-      "formGroup": null,
+      "formGroup": "s4.noah",
       "tags": [
         "Sci-fi",
         "Smut",
@@ -3252,6 +3250,9 @@
       "dataName": "Phage & Jack",
       "displayName": "Phage & Jack",
       "aliases": [
+        "Phage & Jack",
+        "Phage Clotho",
+        "Jack Dune",
         "Gold Slasher"
       ],
       "side": "hero",
@@ -3269,9 +3270,20 @@
         "Dead Dove",
         "#goodending"
       ],
-      "bundle": false,
-      "actors": null,
-      "npcEligible": true,
+      "bundle": true,
+      "actors": [
+        {
+          "name": "Phage Clotho",
+          "aliases": []
+        },
+        {
+          "name": "Jack Dune",
+          "aliases": [
+            "Gold Slasher"
+          ]
+        }
+      ],
+      "npcEligible": false,
       "threatLevelRaw": "Varies. Formerly B at base, grew to S at base during war."
     },
     {
@@ -3457,7 +3469,7 @@
       "formRole": "base",
       "altOf": null,
       "formKind": "alt-version",
-      "formGroup": null,
+      "formGroup": "s4.vaiva",
       "tags": [
         "Female",
         "OC",

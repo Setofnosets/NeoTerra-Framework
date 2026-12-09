@@ -4449,7 +4449,7 @@
         "dataName": "Anastasia"
       }
     },
-    "s4.annabelle1": {
+    "s4.annabelle.verd.iron.maiden": {
       "name": "Annabelle",
       "gender": "Female",
       "species": "Human",
@@ -4677,7 +4677,7 @@
         "dataName": "Brie"
       }
     },
-    "s4.broken.bunny": {
+    "s4.broken.bunny.corrupted.colorgarde": {
       "name": "Broken Bunny",
       "gender": "Female",
       "species": "Cyborg Metahuman (genetically modified with rabbit genes)",
@@ -5526,7 +5526,7 @@
         "dataName": "Cyber Courtesan"
       }
     },
-    "s4.lord.noah": {
+    "s4.lord.noah.alt-version.noah.atropos": {
       "name": "Lord Noah",
       "gender": "Male (Female body)",
       "species": "Human (immortal)",

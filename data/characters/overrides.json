@@ -126,6 +126,69 @@
       "id": "s1dark.aurelia.season-dark-version",
       "displayName": "Aurelia (Dark)",
       "notes": "Missing space before the parenthetical; override keeps the ID deterministic."
+    },
+    "S4/Annabelle1.json": {
+      "id": "s4.annabelle.verd.iron.maiden",
+      "displayName": "Annabelle Verd",
+      "aliases": [
+        "Iron Maiden",
+        "Steel Heart",
+        "Warden",
+        "Green",
+        "Hyde",
+        "Luna",
+        "Anna"
+      ],
+      "side": "hero",
+      "formKind": "base",
+      "notes": "Season 4 version of Annabelle Verd / Iron Maiden (S2 card: S2/Annabelle Verd-Iron Maiden.json). Filename kept as shipped; id and name are normalised here."
+    },
+    "S4/Broken Bunny.json": {
+      "id": "s4.broken.bunny.corrupted.colorgarde",
+      "displayName": "Broken Bunny",
+      "aliases": [
+        "Broken Bunny",
+        "Mother of Monsters"
+      ],
+      "side": "villain",
+      "formKind": "corrupted",
+      "notes": "Bad-ending (Noah victory, 2048) form of S4 Vaiva Petrauskaite / Colorgarde. Alternate in form group s4.vaiva."
+    },
+    "S4/Lord Noah.json": {
+      "id": "s4.lord.noah.alt-version.noah.atropos",
+      "displayName": "Lord Noah",
+      "aliases": [
+        "Lord Noah",
+        "President Noah"
+      ],
+      "side": "villain",
+      "formKind": "alt-version",
+      "notes": "Bad-ending (Noah victory, 2048) immortal form of S4 Noah Atropos / Phage Clotho. Alternate in form group s4.noah."
+    },
+    "S4/Phage & Jack.json": {
+      "id": "s4.phage.and.jack",
+      "displayName": "Phage & Jack",
+      "aliases": [
+        "Phage & Jack",
+        "Phage Clotho",
+        "Jack Dune",
+        "Gold Slasher"
+      ],
+      "side": "hero",
+      "bundle": true,
+      "actors": [
+        {
+          "name": "Phage Clotho",
+          "aliases": []
+        },
+        {
+          "name": "Jack Dune",
+          "aliases": [
+            "Gold Slasher"
+          ]
+        }
+      ],
+      "notes": "Multi-actor good-ending card (May 2043): the real Phage Clotho, freed from Noah, with Jack Dune. One bundle entry, never a single character or a form group."
     }
   }
 }
