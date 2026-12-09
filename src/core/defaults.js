@@ -175,6 +175,15 @@ export const DEFAULT_SETTINGS = freezeDeep({
         items: {},
     },
 
+    // Shared agent routing. Agents use their own profile, else this one, else
+    // the main connection. The optional agents (lore, auditor, newspaper,
+    // scene describer) stay off until some profile is set for them, so
+    // nothing slow runs on the main model unless the player chose it.
+    agentDefaults: {
+        connectionProfileId: '',
+        optionalNeedProfile: true,
+    },
+
     agents: {
         architect: {
             // The agent stays available for explicit runs; the automatic

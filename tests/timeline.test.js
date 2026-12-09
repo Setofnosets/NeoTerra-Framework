@@ -210,3 +210,53 @@ test('a legacy chat with a world but no timeline gets a base at its last message
     controller.rollback('swipe');
     assert.notEqual(store.get().meta.timeOfDay, 'night');
 });
+
+test('an anchored background change lands on the reply it analysed, not the newer message', () => {
+    const { context, store, controller } = harness();
+    store.setInitial(makeState());
+    context.chat.push(narratorMessage('one'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'night' });
+    controller.markTurnProcessed(0);
+
+    const anchor = controller.anchorTo(0);
+    // The player answers while the background passes still run.
+    context.chat.push({ mes: 'I wait.', is_user: true, extra: {}, send_date: 'u1' });
+    store.dispatch({ type: 'SET_CLOCK_HOLD', active: true, reason: 'manual' });
+    anchor.release();
+    assert.equal(readMessageDelta(context.chat[1]), null, 'the player line has no delta');
+    assert.ok(readMessageDelta(context.chat[0]).ops.some((op) => op[1].includes('hold')));
+    assert.equal(controller.wasTurnProcessed(0), true, 'the turn flag survives the merge');
+
+    // The next reply's delta starts from a world that already has the hold.
+    context.chat.push(narratorMessage('two'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'morning' });
+    assert.ok(!readMessageDelta(context.chat[2]).ops.some((op) => op[1].includes('hold')));
+
+    // Deleting the newer messages keeps the background result.
+    context.chat.length = 1;
+    controller.rollback('delete');
+    assert.equal(store.get().flags.clock.hold.active, true);
+    assert.equal(store.get().meta.timeOfDay, 'night');
+});
+
+test('a background change for a reply that was swiped away is dropped', async () => {
+    const { context, store, controller } = harness();
+    store.setInitial(makeState());
+    context.chat.push(narratorMessage('one'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'night' });
+    const anchor = controller.anchorTo(0);
+
+    const message = context.chat[0];
+    message.swipes.push('two');
+    message.swipe_info.push({ send_date: 'd-two', extra: structuredClone(message.extra) });
+    message.swipe_id = 1;
+    controller.rollback('swipe');
+    assert.equal(anchor.stale(), true);
+
+    // A late result from the old swipe's passes.
+    store.dispatch({ type: 'SET_CLOCK_HOLD', active: true, reason: 'manual' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    anchor.release();
+    assert.notEqual(store.get().flags?.clock?.hold?.active, true, 'the stale change was rebuilt away');
+    assert.equal(readMessageDelta(context.chat[0]), null);
+});

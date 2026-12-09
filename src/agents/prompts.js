@@ -140,7 +140,8 @@ export function resolveAgentConfig(settings, agentId, overrides = {}, defaults =
             '',
         connectionProfileId:
             stringOrEmpty(override.connectionProfileId) ??
-            stringOrEmpty(agentSettings?.connectionProfileId) ??
+            (stringOrEmpty(agentSettings?.connectionProfileId) || null) ??
+            stringOrEmpty(settings?.agentDefaults?.connectionProfileId) ??
             '',
         timeoutMs:
             positiveInteger(override.timeoutMs) ??

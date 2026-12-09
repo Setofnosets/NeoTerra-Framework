@@ -7,12 +7,18 @@
  *   plus the deltas on the active timeline, then install it in the store
  *   without recording a new delta.
  *
+ * - Background work (agent passes that analysed one reply) runs under an
+ *   anchor: its changes are added to that reply's delta even when newer
+ *   messages exist, and are dropped when that reply was swiped, deleted, or
+ *   edited in the meantime.
+ *
  * The controller never decides what happens in the story; it only records and
  * replays. It needs a `getContext` that returns SillyTavern's live context.
  */
 
 import {
     activeSwipeOf,
+    applyOps,
     diffState,
     readMessageDelta,
     readTimeline,
@@ -48,6 +54,7 @@ export function createTimelineController({
     let syncedKey = null;
     let preState = null;
     let muted = false;
+    let anchor = null;
 
     const warn = (message, error) => {
         try {
@@ -227,6 +234,9 @@ export function createTimelineController({
         }
         const messages = chat();
         const last = messages.length - 1;
+        if (anchor && recordAnchored(prev, next, messages, last, timeline)) {
+            return;
+        }
         if (last < 0 || last < timeline.baseIndex) {
             // No message to anchor to yet: the change is part of the base.
             writeTimeline(metadata(), { base: next, baseIndex: Math.max(0, timeline.baseIndex) });
@@ -248,6 +258,44 @@ export function createTimelineController({
         } catch (error) {
             warn('Could not record the world delta on the last message', error);
         }
+    }
+
+    /**
+     * A change made under an anchor. Returns true when it was handled (added to
+     * an older message, or dropped as stale); false lets the normal path
+     * record it on the last message (the anchor is the last message).
+     */
+    function recordAnchored(prev, next, messages, last, timeline) {
+        if (keyOf(anchor.index) !== anchor.key) {
+            // The analysed reply is gone or replaced: rebuild without this work.
+            warn('Dropping background world changes for a message that changed');
+            queueMicrotask(() => {
+                if (liveChatId() === chatId) {
+                    resync({ reason: 'stale-background' });
+                }
+            });
+            return true;
+        }
+        if (anchor.index === last || anchor.index < timeline.baseIndex) {
+            return false;
+        }
+        const target = messages[anchor.index];
+        const ops = diffState(prev, next);
+        if (ops.length === 0) {
+            return true;
+        }
+        try {
+            const existing = readMessageDelta(target);
+            writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
+            // The newer messages' deltas start from a world that already has it.
+            if (preState !== null) {
+                preState = applyOps(preState, ops);
+            }
+            saveSoon();
+        } catch (error) {
+            warn('Could not record an anchored world delta', error);
+        }
+        return true;
     }
 
     /** Start a new world: the base is `state`, anchored after the current messages. */
@@ -304,6 +352,7 @@ export function createTimelineController({
         },
 
         detach() {
+            anchor = null;
             bindStore(null);
             chatId = null;
             preState = null;
@@ -333,6 +382,23 @@ export function createTimelineController({
         },
 
         resetBase,
+
+        /**
+         * Attribute store changes to message `index` until released. Used by
+         * background agent passes; one anchor at a time.
+         */
+        anchorTo(index) {
+            const handle = { index, key: keyOf(index) };
+            anchor = handle;
+            return {
+                stale: () => keyOf(handle.index) !== handle.key,
+                release: () => {
+                    if (anchor === handle) {
+                        anchor = null;
+                    }
+                },
+            };
+        },
 
         wasTurnProcessed(index) {
             return wasTurnProcessed(chat()[index]);

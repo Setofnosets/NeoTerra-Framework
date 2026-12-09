@@ -18,6 +18,7 @@ import {
     validateEdition,
 } from '../data/newsroom.js';
 import { applyEventBatch } from './initiative.js';
+import { isAgentEnabled } from '../agents/availability.js';
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -190,7 +191,7 @@ export function createNewsroomFlow({
         let agentError = null;
         let agentPayload = null;
         if (agent && typeof agent.run === 'function'
-            && settingsNow?.agents?.newspaper?.enabled !== false) {
+            && isAgentEnabled(settingsNow, 'newspaper')) {
             try {
                 const response = await agent.run({
                     state,

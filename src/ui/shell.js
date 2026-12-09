@@ -63,6 +63,7 @@ import {
 import { createTimelineController } from '../state/timeline-controller.js';
 import { isWorldBusy, trackWorldWork } from '../core/turn-barrier.js';
 import { runSmoke } from '../debug/smoke.js';
+import { describeAgentProfiles } from '../agents/availability.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
@@ -249,9 +250,15 @@ function startWorldTimeline(context) {
             logger.debug(`Could not subscribe to ${event}`, error);
         }
     };
-    subscribe(types.MESSAGE_SWIPED ?? 'message_swiped', () => worldTimeline?.rollback('swipe'));
-    subscribe(types.MESSAGE_DELETED ?? 'message_deleted', () => worldTimeline?.rollback('delete'));
-    subscribe(types.MESSAGE_SWIPE_DELETED ?? 'message_swipe_deleted', () => worldTimeline?.rollback('swipe-delete'));
+    // Background passes analysed a reply that is now gone: stop them, then
+    // rebuild (the anchor also drops any change that lands late).
+    const rollbackAfterCancel = (reason) => {
+        void cancelBackgroundWork(reason);
+        worldTimeline?.rollback(reason);
+    };
+    subscribe(types.MESSAGE_SWIPED ?? 'message_swiped', () => rollbackAfterCancel('swipe'));
+    subscribe(types.MESSAGE_DELETED ?? 'message_deleted', () => rollbackAfterCancel('delete'));
+    subscribe(types.MESSAGE_SWIPE_DELETED ?? 'message_swipe_deleted', () => rollbackAfterCancel('swipe-delete'));
     subscribe(types.MESSAGE_EDITED ?? 'message_edited', (messageId) => {
         const live = refreshContext();
         const messages = Array.isArray(live?.chat) ? live.chat : [];
@@ -261,8 +268,11 @@ function startWorldTimeline(context) {
         // the turn again against the new text.
         if (message && message.is_user !== true && index === messages.length - 1
             && worldTimeline?.wasTurnProcessed(index)) {
-            worldTimeline.revertLast('edit');
-            void enqueueAssistantTurn(message, index, live);
+            void (async () => {
+                await cancelBackgroundWork('edit');
+                worldTimeline?.revertLast('edit');
+                void enqueueAssistantTurn(message, index, live);
+            })();
         }
     });
 }
@@ -1895,6 +1905,9 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     if (!travel || typeof to !== 'string' || to.length === 0) {
         return { ok: false, reason: travel ? 'no-destination' : 'no-travel' };
     }
+    // Travel is a new action: the last reply's background passes stop first,
+    // so none of their changes land on the travel line.
+    await cancelBackgroundWork('travel');
     // The user may have switched chats with the map open. Never write into
     // the previous chat's timeline (or onto the new chat's message).
     const live = refreshContext();
@@ -2524,6 +2537,7 @@ async function mountPlayerPanelComponent(context) {
  * the rebuilt runtime is accepted again.
  */
 function disposeChatRuntimes({ keepChatId = null } = {}) {
+    void cancelBackgroundWork('chat-change');
     const chatIds = [...new Set(
         [mapRuntime?.chatId, interactionRuntime?.chatId, mountedPlayerChatId, mountedCodexChatId].filter(Boolean),
     )];
@@ -3136,6 +3150,7 @@ async function engageEncounterWithRuntime(runtime, live, encounter) {
  * context and the shared runtime: the bar is UI-only, the frames carry prose.
  */
 async function handleEncounterAction(actionId) {
+    await cancelBackgroundWork('encounter');
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime) {
@@ -3447,8 +3462,11 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         const messages = Array.isArray(live?.chat) ? live.chat : [];
         const beforeState = snapshotWorldState(runtime.store.get());
         status = beginTurnStatus();
+        let backgroundJob = null;
         try {
-            turnResult = await trackWorldWork(runTurnPipeline({
+            // A newer reply supersedes the previous reply's background passes;
+            // stopping them is part of the work the next prompt waits for.
+            turnResult = await trackWorldWork(cancelBackgroundWork('new-turn').then(() => runTurnPipeline({
                 store: runtime.store,
                 tracker: runtime.tracker,
                 initiative: runtime.initiative,
@@ -3462,8 +3480,11 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 elapsedMinutes: answersTimedAction(messages, messageIndex) ? 0 : undefined,
                 worldTick: runtime.worldTick,
                 onStage: (event) => status?.event(event),
+                // Storyline, lore, auditor, and the Cast Director never hold up
+                // the next reply: they run after this, anchored to this message.
+                defer: (job) => { backgroundJob = job; },
                 log: (m, e) => logger.warn(m, e),
-            }));
+            })));
         } catch (error) {
             status?.finish({ errors: [{ stage: 'pipeline', error: error?.message ?? String(error) }] });
             throw error;
@@ -3474,6 +3495,10 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
             abortStaleTurnRuntime(chatId);
             return;
         }
+        if (backgroundJob) {
+            startBackgroundWork(backgroundJob, { live, runtime, chatId, messageIndex });
+        }
+        noticeAgentProfilesOnce(live);
         // Bad-end detection is opt-in. When disabled the flow makes zero
         // calls; a failure is reported as a non-blocking turn error.
         try {
@@ -3500,21 +3525,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         // Batch the visible deltas once per turn; the toast stack dedupes ids so
         // a repeated MAP_UPDATED cannot repeat a line.
         try {
-            const continuity = turnResult?.auditor;
-            const findingCount = Array.isArray(continuity?.findings) ? continuity.findings.length : 0;
-            const summary = continuity?.summary ?? null;
-            const extra = continuity?.ran === true && findingCount > 0
-                ? [{
-                    id: `continuity:${turnResult?.turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
-                    type: 'continuity',
-                    title: 'Continuity',
-                    message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
-                        (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
-                        (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
-                    tone: summary?.errors ? 'warning' : 'info',
-                    href: '#neoterra-agent-log',
-                }]
-                : [];
+            const extra = buildContinuityToasts(turnResult?.auditor, turnResult?.turn);
             ensureToasts().push([
                 ...diffWorldState(beforeState, runtime.store.get()),
                 ...extra,
@@ -3572,6 +3583,145 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
 }
 
 /** Serialize turns so two events for one index cannot interleave a tick. */
+/* ------------------------------------------------------------------ */
+/* Background agent passes (off the critical path)                     */
+/* ------------------------------------------------------------------ */
+
+/** The one running background job: { abort, promise, chatId, index }. */
+let backgroundWork = null;
+const BACKGROUND_CANCEL_WAIT_MS = 3000;
+
+/**
+ * Abort the running background passes and wait (briefly) for them to stop, so
+ * no late change is attributed to the wrong message.
+ */
+async function cancelBackgroundWork(reason = 'cancel') {
+    const current = backgroundWork;
+    if (!current) {
+        return;
+    }
+    logger.debug(`Cancelling background agent passes (${reason})`);
+    try {
+        current.abort.abort();
+    } catch {
+        // ignore
+    }
+    let timer = null;
+    await Promise.race([
+        current.promise.catch(() => {}),
+        new Promise((resolve) => { timer = setTimeout(resolve, BACKGROUND_CANCEL_WAIT_MS); }),
+    ]);
+    clearTimeout(timer);
+    current.release();
+    if (backgroundWork === current) {
+        backgroundWork = null;
+    }
+}
+
+function isBackgroundWorkRunning() {
+    return backgroundWork !== null;
+}
+
+const AGENT_LABELS_SHORT = Object.freeze({
+    lore: 'lore',
+    auditor: 'continuity auditor',
+    newspaper: 'newspaper',
+    sceneDescriber: 'scene descriptions',
+});
+let agentProfileNoticeShown = false;
+
+/** Once per page load: name the optional agents that wait for a profile. */
+function noticeAgentProfilesOnce(live) {
+    if (agentProfileNoticeShown) {
+        return;
+    }
+    try {
+        const { waiting } = describeAgentProfiles(getSettings(live));
+        if (waiting.length === 0) {
+            return;
+        }
+        agentProfileNoticeShown = true;
+        const names = waiting.map((id) => AGENT_LABELS_SHORT[id] ?? id);
+        ensureToasts().push([{
+            id: 'agent-profile-notice',
+            type: 'event',
+            title: 'Agents',
+            message: `Off until an agent connection profile is set: ${names.join(', ')}. `
+                + 'Choose one under Extensions → Neo Terra → Agents.',
+            tone: 'info',
+            ttlMs: 20000,
+        }]);
+    } catch (error) {
+        logger.debug('Could not build the agent profile notice', error);
+    }
+}
+
+/** Continuity findings become one toast, as they did inline. */
+function buildContinuityToasts(report, turn) {
+    const findingCount = Array.isArray(report?.findings) ? report.findings.length : 0;
+    if (report?.ran !== true || findingCount === 0) {
+        return [];
+    }
+    const summary = report?.summary ?? null;
+    return [{
+        id: `continuity:${turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
+        type: 'continuity',
+        title: 'Continuity',
+        message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
+            (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
+            (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
+        tone: summary?.errors ? 'warning' : 'info',
+        href: '#neoterra-agent-log',
+    }];
+}
+
+function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
+    const abort = new AbortController();
+    const anchor = worldTimeline?.anchorTo(messageIndex) ?? null;
+    const before = snapshotWorldState(runtime.store.get());
+    const entry = {
+        abort,
+        chatId,
+        index: messageIndex,
+        release: () => anchor?.release?.(),
+        promise: null,
+    };
+    entry.promise = (async () => {
+        let report = null;
+        try {
+            report = await job({
+                signal: abort.signal,
+                onStage: (event) => logger.debug(`background ${event.stage}: ${event.status}`),
+            });
+        } catch (error) {
+            logger.warn('Background agent passes failed', error);
+        } finally {
+            entry.release();
+            if (backgroundWork === entry) {
+                backgroundWork = null;
+            }
+        }
+        if (abort.signal.aborted || !chatStillCurrent(chatId) || anchor?.stale?.()) {
+            return report;
+        }
+        try {
+            ensureToasts().push([
+                ...diffWorldState(before, runtime.store.get()),
+                ...buildContinuityToasts(report?.auditor, runtime.store.get()?.meta?.turn),
+                ...buildErrorToasts(report?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
+            ]);
+        } catch (error) {
+            logger.debug('Could not build background toasts', error);
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'background' });
+        mapRuntime?.panelRef?.refresh?.();
+        void refreshInteractionUi(refreshContext() ?? live);
+        return report;
+    })();
+    backgroundWork = entry;
+    return entry;
+}
+
 function enqueueAssistantTurn(message, messageIndex, context = null) {
     turnQueue = turnQueue
         .then(() => handleAssistantMessage(message, messageIndex, context))

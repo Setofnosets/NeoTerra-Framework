@@ -137,3 +137,30 @@ test('the main route sends the connection source and model, and is skipped after
     assert.equal(rawCalls, 2);
     resetMainRouteHealth();
 });
+
+test('optional agents wait for a profile; the critical path never does', async () => {
+    const { isAgentEnabled, describeAgentProfiles, agentProfileId } = await import('../src/agents/availability.js');
+    const { resolveAgentConfig } = await import('../src/agents/prompts.js');
+    const settings = cloneDefaults();
+    assert.equal(isAgentEnabled(settings, 'stateTracker'), true);
+    assert.equal(isAgentEnabled(settings, 'storyline'), true);
+    for (const id of ['lore', 'auditor', 'newspaper', 'sceneDescriber']) {
+        assert.equal(isAgentEnabled(settings, id), false, `${id} waits for a profile`);
+    }
+    assert.deepEqual(describeAgentProfiles(settings).waiting, ['lore', 'auditor', 'newspaper', 'sceneDescriber']);
+
+    // A shared default unlocks them and becomes every agent's route.
+    settings.agentDefaults.connectionProfileId = 'fast-profile';
+    assert.equal(isAgentEnabled(settings, 'lore'), true);
+    assert.equal(agentProfileId(settings, 'lore'), 'fast-profile');
+    assert.equal(resolveAgentConfig(settings, 'stateTracker').connectionProfileId, 'fast-profile');
+    settings.agents.stateTracker.connectionProfileId = 'own';
+    assert.equal(resolveAgentConfig(settings, 'stateTracker').connectionProfileId, 'own');
+
+    // Turning the rule off restores the old behaviour; the toggle still wins.
+    settings.agentDefaults.connectionProfileId = '';
+    settings.agentDefaults.optionalNeedProfile = false;
+    assert.equal(isAgentEnabled(settings, 'lore'), true);
+    settings.agents.lore.enabled = false;
+    assert.equal(isAgentEnabled(settings, 'lore'), false);
+});

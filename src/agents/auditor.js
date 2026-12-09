@@ -14,6 +14,7 @@ import {
     isBeatTerminal,
     summarizeBeatLedger,
 } from '../data/beats.js';
+import { isAgentEnabled } from './availability.js';
 
 export const AUDITOR_SCHEMA = Object.freeze({
     type: 'object',
@@ -338,7 +339,7 @@ export function createAuditor({
     async function run(request = {}) {
         const deterministic = auditWorldState(request);
         const settings = (typeof getSettings === 'function' ? getSettings() : request.settings) ?? {};
-        const enabled = settings?.agents?.auditor?.enabled !== false;
+        const enabled = isAgentEnabled(settings, 'auditor');
         if (!enabled || typeof runner?.runAgent !== 'function') {
             return { ...deterministic, source: 'deterministic', prompt: null };
         }

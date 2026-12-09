@@ -23,6 +23,7 @@ import {
     buildSystemPrompt,
     resolveAgentConfig,
 } from './prompts.js';
+import { isAgentWaitingForProfile } from './availability.js';
 
 const MAX_LOG_CHARS = 20000;
 
@@ -282,6 +283,9 @@ export function createAgentClient(options = {}) {
         });
         if (config.enabled === false) {
             throw new AgentTransportError(`Agent "${agentId}" is disabled`);
+        }
+        if (isAgentWaitingForProfile(settings, agentId)) {
+            throw new AgentTransportError(`Agent "${agentId}" needs a connection profile`);
         }
 
         // Single source of truth: resolveAgentConfig already applied
