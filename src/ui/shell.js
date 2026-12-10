@@ -116,6 +116,9 @@ import {
 } from './encounter-bar.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
+import { applyWorldEvents } from '../state/reducer.js';
+import { validateWorldState } from '../state/world-state.js';
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
@@ -3153,6 +3156,33 @@ async function engageEncounterWithRuntime(runtime, live, encounter) {
  * One delegated action from the encounter bar. Every branch re-reads the live
  * context and the shared runtime: the bar is UI-only, the frames carry prose.
  */
+/**
+ * Roll one encounter check, apply its state as the open action line's delta,
+ * and attach the outcome directive (and the roll record) to that line.
+ */
+async function runEncounterCheck(runtime, live, approach, encounter, { state: stateBefore = null } = {}) {
+    const current = runtime.store.get();
+    const check = resolveEncounterCheck({
+        // Engage rolls against the pre-fight picture (combat clears the encounter).
+        state: stateBefore ? { ...current, flags: stateBefore.flags, characters: current.characters } : current,
+        encounter,
+        approach,
+        settings: getSettings(live),
+    });
+    let next = applyWorldEvents(current, check.events, {});
+    next = { ...next, flags: { ...(next.flags ?? {}), encounter: recordCheckFlags(next, check) } };
+    const validation = validateWorldState(next);
+    if (!validation.ok) {
+        throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
+    }
+    runtime.store.replace(next);
+    const key = buildSceneKey('check', runtime.chatId, check.record.key ?? 'encounter', approach);
+    const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
+    message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
+    await postSceneMessage(live, message, { dedupeKey: key });
+    return check;
+}
+
 async function handleEncounterAction(actionId) {
     await cancelBackgroundWork('encounter');
     const live = refreshContext();
@@ -3166,19 +3196,24 @@ async function handleEncounterAction(actionId) {
         settings: getSettings(live),
     });
 
-    if (actionId === 'talk') {
-        document.getElementById('send_textarea')?.focus?.();
-        const index = (Array.isArray(live?.chat) ? live.chat.length : 0) - 1;
-        const view = runtime.controller?.getView?.();
-        if (index >= 0 && !view?.visible) {
-            await requestChoicesFor(live, index);
+    if (actionId === 'talk' || actionId === 'avoid') {
+        const encounter = state.scene?.encounter ?? model.encounter;
+        if (previousCheck(state, encounter, actionId)) {
+            encounterBar?.setStatus('Already tried. Delete that action line to try again.', 'error');
+            return;
         }
-        return;
-    }
-
-    if (actionId === 'avoid') {
-        avoidEncounter(runtime.store, state.scene?.encounter ?? model.encounter);
-        bus.emit(EVENTS.MAP_UPDATED, { reason: 'encounter-avoided' });
+        // The roll anchors on its own action line: a swipe re-narrates it,
+        // deleting the line undoes it.
+        await beginSceneAction(live, { kind: 'encounter', label: actionId === 'talk' ? 'Talk' : 'Avoid' });
+        try {
+            await runEncounterCheck(runtime, refreshContext() ?? live, actionId, encounter);
+        } catch (error) {
+            logger.warn('Encounter check failed; nothing changed', error);
+            await abandonSceneAction(refreshContext() ?? live);
+            encounterBar?.setStatus('The check could not be resolved.', 'error');
+            return;
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: `encounter-${actionId}` });
         await refreshInteractionUi(live);
         return;
     }
@@ -3191,6 +3226,19 @@ async function handleEncounterAction(actionId) {
             await abandonSceneAction(refreshContext() ?? live);
             encounterBar?.setStatus(outcome.message, 'error');
             return;
+        }
+        // The opening is rolled: a failure hands them the first move.
+        try {
+            const check = await runEncounterCheck(runtime, refreshContext() ?? live, 'engage', model.encounter, { state });
+            if (check.openingSurprised) {
+                const actorId = model.encounter?.characterIds?.[0] ?? null;
+                markAmbushOpening(runtime.store, {
+                    actorId,
+                    actorName: actorId ? runtime.store.get()?.characters?.[actorId]?.displayName ?? actorId : null,
+                });
+            }
+        } catch (error) {
+            logger.warn('Engage check failed; the fight opens evenly', error);
         }
         // Paint the combat controls (Surrender/End) before the choices round-trip.
         await refreshInteractionUi(live);

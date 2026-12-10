@@ -212,13 +212,36 @@ export function createGenerationInterceptor(options = {}) {
                 depth,
                 generation: type,
             });
-            injectDirectives(chat, collectPendingDirectives(ctx?.chat ?? chat), { generation: type });
+            injectDirectives(chat, collectPendingDirectives(directiveSource(ctx?.chat, chat, type)), { generation: type });
         } catch (error) {
             // Never abort a generation because context rendering failed.
             log.warn('Context injection failed; generation continues', error);
             stripContextPrompt(chat);
         }
     };
+}
+
+/**
+ * The messages whose trailing action lines are still pending. On a swipe or
+ * regenerate the live chat still ends with the reply being replaced; its
+ * action's directives belong to the new swipe too.
+ */
+export function directiveSource(live, chat, type) {
+    const source = Array.isArray(live) ? live : chat;
+    if (!Array.isArray(source)) {
+        return [];
+    }
+    if ((type === 'swipe' || type === 'regenerate') && source.length > 0) {
+        let end = source.length;
+        while (end > 0 && source[end - 1]?.is_user !== true
+            && (source[end - 1]?.extra?.neoterra?.context === true || source[end - 1]?.is_system === true)) {
+            end -= 1;
+        }
+        if (end > 0 && source[end - 1]?.is_user !== true) {
+            return source.slice(0, end - 1);
+        }
+    }
+    return source;
 }
 
 /** Standing output rules: the chat is narration only. */
