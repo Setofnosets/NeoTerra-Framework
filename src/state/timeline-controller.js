@@ -18,13 +18,14 @@
 
 import {
     activeSwipeOf,
-    applyOps,
     diffState,
+    latestTurnIndex,
     needsSnapshot,
     readMessageDelta,
-    readMessageSnapshot,
     readTimeline,
+    reanchorDeltas,
     rebuildState,
+    statesAround,
     wasTurnProcessed,
     writeMessageDelta,
     writeMessageSnapshot,
@@ -307,17 +308,15 @@ export function createTimelineController({
             return true;
         }
         try {
-            const existing = readMessageDelta(target);
-            writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
-            // Snapshots after the target were taken without this change.
-            for (let index = anchor.index + 1; index <= last; index += 1) {
-                if (readMessageSnapshot(messages[index], index)) {
-                    writeMessageSnapshot(messages[index], null, index);
-                }
-            }
-            // The newer messages' deltas start from a world that already has it.
-            if (preState !== null) {
-                preState = applyOps(preState, ops);
+            // Add the change to the target and rewrite the newer messages'
+            // deltas against a world that has it, so a replay reproduces the
+            // live world (and snapshots after the target are dropped).
+            const result = reanchorDeltas(timeline, messages, anchor.index, ops, { finalState: next });
+            if (result) {
+                preState = result.preState;
+            } else {
+                const existing = readMessageDelta(target);
+                writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
             }
             saveSoon();
         } catch (error) {
@@ -441,6 +440,26 @@ export function createTimelineController({
             const delta = readMessageDelta(message);
             writeMessageDelta(message, delta?.ops ?? [], { turn: true });
             saveSoon();
+        },
+
+        /** The world before and after message `index` on the active timeline. */
+        statesAround(index) {
+            return statesAround(readTimeline(metadata()), chat(), index);
+        },
+
+        /**
+         * The latest narrator reply that changed the world (or recorded an
+         * empty turn), with the world before and after it; null when none.
+         */
+        latestTurn() {
+            const timeline = readTimeline(metadata());
+            const messages = chat();
+            const index = latestTurnIndex(timeline, messages);
+            if (index < 0) {
+                return null;
+            }
+            const states = statesAround(timeline, messages, index);
+            return states ? { index, ...states } : null;
         },
 
         /** For tests and diagnostics. */

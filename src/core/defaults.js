@@ -398,6 +398,9 @@ export const DEFAULT_SETTINGS = freezeDeep({
         maxHeadlines: 5,
         // Override editor (never touches the SVGs).
         editorEnabled: true,
+        // Developer mode: the override editor, Export/Import, Reset fog, "Add
+        // virtual node", raw ids and feature counts. Off for players.
+        developerMode: false,
     },
 
     // Gameplay UI surfaces. Settings, export/import, and agent configuration are
@@ -425,17 +428,17 @@ export const UI_PRESETS = Object.freeze([
     {
         id: 'cinematic',
         label: 'Cinematic',
-        description: 'Clock, world tick, pacing, choices, HUD, and scene cards on.',
+        description: 'The full experience: story clock, city events, pacing hints, suggested choices, the HUD and scene-card headers.',
     },
     {
         id: 'classic',
         label: 'Classic',
-        description: 'The V1.1 defaults: deterministic trackers, no extra chrome.',
+        description: 'A plainer chat: the same clock, city events, pacing hints, choices and HUD, but no scene-card headers.',
     },
     {
         id: 'sandbox',
         label: 'Sandbox',
-        description: 'Loose deadlines and pacing; play without canon pressure.',
+        description: 'Play without canon pressure: no beat deadlines, no pacing hints, no story clock and no Storyline helper.',
     },
 ]);
 

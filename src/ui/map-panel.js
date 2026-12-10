@@ -27,6 +27,7 @@ import {
     clearGeneratedMapCaches,
     exportMapOverrides,
     getChatMapOverrides,
+    humanizeMapId,
     loadDistricts,
     loadGeneratedMapData,
     loadMapOverrides,
@@ -53,6 +54,15 @@ import {
     validateEditorPatch,
 } from './overlay.js';
 import { mountCityMap, mountFallbackMap } from './map.js';
+import { playerMarkerPoint } from './leaflet-adapter.js';
+import {
+    buildLocationPopupModel,
+    buildPanelTravelGraph,
+    buildTravelPreview,
+    formatStatus,
+    renderLocationPopupMarkup,
+    renderRoutePreviewMarkup,
+} from './map-popup.js';
 import { mountNewspaperReader } from './newspaper.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import {
@@ -243,24 +253,32 @@ export function buildLayerToggleState(settings = {}) {
  * Submenu
  * ------------------------------------------------------------------ */
 
-export function renderSubmenuMarkup(submenu) {
+export function renderSubmenuMarkup(submenu, { preview = null, developer = false } = {}) {
     if (!submenu?.ok) {
         return `
         <div class="neoterra-map-submenu neoterra-map-submenu-empty" data-neoterra-map-submenu>
             <p class="neoterra-placeholder">${escapeHtml(submenu?.error ?? 'Select a district, bridge, or location.')}</p>
         </div>`;
     }
+    // Readable values only: a faction or district id is never printed. The
+    // feature type is authoring detail, shown in developer mode.
     const facts = [
-        ['Type', submenu.typeLabel],
-        ['District', submenu.districtName ?? submenu.districtId],
-        ['Faction', submenu.factionName ?? submenu.factionId],
-        ['Status', submenu.status],
-    ].filter(([, value]) => value);
+        developer ? ['Type', String(submenu.typeName ?? humanizeMapId(submenu.typeLabel)).toLowerCase()] : null,
+        ['District', submenu.districtName ?? (submenu.districtId ? humanizeMapId(submenu.districtId) : null)],
+        ['Faction', submenu.factionName ?? (submenu.factionId ? humanizeMapId(submenu.factionId) : null)],
+        ['Status', formatStatus(submenu.status)],
+    ].filter((entry) => entry && entry[1]);
     const present = (submenu.present ?? []).filter(Boolean);
     const connects = (submenu.connects ?? [])
-        .map((id, index) => submenu.connectsNames?.[index] ?? id)
+        .map((id, index) => submenu.connectsNames?.[index] ?? humanizeMapId(id))
         .filter(Boolean);
     const travel = submenu.travel ?? { enabled: false };
+    // The preview is the travel flow's own verdict: a route that is blocked
+    // there is disabled here with its reason, and "you are here" has nowhere to go.
+    const travelEnabled = travel.enabled && (!preview || preview.state === 'route');
+    const travelReason = preview?.state === 'here'
+        ? 'You are here'
+        : ((travel.enabled ? preview?.reason : travel.reason) ?? travel.reason ?? null);
 
     return `
     <div class="neoterra-map-submenu" data-neoterra-map-submenu
@@ -289,11 +307,12 @@ export function renderSubmenuMarkup(submenu) {
         ${connects.length > 0
             ? `<p class="neoterra-map-connects"><strong>Connects:</strong> ${connects.map(escapeHtml).join(' &harr; ')}</p>`
             : ''}
+        ${renderRoutePreviewMarkup(preview)}
         <div class="neoterra-map-actions">
             <button type="button" class="menu_button" data-neoterra-map-travel
-                ${travel.enabled ? '' : 'disabled'}
-                title="${escapeHtml(travel.reason ?? 'Travel to this location')}">Travel</button>
-            ${travel.enabled ? '' : `<span class="neoterra-map-hint">${escapeHtml(travel.reason ?? '')}</span>`}
+                ${travelEnabled ? '' : 'disabled'}
+                title="${escapeHtml(travelReason ?? 'Travel to this location')}">Travel</button>
+            ${travelEnabled || !travelReason || preview?.state === 'here' ? '' : `<span class="neoterra-map-hint">${escapeHtml(travelReason)}</span>`}
         </div>
     </div>`;
 }
@@ -856,24 +875,92 @@ function persistGeometry(state) {
     savePanelGeometry(state.storage, state.geometry);
 }
 
+/**
+ * Developer mode gates every authoring control: the override editor, Export /
+ * Import, Reset fog, "Add virtual node", raw ids and the feature counts. The
+ * player sees names, descriptions, who is here, and travel.
+ */
+export function isDeveloperMode(settings) {
+    return settings?.developerMode === true;
+}
+
+export function isEditorVisible(settings) {
+    return isDeveloperMode(settings) && settings?.editorEnabled !== false;
+}
+
+function buildEditorFor(state, worldState) {
+    if (!isEditorVisible(state.settings) || !state.submenu?.ok) {
+        return null;
+    }
+    return buildEditorSchema(state.submenu?.feature, {
+        factions: Object.values(worldState?.factions ?? {}),
+        districts: state.sources?.districts?.districts ?? [],
+        virtual: state.submenu?.feature?.chatOnly === true,
+    });
+}
+
+/** The route/time/risk the travel flow would use to reach the selection. */
+function previewFor(state, submenu, worldState) {
+    if (!submenu?.ok) {
+        return null;
+    }
+    const destinationId = submenu.travel?.locationId ?? null;
+    const graph = destinationId ? buildPanelTravelGraph(state.sources, worldState) : null;
+    return buildTravelPreview({ graph, state: worldState, destinationId, submenu });
+}
+
+/** Rebuild the submenu, preview and editor for a selection from live state. */
+function applySelection(state, selection, worldState) {
+    state.submenu = buildMapSubmenu(selection, state.viewModel, { state: worldState });
+    state.preview = previewFor(state, state.submenu, worldState);
+    state.editor = buildEditorFor(state, worldState);
+}
+
+/** The location popup body, rebuilt from live state each time it opens. */
+function popupHtmlFor(state, selection) {
+    if (mounted !== state || !state.viewModel) {
+        return '';
+    }
+    const worldState = readState(state);
+    const submenu = buildMapSubmenu(selection, state.viewModel, { state: worldState });
+    const preview = previewFor(state, submenu, worldState);
+    return renderLocationPopupMarkup(buildLocationPopupModel({ submenu, preview }));
+}
+
+/** The popup's Travel button: select the place, then run the sidebar's travel path. */
+function requestTravelTo(state, locationId) {
+    if (mounted !== state || typeof locationId !== 'string' || locationId.length === 0) {
+        return false;
+    }
+    if (state.submenu?.travel?.locationId !== locationId) {
+        const named = state.viewModel?.index?.namedLocationById?.has(locationId);
+        const key = state.viewModel?.keyLocations?.find((entry) => entry.locationId === locationId);
+        const selection = named
+            ? { kind: 'namedLocation', id: locationId }
+            : key ? { kind: 'keyLocation', id: key.id } : null;
+        if (!selection) {
+            return false;
+        }
+        selectFeature(state, selection);
+    }
+    void openTravel(state);
+    return true;
+}
+
 function selectFeature(state, selection) {
     if (!selection) {
         state.submenu = null;
+        state.preview = null;
         state.editor = null;
         state.editorError = null;
+        state.cityMap?.showRoute?.([]);
         state.cityMap?.setSelection?.(null);
         state.flow.send('CLEAR');
         return;
     }
     const worldState = readState(state);
-    state.submenu = buildMapSubmenu(selection, state.viewModel, { state: worldState });
-    state.editor = state.settings?.editorEnabled === false
-        ? null
-        : buildEditorSchema(state.submenu?.feature, {
-            factions: Object.values(worldState?.factions ?? {}),
-            districts: state.sources?.districts?.districts ?? [],
-            virtual: state.submenu?.feature?.chatOnly === true,
-        });
+    applySelection(state, selection, worldState);
+    state.cityMap?.showRoute?.(state.preview?.state === 'route' ? state.preview.path : []);
     state.editorError = null;
     state.cityMap?.setSelection?.(selection);
     // `location.SELECT` is an internal self-transition, so the machine does not
@@ -890,6 +977,7 @@ async function openTravel(state) {
     // feature was selected, and travel must be blocked the moment it does.
     const liveState = readState(state);
     state.submenu = buildMapSubmenu(state.submenu.selection, state.viewModel, { state: liveState });
+    state.preview = previewFor(state, state.submenu, liveState);
     paintSide();
     const submenu = state.submenu;
     if (!submenu?.travel?.enabled) {
@@ -990,14 +1078,7 @@ function rebuildAfterMapChange(state, worldState) {
         settings: state.settings ?? {},
     });
     if (state.submenu?.selection) {
-        state.submenu = buildMapSubmenu(state.submenu.selection, state.viewModel, { state: worldState });
-        state.editor = state.settings?.editorEnabled === false
-            ? null
-            : buildEditorSchema(state.submenu?.feature, {
-                factions: Object.values(worldState?.factions ?? {}),
-                districts: state.sources?.districts?.districts ?? [],
-                virtual: state.submenu?.feature?.chatOnly === true,
-            });
+        applySelection(state, state.submenu.selection, worldState);
     }
     refreshMapLayers(state);
     paintSide();
@@ -1039,6 +1120,12 @@ function refreshMapLayers(state) {
     cityMap.applyFog?.(state.viewModel, {
         fogEnabled: state.settings?.showFogOfWar === true,
     });
+    // "You are here" follows `scene.locationId` on every MAP_UPDATED, and the
+    // previewed route follows the live graph (a bridge may have just closed).
+    cityMap.setPlayerLocation?.(playerMarkerPoint(state.viewModel));
+    cityMap.showRoute?.(
+        state.submenu?.selection && state.preview?.state === 'route' ? state.preview.path : [],
+    );
 }
 
 const BRIDGE_VISUALS = Object.freeze({
@@ -1526,7 +1613,8 @@ function paintSide() {
         ? `<p class="neoterra-error" role="alert">${escapeHtml(state.error)}</p>
            <p class="neoterra-placeholder">Showing the single-image fallback with named-location markers.</p>`
         : '';
-    const counts = state.viewModel
+    const developer = isDeveloperMode(state.settings);
+    const counts = developer && state.viewModel
         ? `<footer class="neoterra-map-counts">
                 <span>${state.viewModel.counts.regions} districts</span>
                 <span>${state.viewModel.counts.bridges} bridges</span>
@@ -1558,7 +1646,8 @@ function paintSide() {
             { collapsed: state.overlayCollapsed === true, director, newspaper },
         )
         : '';
-    const editorEnabled = state.settings?.editorEnabled !== false;
+    // Every authoring control is behind developer mode (see `isDeveloperMode`).
+    const editorEnabled = isEditorVisible(state.settings);
     const editor = editorEnabled && state.editor
         ? `${state.editorError ? `<p class="neoterra-error" role="alert">${escapeHtml(state.editorError)}</p>` : ''}
            ${renderMapEditor(state.editor, {
@@ -1604,7 +1693,11 @@ function paintSide() {
                 <span class="neoterra-map-threat-progress">${Number.isFinite(activeThreat.progress) ? activeThreat.progress : 0}%</span>
            </div>`
         : '';
-    side.innerHTML = `${error}${threatBadge}${intro}${legacyIntro}${state.pacingError ? `<p class="neoterra-error" role="alert">${escapeHtml(state.pacingError)}</p>` : ''}${overlay}${renderSubmenuMarkup(state.submenu)}${editor}${addNode}${counts}`;
+    // A selected place goes first: its Travel button used to sit under the
+    // whole world overlay, at the bottom of a long sidebar.
+    const submenuMarkup = renderSubmenuMarkup(state.submenu, { preview: state.preview, developer });
+    const selected = state.submenu?.ok === true;
+    side.innerHTML = `${error}${selected ? submenuMarkup : ''}${threatBadge}${intro}${legacyIntro}${state.pacingError ? `<p class="neoterra-error" role="alert">${escapeHtml(state.pacingError)}</p>` : ''}${overlay}${selected ? '' : submenuMarkup}${editor}${addNode}${counts}`;
 }
 
 async function loadAndMount(state) {
@@ -1653,6 +1746,8 @@ async function loadAndMount(state) {
             visibility: state.toggles,
             leaflet: state.leaflet,
             onSelect: (selection) => selectFeature(state, selection),
+            getPopupHtml: (selection) => popupHtmlFor(state, selection),
+            onTravelRequest: (locationId) => requestTravelTo(state, locationId),
         });
         if (mounted !== state) {
             cityMap?.destroy?.();
@@ -1772,10 +1867,11 @@ export function refreshMapPanel() {
         viewModel: state.viewModel,
         settings: state.settings ?? {},
     });
-    refreshMapLayers(state);
     if (state.submenu?.selection) {
-        state.submenu = buildMapSubmenu(state.submenu.selection, state.viewModel, { state: worldState });
+        // Developer mode may have been toggled since the selection was made.
+        applySelection(state, state.submenu.selection, worldState);
     }
+    refreshMapLayers(state);
     paintSide();
     // Leaflet computes its size at mount; when the tab was hidden it needs a
     // nudge after becoming visible.

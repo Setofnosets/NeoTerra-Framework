@@ -91,7 +91,7 @@ async function waitSettled(hooks, { timeoutMs = 240000, pollMs = 500, settleMs =
  * Run the playthrough. Each step reports { step, ok, detail, skipped? }.
  * A failed step stops the run: later steps assume the earlier state.
  */
-export async function runSmoke(hooks, { timeoutMs = 240000, settleMs = 1000, pollMs = 500, log = () => {} } = {}) {
+export async function runSmoke(hooks, { timeoutMs = 240000, settleMs = 1000, pollMs = 500, log = () => {}, keep = false } = {}) {
     const steps = [];
     const record = (step, ok, detail = {}, extra = {}) => {
         const entry = { step, ok, detail, ...extra };
@@ -101,6 +101,34 @@ export async function runSmoke(hooks, { timeoutMs = 240000, settleMs = 1000, pol
     };
     const finish = () => ({ ok: steps.every((entry) => entry.ok), steps });
     const wait = { timeoutMs, settleMs, pollMs };
+    const startInfo = { length: null, turn: null };
+    try {
+        await runSteps(hooks, wait, record, finish, startInfo);
+    } finally {
+        if (!keep && startInfo.length !== null) {
+            await cleanup(hooks, record, startInfo);
+        }
+    }
+    return finish();
+}
+
+/** Delete everything the run added and check the world is back where it began. */
+async function cleanup(hooks, record, { length, turn }) {
+    try {
+        const extra = hooks.getChat().length - length;
+        if (extra > 0) {
+            await hooks.deleteLast(extra);
+            await hooks.sleep(500);
+        }
+        const after = summary(hooks.getState());
+        const ok = hooks.getChat().length === length && after.turn === turn;
+        record('cleanup', ok, { removed: Math.max(extra, 0), expectedTurn: turn, after });
+    } catch (error) {
+        record('cleanup', false, { reason: String(error?.message ?? error) });
+    }
+}
+
+async function runSteps(hooks, wait, record, finish, startInfo) {
 
     // 0. A world exists and is settled.
     const start = hooks.getState();
@@ -111,6 +139,8 @@ export async function runSmoke(hooks, { timeoutMs = 240000, settleMs = 1000, pol
         record('settle', false, { reason: 'timeout before start' });
         return finish();
     }
+    startInfo.length = hooks.getChat().length;
+    startInfo.turn = summary(hooks.getState()).turn;
 
     // 1. Dialogue: costs story minutes, not a whole slot, and leaves a delta.
     const beforeDialogue = summary(hooks.getState());

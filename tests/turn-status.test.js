@@ -115,7 +115,7 @@ test('diffWorldState batches meters, corruption, rumor, cast, form, relationship
             a: { charId: 'a', displayName: 'A', formId: 'a.base', stamina: { current: 8, max: 10 } },
             b: { charId: 'b', displayName: 'B', formId: 'b.base' },
         },
-        scene: { present: ['a'] },
+        scene: { present: ['a', 'c'] },
         relationships: [{ a: 'a', b: 'b', type: 'rival', affinity: -10, tension: 20 }],
         flags: { newsroom: { editions: [{ date: '2031-01-01' }] } },
     });
@@ -125,7 +125,7 @@ test('diffWorldState batches meters, corruption, rumor, cast, form, relationship
             a: { charId: 'a', displayName: 'A', formId: 'a.shade', stamina: { current: 4, max: 10 }, corruption: { stage: 2, progress: 40 } },
             b: { charId: 'b', displayName: 'B', formId: 'b.base' },
         },
-        scene: { present: ['b'] },
+        scene: { present: ['a', 'b'] },
         relationships: [{ a: 'a', b: 'b', type: 'ally', affinity: 10, tension: 5 }],
         recentEvents: [{ turn: 2, summary: 'A rumor spreads.', tags: ['offscreen', 'tick'] }],
         flags: { newsroom: { editions: [{ date: '2031-01-01' }, { date: '2031-01-02' }] } },

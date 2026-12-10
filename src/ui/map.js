@@ -71,6 +71,8 @@ export async function mountCityMap({
     viewModel,
     visibility = null,
     onSelect = () => {},
+    getPopupHtml = null,
+    onTravelRequest = () => {},
     leaflet = null,
     imageUrl = null,
 } = {}) {
@@ -88,6 +90,8 @@ export async function mountCityMap({
         settings: visibility ?? defaultLayerVisibility(),
         imageUrl,
         onSelect,
+        getPopupHtml,
+        onTravelRequest,
     });
     return {
         ...cityMap,
@@ -106,6 +110,8 @@ export async function mountFallbackMap({
     viewModel,
     visibility = null,
     onSelect = () => {},
+    getPopupHtml = null,
+    onTravelRequest = () => {},
     leaflet = null,
     imageUrl = null,
 } = {}) {
@@ -115,6 +121,7 @@ export async function mountFallbackMap({
     const L = leaflet ?? await loadLeaflet();
     const fallbackModel = {
         ...viewModel,
+        districts: [],
         regions: [],
         bridges: [],
         keyLocations: [],
@@ -133,6 +140,8 @@ export async function mountFallbackMap({
         },
         imageUrl,
         onSelect,
+        getPopupHtml,
+        onTravelRequest,
     });
     return {
         ...cityMap,

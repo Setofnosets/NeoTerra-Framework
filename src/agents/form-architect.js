@@ -364,3 +364,89 @@ export function createFormArchitect({ runner = null, getSettings = null, log = n
 
     return { run, prompt: buildFormArchitectPrompt };
 }
+
+/** The few cast members the agent sees for context (everyone but the subject). */
+function castFor(state, characterId) {
+    return Object.values(state?.characters ?? {})
+        .filter((candidate) => candidate?.charId !== characterId)
+        .slice(0, 8)
+        .map((candidate) => ({
+            displayName: candidate.displayName,
+            side: candidate.side,
+            formId: candidate.formId,
+        }));
+}
+
+/**
+ * Ask a Form Architect for one form and package the answer for TRANSFORM.
+ * Shared by the Codex and the knighting flow so both build the same request.
+ *
+ * Resolves to `{ ok: true, result, dynamicForm }` or `{ ok: false, reason,
+ * error? }`. A failed model call never throws; an abort does (the caller owns
+ * the cancellation).
+ *
+ * @param {{
+ *   formArchitect: { run: Function },
+ *   state: object,
+ *   season?: object|null,
+ *   character: object,
+ *   targetFormId: string,
+ *   formLabel?: string,
+ *   trigger?: object|string|null,
+ *   signal?: AbortSignal,
+ *   adjust?: (value: object) => object,
+ * }} request `adjust` may rewrite the validated value (the knighting flow
+ *   pins `formKind` and the display name) before the overlay is built.
+ */
+export async function generateFormProfile({
+    formArchitect,
+    state,
+    season = null,
+    character,
+    targetFormId,
+    formLabel = null,
+    trigger = null,
+    signal,
+    adjust = null,
+} = {}) {
+    if (typeof formArchitect?.run !== 'function') {
+        return { ok: false, reason: 'unavailable' };
+    }
+    let result;
+    try {
+        result = await formArchitect.run({
+            state,
+            season,
+            character,
+            targetFormId,
+            formLabel: formLabel ?? targetFormId,
+            trigger,
+            recentScene: state?.recentEvents?.slice?.(-3) ?? null,
+            otherCast: castFor(state, character?.charId),
+            signal,
+        });
+    } catch (error) {
+        if (isAbortError(error)) {
+            throw error;
+        }
+        return { ok: false, reason: 'failed', error: error?.message ?? String(error) };
+    }
+    if (!result?.ok || !result.overlay) {
+        return {
+            ok: false,
+            reason: result?.reason ?? 'failed',
+            error: result?.error ?? (Array.isArray(result?.errors) ? result.errors.join('; ') : undefined),
+            result,
+        };
+    }
+    if (typeof adjust !== 'function') {
+        return { ok: true, result, dynamicForm: { ...result.value, overlay: result.overlay } };
+    }
+    const value = adjust({ ...result.value });
+    const overlay = generatedFormOverlay(value, {
+        formId: targetFormId,
+        model: result.overlay.model ?? null,
+        now: result.overlay.generatedAt,
+    }) ?? result.overlay;
+    return { ok: true, result: { ...result, value, overlay }, dynamicForm: { ...value, overlay } };
+}

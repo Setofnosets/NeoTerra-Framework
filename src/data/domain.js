@@ -203,7 +203,49 @@ export function buildDomainView({
             affinity: relationship ? finiteNumber(relationship.affinity) : 0,
             tension: relationship ? finiteNumber(relationship.tension) : 0,
         };
-    }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    });
+
+    // Knights the Form Architect wrote in this chat have no registry card:
+    // they live in the world state as a generated form of the knight kind.
+    if (knightFormKind) {
+        const forms = isObject(state.flags?.generatedForms) ? state.flags.generatedForms : {};
+        for (const [characterId, byForm] of Object.entries(forms)) {
+            const live = characters[characterId] ?? null;
+            if (!live || !isObject(byForm)) {
+                continue;
+            }
+            for (const [formId, record] of Object.entries(byForm)) {
+                if (!isObject(record) || (record.formKind !== knightFormKind && record.overlay?.formKind !== knightFormKind)) {
+                    continue;
+                }
+                if (knights.some((knight) => knight.id === formId)) {
+                    continue;
+                }
+                knightCharacterIds.add(characterId);
+                if (live.formGroup) {
+                    knightGroups.add(live.formGroup);
+                }
+                const relationship = relationshipTo(state, characterId);
+                knights.push({
+                    id: formId,
+                    name: record.displayName ?? live.displayName ?? formId,
+                    formGroup: live.formGroup ?? null,
+                    formId: live.formId ?? null,
+                    baseCharacterId: characterId,
+                    active: live.formId === formId,
+                    generated: true,
+                    status: live.status ?? 'latent',
+                    locationId: live.locationId ?? null,
+                    locationName: locationName(state, locationsById, live.locationId),
+                    corruptionStage: finiteNumber(live.corruption?.stage),
+                    corruptionProgress: finiteNumber(live.corruption?.progress),
+                    affinity: relationship ? finiteNumber(relationship.affinity) : 0,
+                    tension: relationship ? finiteNumber(relationship.tension) : 0,
+                });
+            }
+        }
+    }
+    knights.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
     // --- court / corruption ---------------------------------------------
     const court = [];

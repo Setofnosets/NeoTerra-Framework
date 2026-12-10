@@ -12,6 +12,7 @@
  */
 
 import { describeOp } from '../agents/tracker-ops.js';
+import { resourceLabels } from './resource-labels.js';
 
 function asArray(value) {
     return Array.isArray(value) ? value : [];
@@ -27,6 +28,11 @@ function playerView(state) {
         ? state?.characters?.[player.characterId] ?? null
         : null;
     return { player, character, role: character ?? player ?? null };
+}
+
+function playerCharacterId(state) {
+    const player = state?.player ?? null;
+    return player?.identity === 'canon' && player.characterId ? player.characterId : null;
 }
 
 function characterName(state, id) {
@@ -97,7 +103,8 @@ export function diffWorldState(before, after) {
     const prevRole = prev.role ?? {};
     const nextRole = next.role ?? {};
 
-    for (const [id, label] of [['stamina', 'Stamina'], ['willpower', 'Willpower']]) {
+    const labels = resourceLabels(after);
+    for (const [id, label] of [['stamina', labels.stamina], ['willpower', labels.willpower]]) {
         const toast = meterToast({
             id,
             label,
@@ -153,8 +160,11 @@ export function diffWorldState(before, after) {
 
     const beforePresent = new Set(asArray(before?.scene?.present));
     const afterPresent = new Set(asArray(after?.scene?.present));
+    // The player's own character is never "a cast change" (also across a POV switch).
+    const afterPlayerId = playerCharacterId(after);
+    const beforePlayerId = playerCharacterId(before);
     for (const id of afterPresent) {
-        if (!beforePresent.has(id)) {
+        if (id !== afterPlayerId && !beforePresent.has(id)) {
             toasts.push({
                 id: `arrival:${id}`,
                 type: 'cast-arrival',
@@ -165,7 +175,7 @@ export function diffWorldState(before, after) {
         }
     }
     for (const id of beforePresent) {
-        if (!afterPresent.has(id)) {
+        if (id !== beforePlayerId && !afterPresent.has(id)) {
             toasts.push({
                 id: `departure:${id}`,
                 type: 'cast-departure',

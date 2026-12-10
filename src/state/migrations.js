@@ -275,6 +275,91 @@ export function backfillCharacterFacets(raw, profiles) {
     };
 }
 
+function sameJsonValue(a, b) {
+    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * Bring stored powers up to the shipped canon. `data/characters/powers.json`
+ * is the canon for the playable cast, but a chat copies a character's powers
+ * (and every form overlay's) when the season starts, so an older chat would
+ * keep the card-derived list forever. For each profile whose powers are
+ * hand-written (`powersSource: 'override'`):
+ * - the character's powers (for its active form) and the matching form
+ *   overlays are replaced, unless `manualFields` lists `powers`;
+ * - skills are replaced only while they still equal the overlay's stored card
+ *   skills (never a list the player or a tracker changed).
+ * Idempotent: a second run reports no change.
+ *
+ * @param {object} raw
+ * @param {Record<string, object>|null} profiles
+ * @returns {{ state: object, changed: boolean, updated: string[] }}
+ */
+export function refreshCanonPowers(raw, profiles) {
+    if (!isObject(raw) || !isObject(raw.characters) || !isObject(profiles)) {
+        return { state: raw, changed: false, updated: [] };
+    }
+    const canon = (id) => {
+        const profile = profiles[id];
+        return profile?.powersSource === 'override' && Array.isArray(profile.powers) ? profile : null;
+    };
+    const characters = { ...raw.characters };
+    const updated = [];
+    for (const [id, character] of Object.entries(characters)) {
+        if (!isObject(character)) {
+            continue;
+        }
+        const manual = new Set(asArray(character.manualFields));
+        const next = { ...character };
+        let changed = false;
+        if (isObject(character.formProfiles)) {
+            const overlays = { ...character.formProfiles };
+            for (const [formId, overlay] of Object.entries(overlays)) {
+                const profile = canon(formId);
+                if (!profile || !isObject(overlay)) {
+                    continue;
+                }
+                const fresh = { ...overlay };
+                if (!sameJsonValue(overlay.powers, profile.powers)) {
+                    fresh.powers = profile.powers.map((power) => ({ ...power }));
+                }
+                if (Array.isArray(profile.skills) && !sameJsonValue(overlay.skills, profile.skills)) {
+                    fresh.skills = profile.skills.slice();
+                }
+                if (!sameJsonValue(fresh, overlay)) {
+                    overlays[formId] = fresh;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                next.formProfiles = overlays;
+            }
+        }
+        const activeId = character.formId ?? id;
+        const profile = canon(activeId);
+        if (profile) {
+            if (!manual.has('powers') && !sameJsonValue(character.powers, profile.powers)) {
+                next.powers = profile.powers.map((power) => ({ ...power }));
+                changed = true;
+            }
+            const oldCardSkills = character.formProfiles?.[activeId]?.skills;
+            if (!manual.has('skills') && Array.isArray(profile.skills)
+                && Array.isArray(oldCardSkills) && sameJsonValue(character.skills, oldCardSkills)
+                && !sameJsonValue(character.skills, profile.skills)) {
+                next.skills = profile.skills.slice();
+                changed = true;
+            }
+        }
+        if (changed) {
+            characters[id] = next;
+            updated.push(id);
+        }
+    }
+    return updated.length > 0
+        ? { state: { ...raw, characters }, changed: true, updated }
+        : { state: raw, changed: false, updated };
+}
+
 /**
  * Remove the played character from every presence array.
  *

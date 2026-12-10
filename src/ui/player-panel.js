@@ -15,6 +15,7 @@
 import { createLogger } from '../core/logger.js';
 import { describeResource } from '../context/descriptors.js';
 import { avatarMarkup, initAvatars } from './avatar.js';
+import { resourceLabels } from './resource-labels.js';
 import {
     applyManualPlayerEdit,
     getManualEditPaths,
@@ -36,26 +37,6 @@ export function escapeHtml(value) {
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&#39;');
 }
-
-const HERO_LABELS = Object.freeze({
-    stamina: 'Stamina',
-    willpower: 'Willpower',
-    status: 'Status',
-    allegiance: 'Allegiance',
-    corruption: 'Corruption',
-    relationships: 'Relationships',
-    skills: 'Skills',
-});
-
-const VILLAIN_LABELS = Object.freeze({
-    stamina: 'Dominion',
-    willpower: 'Conviction',
-    status: 'Standing',
-    allegiance: 'Loyalty',
-    corruption: 'Ascension',
-    relationships: 'Leverage',
-    skills: 'Talents',
-});
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -170,7 +151,7 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
         : null;
     const role = character ?? player;
     const villainPov = state?.playerRole === 'villain';
-    const labels = villainPov ? VILLAIN_LABELS : HERO_LABELS;
+    const labels = resourceLabels(state);
     const registryEntry = character?.charId && registry
         ? (registry.entries ?? []).find((entry) => entry.id === character.charId) ?? null
         : null;

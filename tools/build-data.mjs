@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parseAliases, parseCardProfile } from '../src/data/card-profile.js';
-import { resolvePowers } from '../src/data/powers.js';
+import { normalizeOverrideEntry, resolvePowers, resolveSkills } from '../src/data/powers.js';
 import { requirePngCard } from './png-card.mjs';
 import {
     FORM_KINDS,
@@ -588,12 +588,24 @@ export function buildProfiles({ cards, registry, powerOverrides = null }) {
         if (profile.missing.includes('appearance')) {
             missingAppearance += 1;
         }
-        const powers = resolvePowers(profile, overridePowers[entry.id]);
+        const override = normalizeOverrideEntry(overridePowers[entry.id]);
+        for (const error of override.errors) {
+            errors.push(`powers.json "${entry.id}": ${error}`);
+        }
+        const powers = resolvePowers(profile, override.powers);
         for (const error of powers.errors) {
             errors.push(`powers.json "${entry.id}": ${error}`);
         }
         profile.powers = powers.powers;
         profile.powersSource = powers.source;
+        // Skills last: a hand-written list replaces the derived one, and either way
+        // a skill that repeats one of the final power names is dropped.
+        profile.skills = resolveSkills(profile.skills, profile.powers, override.skills);
+        profile.missing = profile.missing.filter((key) => key !== 'skills');
+        if (profile.skills.length === 0) {
+            const before = profile.missing.indexOf('traits');
+            profile.missing.splice(before === -1 ? profile.missing.length : before, 0, 'skills');
+        }
         profiles[entry.id] = profile;
     }
 

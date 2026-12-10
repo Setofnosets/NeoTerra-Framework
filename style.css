@@ -713,6 +713,162 @@
     color: var(--nt-accent);
 }
 
+/*
+ * Label tiers. The adapter sets neoterra-show-* on the map container from the
+ * zoom level: district names at the default fit, region names when zoomed in,
+ * location names from a middle zoom. Tooltips still name everything on hover.
+ */
+.neoterra-map-canvas:not(.neoterra-show-districts) .neoterra-map-label-district,
+.neoterra-map-canvas:not(.neoterra-show-regions) .neoterra-map-label-region,
+.neoterra-map-canvas:not(.neoterra-show-locations) .neoterra-map-label-key {
+    display: none;
+}
+
+.neoterra-map-label-district span {
+    padding: 0.1rem 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+/* "You are here": a fixed-pixel pulsing ring, readable at any zoom. */
+.neoterra-map-here {
+    background: none;
+    border: none;
+    pointer-events: none;
+}
+
+.neoterra-map-here-dot,
+.neoterra-map-here-pulse,
+.neoterra-map-here-tag {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.neoterra-map-here-dot {
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: var(--nt-accent, #38bdf8);
+    border: 2px solid #f8fafc;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+}
+
+.neoterra-map-here-pulse {
+    width: 36px;
+    height: 36px;
+    margin: -18px 0 0 -18px;
+    border-radius: 50%;
+    border: 2px solid var(--nt-accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.2);
+    animation: neoterra-here-pulse 1.8s ease-out infinite;
+}
+
+.neoterra-map-here-tag {
+    transform: translate(-50%, -34px);
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: var(--nt-accent, #38bdf8);
+    color: #04121f;
+    font-size: 0.65rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@keyframes neoterra-here-pulse {
+    0% { transform: scale(0.55); opacity: 1; }
+    100% { transform: scale(1.3); opacity: 0.15; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neoterra-map-here-pulse {
+        animation: none;
+    }
+}
+
+.neoterra-map-route {
+    filter: drop-shadow(0 0 3px rgba(244, 114, 182, 0.7));
+}
+
+/* Location popup: name, route and cost, and a Travel button. */
+.neoterra-map-popup .leaflet-popup-content-wrapper {
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    color: var(--nt-text);
+    border: 1px solid var(--nt-border);
+}
+
+.neoterra-map-popup .leaflet-popup-tip {
+    background: #0b1118;
+}
+
+.neoterra-map-popup .leaflet-popup-content {
+    margin: 0.6rem 0.75rem;
+}
+
+.neoterra-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+}
+
+.neoterra-popup-title {
+    font-size: 0.95rem;
+}
+
+.neoterra-popup-meta,
+.neoterra-popup-status,
+.neoterra-popup-hint {
+    color: var(--nt-text-muted);
+}
+
+.neoterra-popup-here {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.neoterra-popup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-popup .menu_button {
+    margin: 0;
+}
+
+.neoterra-route {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+    margin: 0.2rem 0;
+    font-size: 0.8rem;
+}
+
+.neoterra-route-time {
+    font-weight: 700;
+    color: var(--nt-accent);
+}
+
+.neoterra-route.is-blocked {
+    color: var(--nt-text-muted);
+}
+
+.neoterra-route-risk.is-elevated {
+    color: #fbbf24;
+}
+
+.neoterra-route-risk.is-high {
+    color: #fb7185;
+}
+
 .neoterra-map-tooltip {
     background: var(--nt-bg-elevated);
     color: var(--nt-text);
@@ -1604,6 +1760,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+}
+
+/* Buttons wrap as whole buttons, never as stacked words. */
+.neoterra-codex .menu_button {
+    flex: 0 0 auto;
+    min-width: max-content;
+    white-space: nowrap;
+}
+
+.neoterra-codex-section .menu_button {
+    display: block;
+    margin-top: 0.4rem;
 }
 
 .neoterra-codex-card-profile-head h5 {
@@ -2511,6 +2679,10 @@
 /* ---------- Responsive + motion ---------- */
 
 @media (max-width: 900px) {
+    .neoterra-codex-head-actions {
+        justify-content: flex-start;
+    }
+
     .neoterra-codex-filters {
         grid-template-columns: 1fr 1fr;
     }
@@ -3470,6 +3642,214 @@ body.neoterra-dialog-open {
     color: var(--nt-text);
 }
 
+/* Identity step: searchable portrait grid with a sticky Begin footer. */
+
+.neoterra-season-identity > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.neoterra-identity-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-identity-search {
+    margin: 0;
+}
+
+.neoterra-identity-search input {
+    width: 100%;
+}
+
+.neoterra-identity-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+}
+
+.neoterra-identity-chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.neoterra-identity-chip {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.72rem;
+    color: var(--nt-text-muted);
+    background: var(--nt-bg-elevated);
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.neoterra-identity-chip:hover,
+.neoterra-identity-chip:focus-visible {
+    color: var(--nt-accent);
+    border-color: var(--nt-border-strong);
+    outline: none;
+}
+
+.neoterra-identity-chip[aria-pressed='true'] {
+    color: var(--nt-text);
+    background: var(--nt-accent-soft);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-identity-chip-count {
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+}
+
+.neoterra-identity-count {
+    margin: 0;
+}
+
+.neoterra-identity-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+    gap: 0.5rem;
+    max-height: min(55dvh, 30rem);
+    overflow-y: auto;
+    padding: 0.25rem;
+    align-content: start;
+}
+
+.neoterra-identity-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.5rem 0.25rem 0.4rem;
+    text-align: center;
+}
+
+.neoterra-identity-option[hidden] {
+    display: none !important;
+}
+
+.neoterra-identity-tile .neoterra-identity-portrait {
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.neoterra-identity-tile .neoterra-identity-portrait .neoterra-avatar {
+    width: 3.25rem;
+    height: 3.25rem;
+}
+
+.neoterra-identity-tile .neoterra-identity-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    max-width: 100%;
+    font-size: 0.74rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-identity-tile .neoterra-identity-detail {
+    grid-column: auto;
+    font-size: 0.66rem;
+    text-transform: capitalize;
+}
+
+.neoterra-identity-tile.is-selected {
+    border-color: var(--nt-accent);
+    background: var(--nt-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--nt-accent);
+}
+
+.neoterra-identity-tile:has(input:focus-visible) {
+    box-shadow: var(--nt-focus-ring);
+}
+
+.neoterra-identity-flag {
+    padding: 0 0.35rem;
+    font-size: 0.6rem;
+    line-height: 1.3;
+    color: var(--nt-text-muted);
+    background: var(--nt-bg-hover);
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+}
+
+.neoterra-identity-flag.is-guest {
+    color: var(--nt-warning);
+    background: var(--nt-warning-soft);
+    border-color: var(--nt-warning);
+}
+
+.neoterra-identity-flag.is-default {
+    color: var(--nt-accent);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-identity-persona {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-identity-persona[hidden] {
+    display: none;
+}
+
+.neoterra-identity-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 0.6rem 0.75rem;
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    border: 1px solid var(--nt-border-strong);
+    border-radius: var(--nt-radius-md);
+}
+
+.neoterra-identity-footer [data-neoterra-guest-warning] {
+    margin: 0;
+    font-size: 0.78rem;
+}
+
+.neoterra-identity-footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+}
+
+.neoterra-identity-selected {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--nt-text-muted);
+}
+
+.neoterra-identity-selected strong {
+    color: var(--nt-text);
+    overflow-wrap: anywhere;
+}
+
+.neoterra-identity-footer .neoterra-season-actions {
+    margin-top: 0;
+}
+
 .neoterra-guest-warning {
     margin: 0.6rem 0;
     padding: 0.6rem 0.75rem;
@@ -4374,6 +4754,15 @@ body.neoterra-dialog-open {
     color: var(--nt-text-faint);
 }
 
+.neoterra-season-presets-help {
+    display: flex;
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0.2rem 0 0;
+    font-size: 0.7rem;
+}
+
 .neoterra-preset-button {
     padding: 0.22rem 0.6rem;
     font-size: 0.72rem;
@@ -4939,6 +5328,46 @@ body.neoterra-settings-open {
     outline: none;
 }
 
+.neoterra-hud-clock {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 44px;
+    margin: 0.25rem 0;
+    padding: 0.4rem 0.6rem;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--nt-border, rgba(255, 255, 255, 0.18));
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.82rem;
+    text-align: left;
+}
+
+.neoterra-hud-clock:hover,
+.neoterra-hud-clock:focus-visible {
+    background: var(--nt-bg-hover);
+    outline: none;
+}
+
+.neoterra-hud-clock[data-clock-held='true'] {
+    border-color: var(--nt-accent);
+    background: var(--nt-accent-glow, rgba(255, 200, 0, 0.12));
+}
+
+.neoterra-hud-clock-state {
+    flex: 1;
+}
+
+.neoterra-hud-clock-verb {
+    color: var(--nt-accent);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
 .neoterra-hud-waiting {
     display: block;
     width: 100%;
@@ -5163,6 +5592,21 @@ body.neoterra-settings-open {
 .neoterra-strip .neoterra-confirm-row .menu_button {
     margin: 0;
     width: auto;
+    min-width: max-content;
+    flex: 0 0 auto;
+    white-space: nowrap !important;
+}
+
+/* The row's text gives way, never the buttons. */
+.neoterra-strip .neoterra-confirm-summary {
+    flex: 1 1 8rem;
+    min-width: 0;
+    /* The strip is nowrap; without this the text spills over the countdown. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-strip .neoterra-confirm-left {
     white-space: nowrap;
 }
 

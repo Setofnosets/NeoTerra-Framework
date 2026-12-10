@@ -12,6 +12,8 @@
  * instead of being replaced by it.
  */
 
+import { diffWorldState, splitToasts } from './toasts.js';
+
 const MAX_ITEMS = 12;
 const MAX_LINE = 140;
 
@@ -92,6 +94,25 @@ export function updateTurnSummary(summary, toasts = [], { key = null, chatId = n
         carry: key === null ? base.carry === true : (key === base.key ? base.carry === true || carry : carry),
         items: items.slice(-MAX_ITEMS),
     };
+}
+
+/**
+ * Rebuild the summary of a reply from the world before and after it (after a
+ * swipe, delete or chat load cleared it). Only routine changes are kept:
+ * attention toasts were shown when the turn first ran and are not raised
+ * again. Returns an empty summary when nothing routine changed.
+ *
+ * @param {object|null} before world before the reply
+ * @param {object|null} after world after the reply
+ * @param {{ key?: string|null, chatId?: string|null }} options `key` is the
+ *   one a live turn uses (`turn:<message index>`)
+ */
+export function summarizeTurnChange(before, after, { key = null, chatId = null } = {}) {
+    const { routine } = splitToasts(diffWorldState(before, after), { seen: null });
+    if (routine.length === 0) {
+        return emptyTurnSummary(chatId);
+    }
+    return updateTurnSummary(emptyTurnSummary(chatId), routine, { key, chatId });
 }
 
 export function turnSummaryLabel(summary) {

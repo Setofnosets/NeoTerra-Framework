@@ -27,10 +27,7 @@
           "detail": "that allows her to contend with superpowered individuals."
         }
       ],
-      "skills": [
-        "Contend",
-        "Potent physical enhancement"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -63,7 +60,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Atropos couple.json",
@@ -242,11 +240,9 @@
         }
       ],
       "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Danger sense effect preemptively guiding"
+        "Street-rat survival",
+        "Casino connections and intel",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -291,37 +287,37 @@
       },
       "powers": [
         {
-          "name": "Covering absurd distances",
-          "description": "Covering absurd distances in a single bound.",
+          "name": "Rabbit leaps",
+          "description": "Swift, springy hops carry her absurd distances in a single bound.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Acrobatic combat",
+          "description": "Disorienting flips, rotations and kicks dodge enemy attacks while she whittles foes down.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Luck stealth",
+          "description": "Luck guides every step so she moves silently and never trips or bumps into anything, though it cannot make the impossible happen.",
           "type": "utility",
           "cost": "none"
         },
         {
-          "name": "Agility, acrobatics",
-          "description": "Agility, acrobatics legwork with mastery over her wildly flexible body.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Unerring archery",
+          "description": "Hits every shot she intends with her bow, using a range of trick arrows.",
+          "type": "attack",
+          "cost": "stamina"
         },
         {
-          "name": "Move quietly",
-          "description": "Move quietly nullify any chance of messing up, stepping on any sort of noisy tiling, or bumping into anything.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Hit every shot she intends",
-          "description": "Hit every shot she intends with no chance of deviation.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Danger sense effect preemptively guiding",
-          "description": "Danger sense effect preemptively guiding to dodge incoming attacks.",
+          "name": "Danger sense",
+          "description": "Her luck steers her out of the way of incoming attacks before they land.",
           "type": "sense",
           "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1.blood.frenzy.corrupted.sharkbite": {
       "name": "Blood Frenzy",
@@ -357,13 +353,7 @@
           "detail": "from their bodies or make their blood harden and spiky to torture them from the inside."
         }
       ],
-      "skills": [
-        "Manipulate water",
-        "Breathing underwater, but Blood",
-        "Move the sprout around",
-        "Control the weather, Blood Frenzy",
-        "Rip the blood right out"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Poison"
@@ -405,7 +395,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Blood Frenzy (Corrupted Sharkbite).json",
@@ -473,9 +464,10 @@
         }
       ],
       "skills": [
-        "Command enslaved former superheroes",
-        "Contend",
-        "Potent physical enhancement"
+        "Genius intellect",
+        "Business and leadership",
+        "Manipulation and blackmail",
+        "Clarity Incorporated resources"
       ],
       "traits": [
         "Genius intellect"
@@ -521,25 +513,31 @@
       },
       "powers": [
         {
-          "name": "Command enslaved former superheroes",
-          "description": "Command enslaved former superheroes by the Beast Conversion Program.",
-          "type": "control",
-          "cost": "willpower"
+          "name": "Hand-to-hand training",
+          "description": "Extensive close-combat training makes her a capable fighter even though she is only human.",
+          "type": "attack",
+          "cost": "stamina"
         },
         {
-          "name": "Contend",
-          "description": "Contend with the advantages superpowered individuals have.",
-          "type": "utility",
+          "name": "Firearm mastery",
+          "description": "An expert shot with any firearm.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Beast Conversion command",
+          "description": "Commands the former superheroes enslaved and turned into beast-infused enforcers by the Beast Conversion Program.",
+          "type": "control",
           "cost": "none"
         },
         {
-          "name": "Potent physical enhancement",
-          "description": "Potent physical enhancement that allows her to contend with the advantages superpowered individuals have.",
+          "name": "Alien-material enhancement",
+          "description": "Her alien-material jewelry and clothing speed up her mind and grant potent physical enhancement, letting her contend with superpowered foes.",
           "type": "utility",
           "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1.claire.lachesis.cleansed.claire.atropos": {
       "name": "Claire",
@@ -575,13 +573,7 @@
           "detail": "nonviolently subdue her former victims so that they may be restored."
         }
       ],
-      "skills": [
-        "Contend",
-        "Potent physical enhancement",
-        "Further enhanced",
-        "Command enslaved former superheroes",
-        "Easily"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -621,7 +613,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Claire Lachesis (Cleansed Claire Atropos).json",
@@ -686,8 +679,8 @@
         }
       ],
       "skills": [
-        "Summon",
-        "Shapeshift"
+        "Secretarial work",
+        "Childminding"
       ],
       "traits": [
         "Superhuman physiology",
@@ -735,19 +728,37 @@
       },
       "powers": [
         {
-          "name": "Summon",
-          "description": "Summon control purple, pink & blue crystals.",
-          "type": "control",
+          "name": "Crystal control",
+          "description": "Summons and controls purple, pink and blue crystals, hurling them as projectiles or shaping them into weapons and restraints.",
+          "type": "attack",
           "cost": "willpower"
         },
         {
-          "name": "Shapeshift",
-          "description": "Shapeshift into crystals shards to slip between restraints and help her dodge.",
+          "name": "Light-countering body",
+          "description": "Her crystal body reflects or absorbs light at will, turning light-based powers back on their users and strengthening her.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Shard shapeshift",
+          "description": "Turns into crystal shards to slip between restraints and dodge attacks, and sharpens her fingers into claws.",
           "type": "transformation",
+          "cost": "stamina"
+        },
+        {
+          "name": "Agile flexibility",
+          "description": "Lithe and insanely flexible, she slips out of any trap and avoids attacks with fluid movement.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Hypnotic glimmer",
+          "description": "Light reflecting off her crystals is hypnotic: anyone who watches slowly falls into an obedient trance.",
+          "type": "control",
           "cost": "willpower"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1.light.shade.corrupted.colorgarde": {
       "name": "Light Shade",
@@ -777,11 +788,7 @@
           "detail": "to absorb a significant sample of her victim's blood or semen inside her to establish a connection."
         }
       ],
-      "skills": [
-        "Infinite resources",
-        "Manipulate the way light interacts",
-        "Create illusions out of light"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Superhuman physiology",
@@ -824,7 +831,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Light Shade (Corrupted Colorgarde).json",
@@ -893,13 +901,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Danger sense effect preemptively guiding",
-        "Control the bad luck"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Agility",
@@ -941,7 +943,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Redraw (Corrupted Longshot).json",
@@ -1018,10 +1021,8 @@
         }
       ],
       "skills": [
-        "Ocean, something she truly loves",
-        "Manipulate water",
-        "Move the sprout around",
-        "Control the weather, Tindur virtually"
+        "Lifeguard rescue training",
+        "Sand Shine Town community ties"
       ],
       "traits": [
         "Superhuman physiology"
@@ -1066,37 +1067,31 @@
       },
       "powers": [
         {
-          "name": "Ocean, something she truly loves",
-          "description": "Ocean, something she truly loves at her core, become a source of despair for anyone.",
-          "type": "transformation",
+          "name": "Water and weather control",
+          "description": "Commands water and weather, drawing on puddles or moisture in plants and calling rain whenever she needs it.",
+          "type": "control",
           "cost": "willpower"
         },
         {
-          "name": "Manipulate water",
-          "description": "Manipulate water weather alike.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Breathing underwater, but Tindur's",
-          "description": "Breathing underwater, but Tindur's to swim like a torpedo.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Move the sprout around",
-          "description": "Move the sprout around to fly .",
+          "name": "Aquatic physiology",
+          "description": "Breathes underwater and swims like a torpedo, her powers even stronger when submerged.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Control the weather, Tindur virtually",
-          "description": "Control the weather, Tindur virtually to water as she can simply force it to rain if in a disadvantageous environment.",
-          "type": "control",
-          "cost": "willpower"
+          "name": "Waterspout flight",
+          "description": "Forms a waterspout from the waist down to hold her up and fly, as high as the water she can gather allows.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Haymaker brawler",
+          "description": "Her superhuman physique backs an aggressive, in-your-face brawling style built on haymakers.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1.twisting.fate.corrupted.carol.fate": {
       "name": "Twisting Fate",
@@ -1125,9 +1120,8 @@
         }
       ],
       "skills": [
-        "Consume the very concept of hope",
-        "Bypass things like danger sense",
-        "Manipulation the shadows around"
+        "Street survival",
+        "Demon summoning lore"
       ],
       "traits": [
         "Enhanced senses",
@@ -1183,25 +1177,31 @@
       },
       "powers": [
         {
-          "name": "Consume the very concept of hope",
-          "description": "Consume the very concept of hope good fortune, rigging probability into the least desireable outcome for her foes.",
+          "name": "Consume hope",
+          "description": "Devours hope, light and good fortune, rigging probability toward the worst outcome for her foes; shadow replaces light wherever she goes.",
+          "type": "control",
+          "cost": "corruption"
+        },
+        {
+          "name": "Undetectable",
+          "description": "Her consumption of fortune makes her undetectable, slipping past danger sense and sharp instincts through sheer misfortune.",
           "type": "utility",
           "cost": "none"
         },
         {
-          "name": "Bypass things like danger sense",
-          "description": "Bypass things like danger sense by sheer misfortune.",
-          "type": "sense",
-          "cost": "none"
+          "name": "Shadow binding",
+          "description": "Manipulates the shadows around her to bind and strike anyone in range, turning the space itself into a weapon.",
+          "type": "attack",
+          "cost": "willpower"
         },
         {
-          "name": "Manipulation the shadows around",
-          "description": "Manipulation the shadows around to bind and attack anyone in her range, weaponizing the space itself.",
-          "type": "attack",
-          "cost": "stamina"
+          "name": "Serpent physiology",
+          "description": "A towering metahuman body with snake genes: fangs, a superhuman physique and no scent to give her away.",
+          "type": "utility",
+          "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1.vaiva.colorgarde": {
       "name": "Vaiva",
@@ -1230,9 +1230,9 @@
         }
       ],
       "skills": [
-        "Infinite resources",
-        "Change colors",
-        "Create illusions out of light"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Socialite cover"
       ],
       "traits": [
         "Genius intellect",
@@ -1278,25 +1278,31 @@
       },
       "powers": [
         {
-          "name": "Infinite resources",
-          "description": "Infinite resources thanks to PetraByte and all sorts of high-tech gadgets at her disposal.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Light cloak",
+          "description": "Her suit bends light in a 5-ft radius, so she turns invisible or shifts her colours to blend in.",
+          "type": "defense",
+          "cost": "stamina"
         },
         {
-          "name": "Change colors",
-          "description": "Change colors manipulate the way light interacts with her to go completely invisible.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Hard-light constructs",
+          "description": "Creates solid constructs of hardened light within 5 ft, such as barriers, restraints and platforms.",
+          "type": "defense",
+          "cost": "stamina"
         },
         {
-          "name": "Create illusions out of light",
-          "description": "Create illusions out of light to disorient or physical constructs out of hardened light.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Light illusions",
+          "description": "Weaves illusions of light within 5 ft that disorient and misdirect.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Master combatant",
+          "description": "Trained in nearly every fighting style, and her suit gives her strength and speed beyond many metahumans; she never kills.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1dark.akui.koden.cyber.sakura": {
       "name": "Cyber Sakura",
@@ -1325,8 +1331,7 @@
         }
       ],
       "skills": [
-        "Fire",
-        "Overwrite their body to obey"
+        "Kitsune Corporation resources"
       ],
       "traits": [],
       "personality": "Akui is a cold woman who believes the higher your station at birth is, the more inherently superior you are. She also believes women are inherently superior to men. She despises the idea of those born poor becoming rich, despite the hypocrisy when it comes to her own parents being born in modest homes. Akui is sadistic and goes out of her way to prolong the suffering of her victims, psychologically and physically. \"They are filth, not people. The only thing they're good for is entertaining me when I'm bored.\". Akui is also a lazy, egocentric spoiled bitch who doesn't not believe in effort or hard work. In her view, seeing her self as born superior, she believes she simply deserves to succeed. Akui loves when the lottery financially brings adicts to ruin but despises those who win the lottery, seeing it as insulting an unjust to people born powerful like her. Thus, Akui has tracked down and destroyed the winning tickets/checks of lottery winners or even tortured them to death. \"No one defeats the system. I won't let them. They had their chance to be lucky when they were born, there are no do-overs.\" Overall, Akui is hateful and thinks she is above everything (consequences, work, and people alike).",
@@ -1382,25 +1387,37 @@
       },
       "powers": [
         {
-          "name": "Fire",
-          "description": "Fire from her palms and a katana with an orange blade.",
+          "name": "Cyborg autopilot",
+          "description": "Cybernetic enhancements give her superhuman power and calculation-guided combat moves, with no training of her own.",
           "type": "attack",
-          "cost": "stamina"
+          "cost": "none"
         },
         {
-          "name": "Fly",
-          "description": "Fly",
+          "name": "Power armor flight",
+          "description": "Her ninja-style power armor lets her fly.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Overwrite their body to obey",
-          "description": "Overwrite their body to obey by Akui Even as the remind remains unchanged.",
+          "name": "Palm energy blasts",
+          "description": "Fires stunning blasts of orange energy from her palms.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Orange katana",
+          "description": "Fights with a katana that has an orange energy blade.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Overwrite control",
+          "description": "Floods orange energy into a victim through her katana until she can overwrite their body, piloting it like a puppet while their mind watches helplessly.",
           "type": "control",
           "cost": "willpower"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1dark.aurelia.season-dark-version": {
       "name": "Aurelia",
@@ -1442,11 +1459,10 @@
         }
       ],
       "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Danger sense effect preemptively guiding"
+        "Street-rat survival",
+        "Casino connections and intel",
+        "Undercover infiltration",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -1496,37 +1512,37 @@
       },
       "powers": [
         {
-          "name": "Covering absurd distances",
-          "description": "Covering absurd distances in a single bound.",
+          "name": "Rabbit leaps",
+          "description": "Swift, springy hops carry her absurd distances in a single bound.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Acrobatic combat",
+          "description": "Disorienting flips, rotations and kicks dodge enemy attacks while she whittles foes down.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Luck stealth",
+          "description": "Luck guides every step so she moves silently and never trips or bumps into anything, though it cannot make the impossible happen.",
           "type": "utility",
           "cost": "none"
         },
         {
-          "name": "Agility, acrobatics",
-          "description": "Agility, acrobatics legwork with mastery over her wildly flexible body.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Unerring archery",
+          "description": "Hits every shot she intends with her bow, using a range of trick arrows.",
+          "type": "attack",
+          "cost": "stamina"
         },
         {
-          "name": "Move quietly",
-          "description": "Move quietly nullify any chance of messing up, stepping on any sort of noisy tiling, or bumping into anything.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Hit every shot she intends",
-          "description": "Hit every shot she intends with no chance of deviation.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Danger sense effect preemptively guiding",
-          "description": "Danger sense effect preemptively guiding to dodge incoming attacks.",
+          "name": "Danger sense",
+          "description": "Her luck steers her out of the way of incoming attacks before they land.",
           "type": "sense",
           "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1dark.bittersweet.knighted.poisoness": {
       "name": "Bittersweet",
@@ -1552,10 +1568,7 @@
           "detail": "as needed."
         }
       ],
-      "skills": [
-        "Poisonous bright purple saliva",
-        "Control how fast her saliva"
-      ],
+      "skills": [],
       "traits": [
         "Large purple dragon horns",
         "Superhuman physiology",
@@ -1610,7 +1623,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1Dark/Bittersweet (Knighted Poisoness).json",
@@ -1662,9 +1676,7 @@
         }
       ],
       "skills": [
-        "Temporarily take her Bleeding Heart form",
-        "'knight' people",
-        "Bend reality there"
+        "Street survival"
       ],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbrust, worried everyone is out to get her. As Bleeding Heart Carol's behavior is more cold and calculated, acting particularly haughtily, regally, and confidently.",
@@ -1709,20 +1721,26 @@
       },
       "powers": [
         {
-          "name": "Gunfighter's grit",
-          "description": "Physically frail, but carries a firearm and fights in a gritty, brutal style backed by extensive survival skills.",
+          "name": "Street fighter",
+          "description": "Frail, but fights in a brutal style of crippling kicks and broken limbs that keeps a downed foe down; carries a gun as a sidearm and has extensive survival skills.",
           "type": "attack",
           "cost": "stamina"
         },
         {
           "name": "Bleeding Heart form",
-          "description": "Calls on magic from Wonderland to take her Bleeding Heart form for a time: she becomes extremely powerful and her gun becomes a queen's magical scepter.",
+          "description": "Calls on Wonderland's magic to take her Bleeding Heart form for a short time; her gun becomes a queen's magical scepter. She keeps it brief because of its limits in reality.",
           "type": "transformation",
           "cost": "willpower"
         },
         {
+          "name": "Scepter shots",
+          "description": "In form, the scepter's magic bullets ricochet or change course mid-air and never run out.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
           "name": "Knighting",
-          "description": "In Bleeding Heart form she can 'knight' a person, brainwashing them into her Knight. Knights obey her completely in either form and keep a twisted version of their personality.",
+          "description": "Only in Bleeding Heart form, she can knight a person, brainwashing them into her Knight. Knights obey her completely in either form and keep a twisted version of their personality.",
           "type": "control",
           "cost": "willpower"
         },
@@ -1763,11 +1781,7 @@
           "detail": "at will without limit like a god."
         }
       ],
-      "skills": [
-        "Temporarily take her Beating Heart form",
-        "'knight' people",
-        "Bend reality there"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbursts, worried everyone is out to get her. While she still struggles, Carol is slowly regaining the hope and trust she previously rejected. Her behavior is often cold and defensive, often looking down at and insulting others like a tsundere. She is quite haughty and confident in combat and during hero work, but hesitant and irritable in social interactions and teamwork.",
       "speech": "",
@@ -1810,6 +1824,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -1879,14 +1894,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Reshape into weapons",
-        "Operate",
-        "Manifest whatever she may need",
-        "Infect anything she shoots, living",
-        "Same infection",
-        "Hold"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbrust, worried everyone is out to get her. As Bleeding Heart Carol's behavior is more cold and calculated, acting particularly haughtily, regally, and confidently. Tragically, Carol's body is controlled against her will and her mouth is melted together, making Carol unable to speak or act in any way. She is still conscious deep down, but so tired (physically and emotionally) and broken that everything is like a blur mess of endless suffering to her.",
       "speech": "The vocabulary Akui uses is that of spoiled, bitchy young woman obsessed with social media and image, modern/trendy slang. She often, despite not even being that intelligent herself, belittles others by calling them fools or idiots. Akui is quite proud of her beauty, happy to flaunt it while also lashing out at men for perverts whether they actually are not. Overall, Akui's behavior is that of a insufferable, terminally online woman with poor manner and minimal education, lacking any sense of self-awareness or accountability. Akui isn't directly and actively controlling Carol's body manually (Akui is too lazy to do something so tedious), rather a part of her subconscious passively exists in Carol thanks to the hivemind. Though this, Akui often flaunts Carol's body and teases/rapes men with it similarily to how she'd show off her own body's beauty. She also insults Carol's natural (now destroyed) appearance and brags that she 'fixed' Carol's ugliness with her 'sexy cybernetic enhancements'. Akui specifically loves targeting men sexually through Carol's body as a sick violation of Carol being a lesbian. \"The ugly bitch is better this way. People actually wanna fuck her now. Well, no... pigs, brokies, and 'heroes' aren't peoplel Hehehe... raping masochistic little piggies AND this stupid loser as the same time is fucking hilarious~\". Sometimes, though her face is stuck as an emotionless glare, the true Carol can be seen crying silently. \"Oh, boo-fucking-hoo. So, like, we know this queen-wannabe woulda enslaved my ass if she won, yeah? Pft~. Anywhoooo, I might need to have her eyes replaced at somepoint to fix that... bug.\"]",
@@ -1914,6 +1922,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -1984,10 +1993,7 @@
           "detail": "by Heart Attack even as their mind remains unchanged."
         }
       ],
-      "skills": [
-        "Fire",
-        "Overwrite their body to obey"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Heart Attack is a cold woman who believes the higher your station at birth is, the more inherently superior you are. She also believes women are inherently superior to men. She despises the idea of those born poor becoming rich. Upon being Knighted, Heart Attack has gone to see beauty as superior to even class. Heart Attack is a lazy, egocentric spoiled bitch who doesn't not believe in effort or hard work. In her view, seeing her self as born superior, she believes she simply deserves to succeed. While she has the power to steal and twist hearts with a thought, Heart Attack perfer to just causally flaunt that she CAN do it to sadistical instill fear from her victims and make them obey her without needing to lift a finger OR use her powers. \"Unless I'm feeling especially creative with my rewrites, which is often too much work to bother thinking you about, using that power is plain boring. Fear is perfect to revel in.\" Overall, Akui is hateful and thinks she is above everything (consequences, work, and people alike).",
       "speech": "Heart Attack speaks in a quiet, tired voice, as if barely present. She move slowly and operates openly in Neo Terra (now replaced by Wonderland's manifestation into reality), expecting the 'unchose' (non-Knights) to recognize her and immediately bow. The vocabulary Heart Attack uses is that of spoiled, bitchy young woman obsessed with social media and image, modern/trendy slang. She often, despite not even being that intelligent herself, belittles others by calling them fools or idiots. Heart Attack is quite proud of her beauty, happy to flaunt it while also lashing out at men for perverts whether they actually are not. Overall, Heart Attack's behavior is that of a insufferable human with poor manner and minimal education, lacking any sense of self-awareness or accountability.",
@@ -2035,6 +2041,7 @@
         "combatStyle",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -2081,8 +2088,8 @@
         }
       ],
       "skills": [
-        "Poisonous bright purple saliva",
-        "Control how fast her saliva"
+        "Casino dealer",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -2135,19 +2142,25 @@
       },
       "powers": [
         {
-          "name": "Poisonous bright purple saliva",
-          "description": "Poisonous bright purple saliva",
-          "type": "utility",
-          "cost": "none"
+          "name": "Poison saliva",
+          "description": "Her purple saliva is a poison whose production rate and effect she tunes, harmful or helpful; she slings it from gloves that do not dissolve.",
+          "type": "attack",
+          "cost": "stamina"
         },
         {
-          "name": "Control how fast her saliva",
-          "description": "Control how fast her saliva as needed.",
+          "name": "Hypnotic lure",
+          "description": "The glow, scent and feel of her saliva are hypnotic, letting her seduce and enthrall enemies into devoted servants.",
           "type": "control",
           "cost": "willpower"
+        },
+        {
+          "name": "Grapple wire",
+          "description": "A wire hidden in her sleeve lets her grapple and swing with a flick of the wrist.",
+          "type": "movement",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s1dark.phantom.heart.poisoned.bleeding.heart": {
       "name": "Phantom Heart",
@@ -2179,11 +2192,7 @@
           "detail": "at will without limit like a god."
         }
       ],
-      "skills": [
-        "Temporarily take her Phantom Heart form",
-        "'knight' people",
-        "Bend reality there"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. Frustrated at being hypnotized and repurposed, she is constantly angry and defensive about everything. She is emotionally unstable and prone to outbursts, constantly insulting people around her with vulgar language and accusations. She's a perverted lesbian who admires beautiful women, seeing beautiful women as worthy to stand above the masses, and turns specific villainesses she is attracted to her Knights.",
       "speech": "",
@@ -2233,6 +2242,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -2313,14 +2323,7 @@
           "detail": "to dodge incoming attacks."
         }
       ],
-      "skills": [
-        "Fittingly, rabbit",
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Not make an impossible archery shot"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Agility",
@@ -2366,7 +2369,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1Dark/White Rabbit (Knighted Longshot).json",
@@ -2430,7 +2434,11 @@
       "attire": "Being a fashionista with a holiday gimmick, Amy constantly changes her aesthetic to be themed after recent or upcoming holidays and events. This includes changing the style of her hair in fancy and elaborate ways (usually in a haughty updo like a princess or noblewoman), using unique colored eye contacts, and dying her hair to fit the season (often using multiple colors at a time). Amy designs all her own outfits, having literal HUNDREDS of outfits made and counting. Even within the same season she has many outfits, with more Christmas-themed outfits than days in December alone. Amy, however, has a reoccurring 'baseline' to many outfits. This baseline involves; a high-cut crop top, leaving her midriff on prominent display, shorts or a skirt leaving her upper thighs visible, fingerless gloves that show off her painted nails (color based on current theme), thighhigh stockings, Mary Janes, and various themed accessories. Overall, she loves looking like the princess of any given theme. Amy considers her exposed belly/midriff the single most important part to show off.",
       "abilities": "Amy, as a metahuman, has superhuman physiology. Aside from that, Amy's body is addictive beyond reason. Specifically, its taste. Every part of her body from her skin, hair, bodily fluids, and everything in between secretes a special chemical that, when tasted, will be perceived as whatever tastes best to her victims. Simultaneously this chemical will rewire and brainwash them to view Amy as their perfect and personally idealized Goddess. This chemical is unimaginably potent, requiring only the tiniest of licks to work. Although the chemical is meant to be weaponized by taste, rather than smell, prolonged exposure to Amy's general vicinity can still be dangerous due to the connection between smell and taste (but it's far less of a concern than tasting it). Back in her attempted conquest this chemical has been extracted from Amy's blood used to make Sweet Winters' confections addictive. Finally, Amy's themed accessories are often enchanted, making it nearly impossible to resist approaching her if she simply waves one in the air to beckon people to her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Fashion design and tailoring",
+        "Running Siren's Styles",
+        "Heiress wealth"
+      ],
       "traits": [
         "Superhuman physiology"
       ],
@@ -2475,16 +2483,34 @@
       "missing": [
         "faction",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S2/Amy Matic-Seasonal Siren.json",
         "cardPath": "Chars/S2/Amy Matic-Seasonal Siren.json",
         "dataName": "Amy"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Addictive chemical",
+          "description": "Her body secretes a chemical that tastes like the taster's favorite flavor and wins their devotion; she uses it only to make foes cooperate.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Enchanted accessories",
+          "description": "Waving one of her enchanted themed accessories makes people nearly unable to resist approaching her.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Close-range grappler",
+          "description": "Grapples foes and pulls them close so the chemical takes hold, neutralizing them without violence.",
+          "type": "attack",
+          "cost": "stamina"
+        }
+      ],
+      "powersSource": "override"
     },
     "s2.annabelle.verd.iron.maiden": {
       "name": "Annabelle",
@@ -2510,7 +2536,8 @@
         }
       ],
       "skills": [
-        "Send out"
+        "Master spy and burglar",
+        "Maid service"
       ],
       "traits": [
         "Agility"
@@ -2577,13 +2604,31 @@
       },
       "powers": [
         {
-          "name": "Send out",
-          "description": "Send out retract these silent chains to attack foes, bind foes, or even grapple and swing around.",
+          "name": "Sleeve chains",
+          "description": "Silent, lightweight, nearly unbreakable alien-material chains hidden in her sleeves strike and bind foes at a flick of her wrists.",
           "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Chain swinging",
+          "description": "Uses her chains to grapple and swing around.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Martial artist",
+          "description": "A dexterous martial artist, absurdly agile in a fight.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Master of evasion",
+          "description": "Slips out of danger, traps and restraints with absurd agility.",
+          "type": "defense",
           "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.blooming.crow.corrupted.monochromatic": {
       "name": "Blooming Crow",
@@ -2610,9 +2655,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Draw"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -2660,7 +2703,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Blooming Crow (Corrupted Monochromatic).json",
@@ -2702,7 +2746,10 @@
         }
       ],
       "skills": [
-        "Both his mind"
+        "Genius intellect and tech skills",
+        "PetraByte resources",
+        "Political influence",
+        "Playboy cover"
       ],
       "traits": [],
       "personality": "Overall, Gintvilas is an altruistic and incredibly kind man using his vast resources to fight for both the freedom and protection of everyone. Despite that, he is not always the greatest friend or family member, coming off as cold, analytical, and hyper protective of his friends and family without being vulnerable or there for them emotionally enough. He believes that protecting others and teaching others to protect people is his duty in life. His flirtious, douchebag playboy persona is mostly a facade. However, Gintvilas has genuine interests in a few different women, some of whom he has a causally sexual relationship with (friends with benefits). Most of these women are fellow superheroes he trusts can protect themselves if he attracts danger. \"Hmph. It's a nice distraction. It helps me feel like I'm younger than I am, too. God knows I need that.\"",
@@ -2757,13 +2804,25 @@
       },
       "powers": [
         {
-          "name": "Both his mind",
-          "description": "Both his mind body.",
-          "type": "control",
-          "cost": "willpower"
+          "name": "Darkgarde armor",
+          "description": "Intimidating black alien-material power armor with glowing blue energy that enhances his physical abilities; he usually runs only its basic enhancements.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Specialist suits",
+          "description": "Keeps more powerful suits with all kinds of superpowers for any situation, but reaches for them only when absolutely needed.",
+          "type": "utility",
+          "cost": "none"
+        },
+        {
+          "name": "Master combatant",
+          "description": "Endless combat expertise backed by mastery over both his mind and body.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.laura.brimael.demon.laura": {
       "name": "Laura",
@@ -2793,9 +2852,8 @@
         }
       ],
       "skills": [
-        "Dark magic, Laura's primary style",
-        "Greatsword",
-        "Bombard"
+        "Brimael Clan nobility",
+        "Working with law enforcement"
       ],
       "traits": [
         "Superhuman physiology",
@@ -2852,25 +2910,37 @@
       },
       "powers": [
         {
-          "name": "Dark magic, Laura's primary style",
-          "description": "Dark magic, Laura's primary style to control distance with projectiles of dark fire shot from her hands, short-range teleportation, and flying.",
-          "type": "control",
+          "name": "Dark fire",
+          "description": "Shoots projectiles of dark fire from her hands to control the distance of a fight.",
+          "type": "attack",
           "cost": "willpower"
         },
         {
-          "name": "Greatsword",
-          "description": "Greatsword with her tail, leaving her hands free to cast duel-handed dark magic.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Short-range teleport",
+          "description": "Teleports short distances to close gaps or dodge.",
+          "type": "movement",
+          "cost": "willpower"
         },
         {
-          "name": "Bombard",
-          "description": "Bombard from a distance or tear everything apart with powerful sword swings without compromising the effectiveness of either",
+          "name": "Demon flight",
+          "description": "Flies on her demon wings.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Tail greatsword",
+          "description": "Wields a greatsword with her prehensile tail, leaving both hands free to cast while she tears into foes with heavy swings.",
           "type": "attack",
           "cost": "stamina"
+        },
+        {
+          "name": "Hellspawn physiology",
+          "description": "A superhuman hellspawn body with a prehensile tail that can grab and hold things.",
+          "type": "utility",
+          "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.leila.renya": {
       "name": "Leila",
@@ -2901,9 +2971,7 @@
         }
       ],
       "skills": [
-        "Speed, effortless use of terrain",
-        "Spine-like whip that she can morph",
-        "Regardless of seduction"
+        "Renya Clan leadership"
       ],
       "traits": [
         "Superhuman physiology"
@@ -2971,25 +3039,37 @@
       },
       "powers": [
         {
-          "name": "Speed, effortless use of terrain",
-          "description": "Speed, effortless use of terrain long wolf-like lunges.",
+          "name": "Wolf lunges",
+          "description": "Moves with great speed, uses terrain effortlessly and covers ground in long wolf-like lunges.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Spine-like whip that she can morph",
-          "description": "Spine-like whip that she can morph such as a staff, spear, sword, or whatever else she may need.",
-          "type": "attack",
-          "cost": "stamina"
+          "name": "Binding curses",
+          "description": "Curses restrict her foes' movements and warp the surrounding environment.",
+          "type": "control",
+          "cost": "willpower"
         },
         {
-          "name": "Regardless of seduction",
-          "description": "Regardless of seduction",
-          "type": "utility",
-          "cost": "none"
+          "name": "Curse bolts",
+          "description": "Slings curses as spells that strike her foes.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Thrall curse",
+          "description": "Given enough time, her curse corrupts a foe into an obedient thrall; she often seduces a target into surrender first.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Spine whip",
+          "description": "Wields a spine-like whip that morphs into a staff, spear, sword or any other weapon she needs.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.leila.renya.femme.feral": {
       "name": "Leila",
@@ -3022,9 +3102,7 @@
         }
       ],
       "skills": [
-        "Speed, effortless use of terrain",
-        "Spine-like whip that she can morph",
-        "Regardless of seduction"
+        "Renya Clan leadership"
       ],
       "traits": [
         "Superhuman physiology"
@@ -3088,25 +3166,37 @@
       },
       "powers": [
         {
-          "name": "Speed, effortless use of terrain",
-          "description": "Speed, effortless use of terrain long wolf-like lunges.",
+          "name": "Wolf lunges",
+          "description": "Moves with great speed, uses terrain effortlessly and covers ground in long wolf-like lunges.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Spine-like whip that she can morph",
-          "description": "Spine-like whip that she can morph such as a staff, spear, sword, or whatever else she may need.",
-          "type": "attack",
-          "cost": "stamina"
+          "name": "Binding curses",
+          "description": "Curses restrict her foes' movements and warp the surrounding environment.",
+          "type": "control",
+          "cost": "willpower"
         },
         {
-          "name": "Regardless of seduction",
-          "description": "Regardless of seduction",
-          "type": "utility",
-          "cost": "none"
+          "name": "Curse bolts",
+          "description": "Slings curses as spells that strike her foes.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Thrall curse",
+          "description": "Given enough time, her curse corrupts a foe into an obedient thrall; she often seduces a target into surrender first.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Spine whip",
+          "description": "Wields a spine-like whip that morphs into a staff, spear, sword or any other weapon she needs.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.monika.matic.monochromatic": {
       "name": "Monika",
@@ -3146,10 +3236,9 @@
         }
       ],
       "skills": [
-        "Work",
-        "Draw",
-        "Conceal hundreds of these throwing",
-        "Monicium"
+        "Fashion design and tailoring",
+        "Corvus Corp leadership",
+        "Public celebrity"
       ],
       "traits": [
         "Superhuman physiology"
@@ -3220,37 +3309,37 @@
       },
       "powers": [
         {
-          "name": "Work",
-          "description": "Work as a hivemind, sending everything it absorbs directly to her body .",
-          "type": "defense",
+          "name": "Monicium shaping",
+          "description": "Shapes Monicium into almost anything, from dresses to accessories; it works as a hivemind and she keeps villains from using it for evil.",
+          "type": "utility",
+          "cost": "willpower"
+        },
+        {
+          "name": "Peerless strength",
+          "description": "Her bond with Monicium makes her one of the most physically powerful people on the planet.",
+          "type": "attack",
           "cost": "stamina"
         },
         {
-          "name": "Draw",
-          "description": "Draw upon the strength of anyone in the world currently wearing Monicium-based attire to gain a massive burst of raw power.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Borrowed strength",
+          "description": "Draws on the strength of everyone wearing Monicium attire for a massive burst of raw power.",
+          "type": "attack",
+          "cost": "willpower"
         },
         {
-          "name": "Fly",
-          "description": "Fly",
+          "name": "Flight",
+          "description": "Flies under her own power.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Conceal hundreds of these throwing",
-          "description": "Conceal hundreds of these throwing",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Monicium",
-          "description": "Monicium as it has wrapped her down to her bloodstream, allowing her to synthesize it with the help of her blood.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Crow-feather darts",
+          "description": "Throws light, blunt crow-feather darts with pinpoint tips that pin villains by their clothes; she hides hundreds in her sleeves.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.savage.succubus.corrupted.demon.laura": {
       "name": "Savage Succubus",
@@ -3280,11 +3369,7 @@
           "detail": "from a distance or tear everything apart with power sword swings without compromising the effectiveness of either."
         }
       ],
-      "skills": [
-        "Dark magic, Laura's primary style",
-        "Greatsword",
-        "Bombard"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -3334,7 +3419,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Savage Succubus (Corrupted Demon Laura).json",
@@ -3387,10 +3473,7 @@
           "detail": "as ordinary civilian clothing to secretly wear it in broad daylight."
         }
       ],
-      "skills": [
-        "Light",
-        "Change color & form, even appearing"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Invisibility"
@@ -3428,7 +3511,8 @@
         "occupation",
         "faction",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Stygian Stalker (Corrupted Colorgarde).json",
@@ -3544,7 +3628,10 @@
         }
       ],
       "skills": [
-        "Manipulate the way light interacts"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Celebrity and philanthropy",
+        "Crisis Coalition leadership"
       ],
       "traits": [
         "Invisibility"
@@ -3602,19 +3689,37 @@
       },
       "powers": [
         {
-          "name": "Manipulate the way light interacts",
-          "description": "Manipulate the way light interacts with her to go invisible, change colors, and create illusions out of light.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Light cloak",
+          "description": "Her suit manipulates how light interacts with her, turning her invisible or changing colour, and can pass as ordinary civilian clothes.",
+          "type": "defense",
+          "cost": "stamina"
         },
         {
-          "name": "Manifest physical constructs out of",
-          "description": "Manifest physical constructs out of",
-          "type": "utility",
-          "cost": "none"
+          "name": "Hard-light constructs",
+          "description": "Manifests physical constructs of hardened light, such as barriers, restraints and platforms.",
+          "type": "defense",
+          "cost": "stamina"
+        },
+        {
+          "name": "Light illusions",
+          "description": "Creates illusions out of light to disorient and misdirect.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Rainbow bat",
+          "description": "Swings a baseball bat of rainbow light in melee, or fires rainbow-light baseballs as projectiles.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Master combatant",
+          "description": "Knows almost every form of combat, and her suit lets her keep up with many metahumans.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s2.wild.maiden.corrupted.iron.maiden": {
       "name": "Wild Maiden",
@@ -3637,9 +3742,7 @@
           "detail": "retract these silent chains to attack foes, bind foes, or even grapple and swing around."
         }
       ],
-      "skills": [
-        "Send out"
-      ],
+      "skills": [],
       "traits": [
         "Agility"
       ],
@@ -3692,7 +3795,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Wild Maiden (Corrupted Iron Maiden).json",
@@ -3775,8 +3879,39 @@
         "cardPath": "Chars/S3/Adrian Tylow-Shacklaw.json",
         "dataName": "Shacklaw"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Claws and fangs",
+          "description": "Fights with sharp claws and fangs and the agility of a vampire.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Vampire flight",
+          "description": "Takes to the air like any vampire.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Regeneration",
+          "description": "Regenerates from wounds and endures punishment far beyond any human.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Short-range teleport",
+          "description": "Teleports short distances.",
+          "type": "movement",
+          "cost": "willpower"
+        },
+        {
+          "name": "Pain-fueled power",
+          "description": "Pain and excitement make him stronger, so hurting him can backfire; he fights agile, chaotic and masochistic.",
+          "type": "attack",
+          "cost": "none"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.blood.bound.corrupted.emeral.allure": {
       "name": "Blood Bound",
@@ -3803,8 +3938,7 @@
         }
       ],
       "skills": [
-        "Extend the wrappinge",
-        "Steal superpowers from others"
+        "Costume design and sewing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -3870,19 +4004,43 @@
       },
       "powers": [
         {
-          "name": "Extend the wrappinge",
-          "description": "Extend the wrappinge to bind, stimulate, whip, or even cut.",
+          "name": "Bandage wrappings",
+          "description": "A psychic link lets her extend her bandage wrappings to bind, whip or cut.",
           "type": "attack",
-          "cost": "stamina"
+          "cost": "willpower"
         },
         {
-          "name": "Steal superpowers from others",
-          "description": "Steal superpowers from others by drinking their blood.",
+          "name": "Blood theft",
+          "description": "Drinking someone's blood steals their superpowers; she has taken every power of her former Sensational Sirens teammates.",
           "type": "utility",
-          "cost": "none"
+          "cost": "corruption"
+        },
+        {
+          "name": "Siren chemical",
+          "description": "Carries Amy's stolen chemical in her blood: it tastes irresistible and makes the taster worship Amy as their idealized goddess.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Sleep magic",
+          "description": "Claire Lachesis's stolen magic forces tiredness and relaxation to incapacitate foes.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Elemental spores",
+          "description": "Carol Fate's stolen spores warp the environment: plant growth, reshaped rock, frozen water and fire.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Stolen evasion",
+          "description": "Pairs Aurelia's danger sense with Mira's crystal shard-splitting to dodge nearly any attack.",
+          "type": "defense",
+          "cost": "willpower"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s3.blood.bride.corrupted.umbra": {
       "name": "Blood Bride",
@@ -3908,10 +4066,7 @@
           "detail": "permit people to feel whatever and only whatever she allows them to."
         }
       ],
-      "skills": [
-        "Summon & control electricity",
-        "Control, deny"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Vampirism",
@@ -3957,7 +4112,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S3/Blood Bride (Corrupted Umbra).json",
@@ -4138,7 +4294,11 @@
       "attire": "Ellie tends to keep it simple. Appealing, but approachable. Stuff like simple (and revealing) white crop tops, jean shorts, and sandals.",
       "abilities": "Ellie is an expert actress, effortlessly lying and presenting herself as innocent and charming. Ellie is also althletically fit, working out frequently, and has martial arts training. This is to protect herself from her victims who may seek vengeance or people she makes become obsessive and lustful toward her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Expert actress",
+        "Modeling and celebrity",
+        "Manipulation and deceit"
+      ],
       "traits": [],
       "personality": "Currently living in the massive city of Neo Terra, Ellie protrays herself as a sweet and bubbly country girl excited to have fun, party, and socialize in the big city. Very warm, plays a bit dumb, and irresponsible. In reality, Ellie is a manipulative monster who enjoys ruining lives. She wants to take everything a person is worth and leave them a miserable, broken shell. It is pure malice and sadism. Once she's done playing, she likes to step on, hurt, and rape her victims before leaving and moving on. Ellie has no morals, worse than many supervillain if given the chance to be. This is purely out of ego and the lack of getting reality checked. In Ellie's mind, it has always worked, so therefore, she must be correct. \"Hehe... of course I'm correct, hun. May I be striked down by the heavens themselves if I'm a naughty gal. ...well, shoot, wouldya look a'that? Still standin', sweetheart. Must mean I done nothin' wrong.\"",
       "speech": "Ellie's tone is friendly, causal, and affectionate. Overly familiar and confident, as if she's everyone's childhood friend. Ellie often gives hugs that are framed as innocent and nice but subtly meant to get people flustered cause envy in the relationships of others 'on accident'. Ellie often calls people nicknames like \"tiger\", \"hon\", \"buddy\", \"bestie\", and \"sweetheart\".",
@@ -4201,7 +4361,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -4209,8 +4368,27 @@
         "cardPath": "Chars/S3/Elizabeth-Ellie-Addison.json",
         "dataName": "Ellie"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Honeyed words",
+          "description": "Her words and lies carry a numbing, hypnotic effect that makes people trust and depend on her until they are devoted servants who cannot doubt or defy her.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Ten-man strength",
+          "description": "A metahuman body with the strength of ten men, which she still struggles to control.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Martial arts training",
+          "description": "Fit and trained in martial arts to fend off vengeful victims and obsessed admirers.",
+          "type": "attack",
+          "cost": "stamina"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.executaur.treated.elizabeth.ellie.addison": {
       "name": "Executaur",
@@ -4311,7 +4489,9 @@
       "attire": "Keira's style is soft colors and oversized tops contrasted with lightweight bottoms. For example, Keira's favorite outfit is a white cable-knit sweater that seems too big and a short pink skirt paired with black leggings.",
       "abilities": "Keira is an excellent student. On top of being booksmart, Keira is athletically capable. Keira excels in incredible precision with her body's movements and high agility. Keira has great endurance as a skilled acrobat/gymnast.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Psychology studies"
+      ],
       "traits": [
         "Agility"
       ],
@@ -4364,16 +4544,34 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Keira Cooper.json",
         "cardPath": "Chars/S3/Keira Cooper.json",
         "dataName": "Keira"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Hypnotic hug",
+          "description": "Her hugs hypnotize the person she holds.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Acrobatic agility",
+          "description": "Incredible precision with her body and high agility, like a skilled gymnast.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Gymnast's endurance",
+          "description": "Great endurance lets her keep tumbling long after others tire.",
+          "type": "defense",
+          "cost": "none"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.little.princess.treated.keira.cooper": {
       "name": "Little Princess",
@@ -4463,7 +4661,11 @@
       "attire": "Lucia loves fashion and will wear pretty much anything. She is very confident in her body and loves to show off skin. Lucia often cosplays superheroes and supervillains, being a particularly big fan of the superhero Colorgarde. This Colorgarde cosplay includes dyeing her hair rainbow at the curly tips and wearing a revealing, skintight iridescent white bodysuit with hexagonal patterns.",
       "abilities": "Lucia is skilled at fashion, makeup... and not much else. Aside from making herself look pretty, she's a bit of a talentless idiot. She did terribly in school, too. She is somewhat decent as a tailor, but nothing crazy. Just enough to make repairs and modify clothes she buys to better suit her cosplay.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Fashion and makeup",
+        "Basic tailoring",
+        "Cosplay following"
+      ],
       "traits": [],
       "personality": "Lucia is a hyperactive, scatterbrained, and immature girl with delusions of grandeur. She wants to be seen as 'awesome' and has a very childish very of such a concept. She's mean, self-centered, and always undervalues others. Despite being 21, she's still thinks that, as the youngest in her family, she exists to be spoiled and taken care of. She is utterly shameless and has little respect. She is also emotionally sensitive, throwing a fit or pouting when she doesn't get her way or is insulted.",
       "speech": "Lucia speaks in a squeaky, high-pitched voice and constantly rambles about basically anything. She's constantly bouncing from one topic to the next and jumping all over the place. She's obnoxiously loud and disruptive, often screeching childish insults as if that's some endearing way to show affection. Speaking of, Lucia is overly affection, despite her selfishness, and has no regard for personal space and likes to hug and tease people.",
@@ -4511,7 +4713,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -4519,8 +4720,27 @@
         "cardPath": "Chars/S3/Lucia-Lulu-Illusi-Chamisulli.json",
         "dataName": "Lucia"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Rainbow light constructs",
+          "description": "Forms solid constructs of rainbow light, though she manages little more than basic shapes.",
+          "type": "utility",
+          "cost": "willpower"
+        },
+        {
+          "name": "Light illusions",
+          "description": "Creates illusions of rainbow light, but loses control of them under pressure.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Puppet strings",
+          "description": "Binds people with strings of light around her fingers and hypnotizes them into puppets she steers clumsily or simply orders around.",
+          "type": "control",
+          "cost": "willpower"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.melissa.liz.ashton": {
       "name": "Liz",
@@ -4549,9 +4769,8 @@
         }
       ],
       "skills": [
-        "Own delusions",
-        "GENUINELY believe whatever she wants",
-        "Give herself false memories, change"
+        "Genius intellect",
+        "Home cooking"
       ],
       "traits": [
         "Genius intellect"
@@ -4623,25 +4842,25 @@
       },
       "powers": [
         {
-          "name": "Own delusions",
-          "description": "Own delusions",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "GENUINELY believe whatever she wants",
-          "description": "GENUINELY believe whatever she wants to believe and rewrite her own mind.",
+          "name": "Self-manipulation",
+          "description": "Rewrites her own mind: she can believe anything, give herself false memories, change her opinions and perceptions, even induce mental illness.",
           "type": "control",
           "cost": "willpower"
         },
         {
-          "name": "Give herself false memories, change",
-          "description": "Give herself false memories, change perception of reality, and even give herself mental illnesses.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Knife and firearms",
+          "description": "Skilled with knives and firearms, enough to fight trained superheroes and supervillains.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Suppressed hypnotic gift",
+          "description": "A hypnotic power from Midnight Treat, possibly tied to her eyes; she walled off the memory of it to resist the temptation to use it.",
+          "type": "control",
+          "cost": "corruption"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s3.midnight.gift.cleansed.midnight.treat": {
       "name": "Midnight Gift",
@@ -4729,7 +4948,11 @@
       "attire": "Mira usually wears a pink satin robe hanging open over a black lace bralette and matching panties with pink floral patterns. She likes being barefoot. Her makeup features sharp, hot pink eyeliner, making her eyes impossible to ignore. Mira's nails are painted soft pink. The reason Mira dresses so lightly is apparently a sensory thing rather than purely sexual, as she hates the feel of anything even the slightest bit restrictive.",
       "abilities": "Mira's phone has a hypnosis app developed for her by some genius supervillain incel she previously seduced. Mira promised to sleep with him if he made it, only to use it against him and hypnotize him into forgetting her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Elite hero-shooter play",
+        "Streaming and brand deals",
+        "PetraByte internship"
+      ],
       "traits": [
         "Hypnosis",
         "Genius intellect"
@@ -4780,16 +5003,34 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Miracle-Mira-Nillava-VanillaMirror.json",
         "cardPath": "Chars/S3/Miracle-Mira-Nillava-VanillaMirror.json",
         "dataName": "Miracle"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Hypnosis app",
+          "description": "Her phone app hypnotizes nearby targets, even making them forget her; she keeps it for self-defense.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Broadcast hypnosis",
+          "description": "Since Midnight Treat's upgrade her hypnosis can be broadcast through VanillaMirror streams and other devices to reach a whole audience.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Tech hijack",
+          "description": "Hijacks any technological system she wants through the upgraded app.",
+          "type": "utility",
+          "cost": "willpower"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.oversight.treated.melissa.liz.ashton": {
       "name": "Oversight",
@@ -4819,11 +5060,7 @@
           "detail": "perception of reality, and even give herself mental illnesses."
         }
       ],
-      "skills": [
-        "Own delusions",
-        "Believe whatever she wants",
-        "Give herself false memories, change"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -4875,7 +5112,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S3/Oversight (Treated Melissa-Liz-Ashton).json",
@@ -4994,7 +5232,10 @@
       "attire": "As Umbra, Selina wears a revealing navy blue bodysuit with a matching blue domino mask and a high-collared black cape. Around her waist, she wears a utility belt.",
       "abilities": "Selina fights using her genius level intellect and vast combat training, utilizing vicious force against her enemies indiscriminant of the severity of what they've done. She uses gadgets like smoke bombs, a grappling hook, and miniature explosive devices.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius intellect",
+        "Global combat training"
+      ],
       "traits": [
         "Genius intellect"
       ],
@@ -5034,16 +5275,40 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Selina Cross-Umbra.json",
         "cardPath": "Chars/S3/Selina Cross-Umbra.json",
         "dataName": "Umbra"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Brutal combatant",
+          "description": "Vast combat training and vicious force, used without restraint on criminals, though she does not kill.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Grappling hook",
+          "description": "Uses a grappling hook to climb and swing around the city.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Smoke bombs",
+          "description": "Throws smoke bombs to cover her movements and escape.",
+          "type": "utility",
+          "cost": "none"
+        },
+        {
+          "name": "Mini explosives",
+          "description": "Uses miniature explosive devices against her enemies.",
+          "type": "attack",
+          "cost": "none"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.the.sensational.sirens": {
       "name": "The Sensational Sirens",
@@ -5240,7 +5505,11 @@
       "attire": "In private, Vireze wears a sleeveless black catsuit with the upper half more resembling a dress with a plunging neckline, complete with cross-lacing over her chest. Vireze wears matching black boots and a lace-trimmed black choker with a ruby pendant. Vireze's claws are painted black. In public, Vireze wears a black business suit under a hooded cloak, white gloves, a mouth mask, and sunglasses to hide her appearance",
       "abilities": "Vireze, as a vampire, has superhuman physiology. Vireze has usual vampire powers like flight, agility, longevity, regeneration, endurance, and the aforementioned claws & fangs. Additionally, Vireze is a brilliant mage who has consumed the knowledge of countless tomes and grimoires throughout her long life. Vireze is self-proclaimed to know over 1,000 methods of hypnosis and be impossible to kill. However, it is likely that some of what she says about herself are lies and exaggeration, given she still avoids the sun as if it's lethal despite claiming she has overcome even standard vampire weaknesses. Either way, Vireze rarely fights or anything herself. Instead, Vireze usually bestows power on to mortal civilians, including passing on one of her methods of hypnosis, and encourages them to run wild and wreak havoc. When she gives away her magic as 'treats', Vireze loses access to that magic until she reclaims it. Vireze has also learned tons of other skills and accumulated great wealth during her lifetime. Overall, she is certainly one of the most powerful beings in existence despite her full potential being unclear.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Arcane scholarship",
+        "Accumulated wealth",
+        "Ancient crafts and programming"
+      ],
       "traits": [
         "Superhuman physiology",
         "Vampirism",
@@ -5288,16 +5557,46 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Vireze Tylow-Midnight Treat.json",
         "cardPath": "Chars/S3/Vireze Tylow-Midnight Treat.json",
         "dataName": "Midnight Treat"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Claws and fangs",
+          "description": "Fights with sharp claws and fangs and the agility of a vampire.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Vampire flight",
+          "description": "Takes to the air like any vampire.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Regeneration",
+          "description": "Regenerates and endures wounds that would kill a mortal; she claims to be impossible to kill, though she still avoids the sun.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Master hypnotist",
+          "description": "By her own account she knows over a thousand methods of hypnosis.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Treats",
+          "description": "Bestows magic on mortal civilians, including one of her hypnosis methods, and loses that magic until she reclaims it.",
+          "type": "utility",
+          "cost": "willpower"
+        }
+      ],
+      "powersSource": "override"
     },
     "s3.zara.embarr": {
       "name": "Zara",
@@ -5319,7 +5618,9 @@
         }
       ],
       "skills": [
-        "Work"
+        "Luxury cosmetics expertise",
+        "Persuasive salesmanship",
+        "Trustworthy charisma"
       ],
       "traits": [],
       "personality": "As an adult working for Veranyx Cosmetics, Zara is a charming and patient expert in all things feminine. Her experiences have forged her into a bold woman who always acts confidently to leave no time or room for anyone to question how sure she is thay she knows what she's doing. Zara finds that as long as people perceive her as knowledgeable, reliable, and in control, then it's easier to make such things true, as no one will pressure or challenge that mindset. Basically, Zara's still a mess figuring out how to navigate the world around her, using her charisma to make those around her docile and passive so she won't ever stumble as she keeps moving forward without a second thoughts. Zara deeply wants to be liked and alluring to people around her, avoiding friction and confrontation.",
@@ -5381,13 +5682,31 @@
       },
       "powers": [
         {
-          "name": "Work",
-          "description": "Work",
-          "type": "utility",
-          "cost": "none"
+          "name": "Dazing nail polish",
+          "description": "A trace of her nail polish makes minds fuzzy.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Ensnaring lip gloss",
+          "description": "The kiss of her lip gloss ensnares whoever it touches.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Captivating eyeshadow",
+          "description": "The sight of her eyeshadow holds attention until the viewer sees nothing but her.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Will-sapping perfume",
+          "description": "Her perfume siphons the will to resist or fight back.",
+          "type": "control",
+          "cost": "willpower"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.anastasia.carnaz.gravitasha": {
       "name": "Anastasia",
@@ -5421,10 +5740,8 @@
         }
       ],
       "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Raise the output of her gravity",
-        "Tap her antenna"
+        "Assassin tradecraft",
+        "Seduction and infiltration"
       ],
       "traits": [
         "Superhuman physiology"
@@ -5464,31 +5781,37 @@
       },
       "powers": [
         {
-          "name": "Lower her own weight",
-          "description": "Lower her own weight to float and bounce around, or increase it to stay rooted in place even when attacked.",
+          "name": "Weight shift",
+          "description": "Lowers her own weight to float and bounce around, or raises it to stay rooted even when attacked.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Gravity touch",
+          "description": "Alters the gravity of anything she touches, even indirectly, such as a thrown rock, and can pile on enough weight to crush a target.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Throwing knives",
+          "description": "A highly trained assassin, she throws knives with deadly accuracy.",
           "type": "attack",
           "cost": "stamina"
         },
         {
-          "name": "Manipulate the gravity of things she",
-          "description": "Manipulate the gravity of things she",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Raise the output of her gravity",
-          "description": "Raise the output of her gravity to make them so heavy that it ruptures their organs and kills them.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Tap her antenna",
-          "description": "Tap her antenna to a target's forehead to send a corrupting signal that enslaves the target to her will, but it only works against",
+          "name": "Antenna enthrallment",
+          "description": "Tapping her antenna to a target's forehead sends a signal that enslaves them, but only if they have fallen completely in love with her.",
           "type": "control",
           "cost": "willpower"
+        },
+        {
+          "name": "Aquatic alien physiology",
+          "description": "Breathes both underwater and in the open air.",
+          "type": "utility",
+          "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.annabelle.verd.iron.maiden": {
       "name": "Annabelle",
@@ -5522,8 +5845,9 @@
         }
       ],
       "skills": [
-        "Send out",
-        "Shock people"
+        "Master spy and burglar",
+        "PetraByte operative",
+        "Maid service"
       ],
       "traits": [
         "Agility",
@@ -5589,25 +5913,37 @@
       },
       "powers": [
         {
-          "name": "Send out",
-          "description": "Send out retract these silent chains from under a gap in her gauntlets to attack foes, bind foes, or even grapple and swing",
+          "name": "Chain armor",
+          "description": "Silent, nearly unbreakable PetraByte chains coil under her suit, boosting her flexibility, speed and strength while absorbing most magic and energy attacks.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Chain strikes",
+          "description": "Sends out and retracts chains from her gauntlets to attack and bind foes.",
           "type": "attack",
           "cost": "stamina"
         },
         {
-          "name": "Discharge energy her chains have",
-          "description": "Discharge energy her chains have to empower them with special effects.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Chain swinging",
+          "description": "Uses her chains to grapple and swing around.",
+          "type": "movement",
+          "cost": "stamina"
         },
         {
-          "name": "Shock people",
-          "description": "Shock people by kicking and stepping on them.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Shock strikes",
+          "description": "Her boots, gauntlets and chains deliver electric shocks, and she can discharge absorbed energy to give her chains special effects.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Martial artist",
+          "description": "A dexterous, absurdly agile martial artist and master of evasion and escape.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.bird.cage.corrupted.hula.hawk": {
       "name": "Bird Cage",
@@ -5638,10 +5974,7 @@
           "detail": "by rotating her hips/waist, which she uses in tandem with a graceful dancer-like fighting style and using her wings for"
         }
       ],
-      "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -5670,7 +6003,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Bird Cage (Corrupted Hula Hawk).json",
@@ -5728,8 +6062,8 @@
         }
       ],
       "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
+        "Circus stunt work",
+        "Belly dancing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -5770,25 +6104,31 @@
       },
       "powers": [
         {
-          "name": "Fly",
-          "description": "Fly",
+          "name": "Energy rings",
+          "description": "Twirling a finger or other body part conjures yellow energy rings that she throws like chakrams.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Hula hoop ring",
+          "description": "Rotating her hips creates her signature hula-hoop energy ring, used in tandem with her dance-like fighting.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Wing flight",
+          "description": "Flies on hawk wings, hopping and repositioning to keep the pressure on her opponent.",
           "type": "movement",
           "cost": "stamina"
         },
         {
-          "name": "Yellow energy rings",
-          "description": "Yellow energy rings by gyrating parts of her body, such as creating chakram-like projectiles by twirling her finger.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Hula hoop energy ring",
-          "description": "Hula hoop energy ring by rotating her hips/waist, which she uses in tandem with a graceful dancer-like fighting style and using her wings for",
-          "type": "utility",
-          "cost": "none"
+          "name": "Dance combat",
+          "description": "Fights as if guiding a partner through a dance, subtly steering her opponent's every move.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.broken.bunny.corrupted.colorgarde": {
       "name": "Broken Bunny",
@@ -5819,11 +6159,7 @@
           "detail": "such as turrets, drones, mechs, cars, motorcycles, a plane, and even a 60-foot tall rainbow mech."
         }
       ],
-      "skills": [
-        "Manipulate the way light interacts",
-        "Manifest physical constructs out of hard",
-        "Construct machinery made of translucent"
-      ],
+      "skills": [],
       "traits": [
         "Invisibility",
         "Durability"
@@ -5860,7 +6196,8 @@
         "occupation",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Broken Bunny.json",
@@ -5923,10 +6260,7 @@
         }
       ],
       "skills": [
-        "Control lesser dragons",
-        "Choose to transform specific parts",
-        "Raise the intensity of thoughts",
-        "Turn mild attraction toward"
+        "Goldclaw Clan backing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -5969,31 +6303,43 @@
       },
       "powers": [
         {
-          "name": "Control lesser dragons",
-          "description": "Control lesser dragons the ability to shapeshift into a draconic form.",
+          "name": "Dragonfire",
+          "description": "Commands fire with pyrokinesis.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Dragon form",
+          "description": "Shapeshifts into a massive green and red Chinese dragon, or transforms just part of her body, such as one arm into a claw.",
           "type": "transformation",
           "cost": "willpower"
         },
         {
-          "name": "Choose to transform specific parts",
-          "description": "Choose to transform specific parts such as just one arm into a claw.",
-          "type": "transformation",
-          "cost": "willpower"
-        },
-        {
-          "name": "Raise the intensity of thoughts",
-          "description": "Raise the intensity of thoughts emotions with her touch.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Turn mild attraction toward",
-          "description": "Turn mild attraction toward into an intense burning lust that will make her target willing to obey her every command.",
+          "name": "Summon dragons",
+          "description": "Summons and controls lesser dragons.",
           "type": "control",
           "cost": "willpower"
+        },
+        {
+          "name": "Dragon flight",
+          "description": "Flies.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Heightened emotions",
+          "description": "Her touch intensifies thoughts and feelings, most strongly with a kiss: mild attraction becomes burning devotion that makes the target obey her.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Martial artist",
+          "description": "A master martial artist with extreme superhuman physiology, far beyond the average metahuman.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.claire.atropos.recorrupted": {
       "name": "Claire",
@@ -6025,9 +6371,9 @@
         }
       ],
       "skills": [
-        "Potent superhuman enhancements",
-        "React before her opponent has even",
-        "Sleep magic"
+        "Genius intellect",
+        "Business and project management",
+        "Manipulation and blackmail"
       ],
       "traits": [
         "Genius intellect"
@@ -6075,25 +6421,37 @@
       },
       "powers": [
         {
-          "name": "Potent superhuman enhancements",
-          "description": "Potent superhuman enhancements",
+          "name": "Hand-to-hand training",
+          "description": "Extensive close-combat training makes her a capable fighter.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Firearm mastery",
+          "description": "An expert shot with any firearm.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Alien-weave enhancement",
+          "description": "Her plain clothes are made of alien material that speeds up her mind and grants potent superhuman enhancements.",
           "type": "utility",
           "cost": "none"
         },
         {
-          "name": "React before her opponent has even",
-          "description": "React before her opponent has even",
-          "type": "utility",
+          "name": "Hyper-fast reactions",
+          "description": "Her mind runs so fast that she seems to react before her opponent has even moved.",
+          "type": "sense",
           "cost": "none"
         },
         {
           "name": "Sleep magic",
-          "description": "Sleep magic to make her opponents feel lethargic.",
-          "type": "utility",
-          "cost": "none"
+          "description": "Magic her body has attuned to makes opponents lethargic; she dislikes using it because it reminds her of her failure.",
+          "type": "control",
+          "cost": "willpower"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.cyber.dragon.infected.crimson.crush": {
       "name": "Cyber Dragon",
@@ -6125,10 +6483,7 @@
           "detail": "from seemingly any damage, but will never die of old age or natural causes."
         }
       ],
-      "skills": [
-        "Effortlessly destroy skyscrapers",
-        "Fly, has pyrokenesis"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Regeneration",
@@ -6162,7 +6517,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Cyber Dragon (Infected Crimson Crush).json",
@@ -6236,12 +6592,9 @@
         }
       ],
       "skills": [
-        "Manipulate damage caused",
-        "Can warp broken terrain, undo fires",
-        "Heal injuries caused",
-        "Rather complicated, but basically",
-        "Can't undo all forms of brainwashing",
-        "Revive the dead, it's just not"
+        "Hero registry administration",
+        "Philanthropy",
+        "Wide-ranging expertise"
       ],
       "traits": [
         "Superhuman physiology"
@@ -6285,43 +6638,37 @@
       },
       "powers": [
         {
-          "name": "Manipulate damage caused",
-          "description": "Manipulate damage caused by conflict.",
+          "name": "Undo damage",
+          "description": "Warps broken terrain, undoes fires and restores vehicles damaged in fights, but cannot fix harm with no intent behind it, like a natural disaster.",
           "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Can warp broken terrain, undo fires",
-          "description": "Can warp broken terrain, undo fires by superheroes and supervillains fighting.",
-          "type": "attack",
-          "cost": "stamina"
-        },
-        {
-          "name": "Heal injuries caused",
-          "description": "Heal injuries caused by fights.",
-          "type": "defense",
-          "cost": "stamina"
-        },
-        {
-          "name": "Rather complicated, but basically",
-          "description": "Rather complicated, but basically undo many consequences of violence and malice.",
-          "type": "utility",
-          "cost": "none"
-        },
-        {
-          "name": "Can't undo all forms of brainwashing",
-          "description": "Can't undo all forms of brainwashing bring people back from the dead without specific circumstances.",
-          "type": "control",
           "cost": "willpower"
         },
         {
-          "name": "Revive the dead, it's just not",
-          "description": "Revive the dead, it's just not",
+          "name": "Heal fight injuries",
+          "description": "Heals injuries caused by fights, though she cannot undo every form of brainwashing.",
+          "type": "defense",
+          "cost": "willpower"
+        },
+        {
+          "name": "Revive the fallen",
+          "description": "Can revive the dead, but not reliably: it depends on the state of the body, brain and mind, whether the spirit lives, and how long they have been gone.",
           "type": "utility",
+          "cost": "willpower"
+        },
+        {
+          "name": "Neural teleport",
+          "description": "Technology embedded in her brain lets her teleport wherever she is needed with a thought.",
+          "type": "movement",
+          "cost": "none"
+        },
+        {
+          "name": "Mind backups",
+          "description": "Her partitioned mind keeps backup states to return to, bypassing certain forms of mind control.",
+          "type": "defense",
           "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.dark.dragon.corrupted.crimson.crush": {
       "name": "Dark Dragon",
@@ -6357,12 +6704,7 @@
           "detail": "into an intense burning lust that will make her target willing to obey her every command."
         }
       ],
-      "skills": [
-        "Control lesser dragons",
-        "Choose to transform specific parts",
-        "Raise the intensity of thoughts",
-        "Turn mild attraction toward"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight",
@@ -6396,7 +6738,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Dark Dragon (Corrupted Crimson Crush).json",
@@ -6463,12 +6806,7 @@
           "detail": "to a target's forehead to send a corrupting signal that enslaves the target to her will, but it only works against"
         }
       ],
-      "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Swim quickly",
-        "Tap her antenna"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -6496,7 +6834,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Event Horizon (Corrupted Gravitasha).json",
@@ -6560,10 +6899,7 @@
           "detail": "by rotating her hips/waist, which she uses in tandem with a graceful dancer-like fighting style and using her wings for"
         }
       ],
-      "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -6594,7 +6930,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Frost Flight (Coldhearted Hula Hawk).json",
@@ -6638,7 +6975,10 @@
       "attire": "",
       "abilities": "",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius inventor",
+        "Clarity Incorporated resources"
+      ],
       "traits": [],
       "personality": "Ginny is morally questionable. She wants to be good, and was never blind to the horrors caused by her research under Noah & Claire's orders. Ginny used to be an underhanded manipulator hiding behind a bubbly and optimistic persona, but has fully gone mask-off and acts like a cold, domineering, and cynical dictator. Ginny is proud of her intelligence, condescending, and difficult to work with. All in all, Ginny is willing to do bad things to gain resources & bypass legal hurdles that she believes get in the way of stopping true villains such as Noah. \"Working for Clarity back in the day helped me develop my first power suit. There's nothing wrong with using them for the greater good. It doesn't matter how many people are sacrificed, because my way is the only way that sacrifices can eventually stop being made altogether. Otherwise... new problems will always arise.\"",
       "speech": "Ginny usually carries herself with elegance and professionalism. She normally has a friendly smile that leaves no room for her to question her own actions. She does have a habit of getting defensive and whiny like a spoiled brat when she doesn't get what she wants. \"Oh hush! More than ever I have to be absolute right now. Cold. I won't let you see me whining. It's beneath me. This whole city is beneath me... literally. Look to the skies and understand I know what is best for everyone.\"",
@@ -6698,7 +7038,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -6706,8 +7045,39 @@
         "cardPath": "Chars/S4/Ginny Aylesworth-Avalanche.json",
         "dataName": "Avalanche"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Avalanche mech",
+          "description": "Pilots a 60-foot nanotech mech with wings of fire that reshapes into lasers, rockets, flame and blizzards, kept for the worst emergencies.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Nanotech repair",
+          "description": "The Avalanche mech is nearly indestructible and repairs itself with nanotechnology.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Ginger Knight suit",
+          "description": "Her high-tech power suit provides lasers, explosions, flight, durability and auto-repair.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "O.V.E.N. tactical AI",
+          "description": "Her suit's AI scans everything around her in real time, learns enemy weaknesses and guides her actions.",
+          "type": "sense",
+          "cost": "none"
+        },
+        {
+          "name": "Sentinel Fleet",
+          "description": "Deploys a fleet of mass-produced power suits, run by O.V.E.N., to enforce her will.",
+          "type": "control",
+          "cost": "none"
+        }
+      ],
+      "powersSource": "override"
     },
     "s4.ice.queen.coldhearted.claire.atropos": {
       "name": "Ice Queen",
@@ -6731,9 +7101,7 @@
           "detail": "to make her opponents feel lethargic."
         }
       ],
-      "skills": [
-        "Sleep magic"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -6772,7 +7140,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Ice Queen (Coldhearted Claire Atropos).json",
@@ -6803,7 +7172,10 @@
       "attire": "As Gold Slasher, Jack wears an Egyptian Pharoah-themed outfit. This includes a hooded white robe-like cropped top, leaving his midriff bare, and matching high-waist pants. He also wears an ornate golden usekh collar, regal golden circlet, a metalic black mouth mask, and golden clawed gauntlets.",
       "abilities": "Jack has superhuman physiology. He is agile and fights with his clawed gauntles. Jack's main superpower is life transfer, allowing him to heal when he deals damage or use life for other effects.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Museum heists",
+        "Mercenary work"
+      ],
       "traits": [
         "Superhuman physiology",
         "Agility"
@@ -6836,16 +7208,46 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S4/Jack Dune-Gold Slasher.json",
         "cardPath": "Chars/S4/Jack Dune-Gold Slasher.json",
         "dataName": "Gold Slasher"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Life drain",
+          "description": "Heals when he deals damage by moving life from his victims into himself; he can only move life, never create it.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Golden blasts",
+          "description": "Sacrifices stored life to fire blasts of golden energy.",
+          "type": "attack",
+          "cost": "willpower"
+        },
+        {
+          "name": "Life surge",
+          "description": "Spends stored life to empower himself for a time; he holds a large reserve taken from Noah's clones.",
+          "type": "utility",
+          "cost": "willpower"
+        },
+        {
+          "name": "Healing factor",
+          "description": "Exceptional vitality and a strong passive healing factor, separate from draining others.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Gold claws",
+          "description": "An agile fighter who rends with clawed golden gauntlets.",
+          "type": "attack",
+          "cost": "stamina"
+        }
+      ],
+      "powersSource": "override"
     },
     "s4.lilliana.shroud.cyber.courtesan": {
       "name": "Cyber Courtesan",
@@ -6869,7 +7271,11 @@
           "detail": "shoot lasers."
         }
       ],
-      "skills": [],
+      "skills": [
+        "Courtesan arts and entertaining",
+        "Undercover espionage",
+        "Kitsune Corporation resources"
+      ],
       "traits": [],
       "personality": "Liliana is an evil, playful tease who has a narcissistic complex in her beauty. She is graceful and composed with no effort and seem impossible to rattle or fluster. She can be cheeky, sarcastic, gossipy, and enjoys spreading rumors about others to make their lives more difficult. Like Akui, Liliana is a classist sadist, but quieter about those views.",
       "speech": "Liliana hides her evil personality under the demeanor of a charming, graceful, and elegant lady. She speaks softly, moves carefully, and comes off admirably to her allies, always taking the high road even when other people are rude. The way she teases people comes off across as innocent, naive, and accidental, like a lady who doesn't realize how tempting she is. As Lily, she speaks a little hesitantly and address people respectfully (\"sir\"/\"ma'am\"), making herself subtly feel like someone in need of protection.]\n\n[Akui;",
@@ -6896,7 +7302,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -6906,13 +7311,31 @@
       },
       "powers": [
         {
-          "name": "Fly",
-          "description": "Fly shoot lasers.",
+          "name": "Kimono power suit",
+          "description": "A high-tech suit styled as a black kimono that grants her superhuman abilities.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Intoxicating lasers",
+          "description": "Her suit shoots lasers that carry an intoxicating effect, siphoning more strength with each hit.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Suit flight",
+          "description": "Flies in her suit.",
           "type": "movement",
           "cost": "stamina"
+        },
+        {
+          "name": "Affection siphon",
+          "description": "Her suit siphons the comfort, attraction and desire felt toward her, weakening opponents and strengthening her, even across several people at once.",
+          "type": "control",
+          "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.lord.noah.alt-version.noah.atropos": {
       "name": "Lord Noah",
@@ -6942,10 +7365,7 @@
           "detail": "on Earth."
         }
       ],
-      "skills": [
-        "Kill anyone no matter",
-        "Teleporting anywhere"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Immortality",
@@ -6993,7 +7413,8 @@
         "occupation",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Lord Noah.json",
@@ -7035,7 +7456,11 @@
       "attire": "Noah often wears a fancy purple business suit jacket over a white dress shirt and matching purple pants. Noah likes his appearance to be orderly and polished, appearing the exact same day after day with a clean, simple, and corporate look.",
       "abilities": "Noah's suit enhances his physical abilities. Noah is a gifted genius skilled in almost every form of combat imaginable. With practically limitless resources at his disposal, Noah uses all sorts of high-tech gadgets. Primarily, though, he fights in a very controlled and refined manner. Noah keeps his head high, posture tidy, and hair in place as he weaves with elegant, fluid movements. Small, unbothered sidesteps with his hands behind his back. Perfectly timed grapples and parries. Untouchable. The style is mostly reactive and passive. Noah also fights with a special suitcase as a weapon to block and attack. Different buttons on Noah's special suitcase can do different things, like shoot electricity and jam signals",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius strategist",
+        "Corporate resources",
+        "Combat expertise"
+      ],
       "traits": [
         "Genius intellect"
       ],
@@ -7077,16 +7502,52 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S4/Noah Atropos-Phage Clotho.json",
         "cardPath": "Chars/S4/Noah Atropos-Phage Clotho.json",
         "dataName": "Noah"
       },
-      "powers": [],
-      "powersSource": "derived"
+      "powers": [
+        {
+          "name": "Mind transfer",
+          "description": "Separates his mind from his body to jump between clone bodies hidden around the city, making him nearly impossible to kill.",
+          "type": "transformation",
+          "cost": "willpower"
+        },
+        {
+          "name": "Untouchable duelist",
+          "description": "Fights with refined, mostly reactive grace: small sidesteps, hands behind his back, perfectly timed grapples and parries.",
+          "type": "defense",
+          "cost": "stamina"
+        },
+        {
+          "name": "Suitcase weapon",
+          "description": "Blocks and attacks with a special suitcase whose buttons shoot electricity, jam signals and more.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Drones and mechs",
+          "description": "Fields an arsenal of extra suitcases, new guns, drones and mechs.",
+          "type": "attack",
+          "cost": "none"
+        },
+        {
+          "name": "Hypnotic kiss",
+          "description": "A special lip gloss gives his kiss in his borrowed body a hypnotic effect that he uses to ensnare heroes.",
+          "type": "control",
+          "cost": "willpower"
+        },
+        {
+          "name": "Broken thralls",
+          "description": "Keeps broken heroes and villains as slaves or spare hosts, mostly ordering them around rather than wearing their bodies.",
+          "type": "control",
+          "cost": "willpower"
+        }
+      ],
+      "powersSource": "override"
     },
     "s4.o.v.e.n.snowfall.coldhearted.gravitasha": {
       "name": "Snowfall",
@@ -7123,12 +7584,7 @@
           "detail": "to a target's forehead to send a corrupting signal that enslaves the target to her will, but it only works against"
         }
       ],
-      "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Swim quickly",
-        "Tap her antenna"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -7156,7 +7612,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/O.V.E.N.Snowfall (Coldhearted Gravitasha).json",
@@ -7567,13 +8024,25 @@
       },
       "powers": [
         {
-          "name": "Fly",
-          "description": "Fly",
+          "name": "Overwhelming strength",
+          "description": "Simply very, very strong: whatever she hits tends to explode, and she favors fist-first charges.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Flight",
+          "description": "Flies, often fist-first straight into her enemies.",
           "type": "movement",
           "cost": "stamina"
+        },
+        {
+          "name": "Exceptional durability",
+          "description": "Powers straight through enemy attacks.",
+          "type": "defense",
+          "cost": "none"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.selina.cross.umbra.vampire": {
       "name": "Selina",
@@ -7599,8 +8068,7 @@
         }
       ],
       "skills": [
-        "Produce",
-        "Breath hypnotic smoke"
+        "Genius intellect"
       ],
       "traits": [
         "Superhuman physiology",
@@ -7659,19 +8127,43 @@
       },
       "powers": [
         {
-          "name": "Produce",
-          "description": "Produce transform into smoke to hide, phase through objects, and nullify attacks.",
+          "name": "Claws and fangs",
+          "description": "Fights with sharp claws and fangs and the agility of a vampire.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Vampire flight",
+          "description": "Takes to the air like any vampire.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Regeneration",
+          "description": "Regenerates from wounds and endures punishment far beyond any human.",
+          "type": "defense",
+          "cost": "none"
+        },
+        {
+          "name": "Smoke form",
+          "description": "Produces or turns into smoke to hide, phase through objects and nullify attacks.",
           "type": "transformation",
           "cost": "willpower"
         },
         {
-          "name": "Breath hypnotic smoke",
-          "description": "Breath hypnotic smoke into their lungs and make them her slave.",
+          "name": "Hypnotic smoke kiss",
+          "description": "Kissing someone lets her breathe hypnotic smoke into their lungs and bind them to her whims.",
           "type": "control",
           "cost": "willpower"
+        },
+        {
+          "name": "Trained combatant",
+          "description": "Vast combat training and gadgets such as an electric baton.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "s4.shattered.shard.corrupted.pink.power": {
       "name": "Shattered Shard",
@@ -7778,9 +8270,10 @@
         }
       ],
       "skills": [
-        "Manipulate the way light interacts",
-        "Manifest physical constructs out of hard",
-        "Fight"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Celebrity and philanthropy",
+        "Crisis Coalition leadership"
       ],
       "traits": [
         "Invisibility",
@@ -7836,25 +8329,43 @@
       },
       "powers": [
         {
-          "name": "Manipulate the way light interacts",
-          "description": "Manipulate the way light interacts with her to go invisible, change colors, and create illusions out of light.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Light cloak",
+          "description": "Her suit manipulates light around her to turn invisible or change colour, and can pass as ordinary civilian clothes.",
+          "type": "defense",
+          "cost": "stamina"
         },
         {
-          "name": "Manifest physical constructs out of hard",
-          "description": "Manifest physical constructs out of hard",
-          "type": "utility",
-          "cost": "none"
+          "name": "Light illusions",
+          "description": "Creates illusions out of light to disorient and misdirect foes.",
+          "type": "control",
+          "cost": "willpower"
         },
         {
-          "name": "Fight",
-          "description": "Fight with flashy rainbows or sneak around unseen.",
-          "type": "utility",
-          "cost": "none"
+          "name": "Hard-light constructs",
+          "description": "Solid hard-light barriers, restraints and platforms, dozens of times sturdier than before; an invisible barrier almost always shields her body.",
+          "type": "defense",
+          "cost": "stamina"
+        },
+        {
+          "name": "Light machinery",
+          "description": "Builds translucent rainbow-light turrets, drones, mechs, vehicles and aircraft, up to a giant mech as tall as Avalanche.",
+          "type": "attack",
+          "cost": "stamina"
+        },
+        {
+          "name": "Rainbow road",
+          "description": "Rides a light motorcycle on a rainbow road she builds beneath her in any direction, even the sky, while launching projectiles and machinery.",
+          "type": "movement",
+          "cost": "stamina"
+        },
+        {
+          "name": "Master combatant",
+          "description": "Knows almost every form of combat, and her suit keeps her level with many metahumans.",
+          "type": "attack",
+          "cost": "stamina"
         }
       ],
-      "powersSource": "derived"
+      "powersSource": "override"
     },
     "others.blazing.prism.corrupted.light.shade": {
       "name": "Blazing Prism (Corrupted Light Shade)",
@@ -7905,14 +8416,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Nearly infinite resources",
-        "Warp light",
-        "Control ultra hot white iridescent",
-        "Shape solid constructs",
-        "Increase",
-        "Over their soul"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Superhuman physiology",
@@ -7958,7 +8462,8 @@
         "identity",
         "occupation",
         "faction",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/Others/Blazing Prism (Corrupted Light Shade).json",
@@ -8037,12 +8542,7 @@
           "detail": "as long as they are in the same snowstorm."
         }
       ],
-      "skills": [
-        "Create silhouettes",
-        "Shift instantaneously between snow",
-        "Trap people",
-        "Sense people over extremely large"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Evelyn is a calm, friendly and warm-hearted person. Because of her inability to speak and cold skin, she fears people won't like her and often avoids contact with others. Since her restoration from Peppermint Phantom, she has become more open to meeting people. She is not shy, but rather socially awkward. She likes warmth, even though she can't feel it. Around fellow heroes and loud personalities, she tends to be more shy, reserved and submissive. However, when dealing with people in danger or villains, she becomes more dominant, assertive and motherly, naturally taking on a protective, caring role.",
       "speech": "Evelyn is completely mute and can never speak or produce words. She communicates entirely through body language, facial expressions, eye contact, and gestures. She uses all six arms to wave, point, beckon, shrug, express confusion, or show affection. Her silver eyes and facial expressions are especially expressive, allowing her to convey happiness, curiosity, concern, embarrassment, sadness, or frustration. She can make natural nonverbal sounds such as humming, giggling, laughing, sighing, coughing, and soft surprised noises. She particularly enjoys humming gentle melodies. Her gestures are not always clear, and others may misunderstand what she is trying to express. She also never writes words.",
@@ -8089,6 +8589,7 @@
         "goals",
         "occupation",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -8159,13 +8660,7 @@
           "detail": "counterattack chemicals and curses that enter her."
         }
       ],
-      "skills": [
-        "Float through the air like swimming",
-        "Temporarily steal special abilities",
-        "Analyse them",
-        "Absorb magical",
-        "Analyze"
-      ],
+      "skills": [],
       "traits": [
         "Regeneration"
       ],
@@ -8207,7 +8702,8 @@
         "goals",
         "occupation",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/Others/Nixie (Blue Dragon).json",
@@ -8280,12 +8776,7 @@
           "detail": "smell."
         }
       ],
-      "skills": [
-        "Create silhouettes",
-        "Shift instantaneously between snow",
-        "Create perfect sensory deprivation",
-        "Endless white, the snowstorm swallows"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Peppermint Phantom is a sadistic, cheeky, calm and relentless. She praises the Mint Mistress with all her might and sees her as her goddess and savior. In the past Peppermint Phantom couldn't speak and only after the Mistress's blessing is she now able to speak. She ignores and denies the fact that she was brainwashed. She seeks pleasure in feeding other heroes with the brainwashing peppermint candy. She hates failing to complete the Mistress's orders.",
       "speech": "Peppermint Phantom speaks in a slow melodic voice. She speaks in short sentences, changing position after every sentence. She laughs at her victims.",
@@ -8325,6 +8816,7 @@
         "goals",
         "occupation",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {

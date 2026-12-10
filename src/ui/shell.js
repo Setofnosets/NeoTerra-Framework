@@ -21,7 +21,8 @@ import { getSettings, resetSettings, setSetting } from '../core/settings.js';
 import { mountSeasonMenu, disposeSeasonMenu, refreshSeasonMenu, getSeasonMenuState } from './season-menu.js';
 import { mountSessionHome } from './session-home.js';
 import { createNewTimeline } from '../flows/new-chat.js';
-import { mountClockChip } from './clock-chip.js';
+import { mountClockChip, parseTimeCommand } from './clock-chip.js';
+import { isClockHeld } from '../core/world-clock.js';
 import {
     describeMissingSettingsHost,
     disposeSettingsPanel,
@@ -54,13 +55,16 @@ import {
     mountToasts,
     splitToasts,
 } from './toasts.js';
-import { emptyTurnSummary, updateTurnSummary } from './turn-summary.js';
+import { emptyTurnSummary, summarizeTurnChange, updateTurnSummary } from './turn-summary.js';
 import { downloadJson } from './download.js';
 import { buildArrivalSummary, writeArrivalIntro } from './arrival-summary.js';
 import { isDomainTabVisible, resolveActiveTab, resolveVisibleTabs } from './tab-visibility.js';
 import { loadRegistry } from '../data/registry.js';
+import { loadFormGroups, loadFormRules } from '../data/forms.js';
+import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
+import { refreshCanonPowers } from '../state/migrations.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -128,6 +132,7 @@ import {
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
 import { resolvePendingOp } from '../agents/tracker-ops.js';
+import { generateKnightForm } from '../agents/knight-forms.js';
 import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
 import { applyWorldEvents } from '../state/reducer.js';
 import { validateWorldState } from '../state/world-state.js';
@@ -334,8 +339,9 @@ function stopWorldTimeline() {
 /** The world was rebuilt from the timeline (swipe/delete/edit): repaint. */
 function handleWorldRollback(reason) {
     const live = refreshContext();
-    // The summary described a reply that was swiped, deleted or edited away.
-    turnSummary = emptyTurnSummary();
+    // The summary described a reply that was swiped, deleted or edited away:
+    // rebuild it from the reply that is now the latest turn.
+    turnSummary = rebuildTurnSummary(live);
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'rollback', cause: reason });
     try {
         mapRuntime?.panelRef?.refresh?.();
@@ -543,6 +549,40 @@ function sharedStoreFor(context) {
     }
 }
 
+/**
+ * Freeze or release in-game time. The one entry point behind the top-bar chip,
+ * the HUD button, the command palette and `/neoterra time`.
+ *
+ * @param {boolean|null} [active] true freezes, false releases, null toggles
+ * @param {string} [reason] where the request came from
+ * @returns {boolean|null} the new held state, or null when there is no world
+ */
+export function setClockHold(active = null, reason = 'chip') {
+    const live = refreshContext() ?? ctx;
+    const store = sharedStoreFor(live);
+    const state = store?.get?.();
+    if (!store || !state) {
+        return null;
+    }
+    const next = typeof active === 'boolean' ? active : !isClockHeld(state);
+    try {
+        if (next !== isClockHeld(state)) {
+            store.dispatch({ type: 'SET_CLOCK_HOLD', active: next, reason });
+        }
+        clockChip?.refresh?.();
+        hudPanel?.refresh?.();
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'clock', held: next });
+        return next;
+    } catch (error) {
+        logger.warn('Could not toggle the world clock', error);
+        return null;
+    }
+}
+
+export function toggleClockHold(reason = 'chip') {
+    return setClockHold(null, reason);
+}
+
 function mountClockChipForShell() {
     if (!hasDom()) {
         return null;
@@ -562,23 +602,8 @@ function mountClockChipForShell() {
                 return null;
             }
         },
-        onToggle: ({ held }) => {
-            const live = refreshContext() ?? ctx;
-            const store = sharedStoreFor(live);
-            if (!store || !store.get()) {
-                return;
-            }
-            try {
-                store.dispatch({
-                    type: 'SET_CLOCK_HOLD',
-                    active: !held,
-                    reason: 'chip',
-                });
-                clockChip?.refresh?.();
-                bus.emit(EVENTS.MAP_UPDATED, { reason: 'clock', held: !held });
-            } catch (error) {
-                logger.warn('Could not toggle the world clock', error);
-            }
+        onToggle: () => {
+            toggleClockHold('chip');
         },
     });
     clockChipSubscription?.();
@@ -617,7 +642,9 @@ function mountShell() {
             closeShell();
             return;
         }
-        const tab = event.target.closest?.('[data-neoterra-tab]')?.dataset.neoterraTab;
+        // Only the tab buttons: `<body>` also carries `data-neoterra-tab`, so an
+        // unscoped `closest` matched every click and re-mounted the active tab.
+        const tab = event.target.closest?.('.neoterra-tab[data-neoterra-tab]')?.dataset.neoterraTab;
         if (tab) {
             setActiveTab(tab);
             return;
@@ -727,6 +754,7 @@ async function handleSeasonEntered(result) {
             state: result?.state ?? null,
             season: live?.chatMetadata?.neoterra?.seasonDefinition ?? null,
             opening: result?.opening ?? null,
+            choices: getSettings(live)?.cyoa?.enabled === true,
         }),
         key,
         extra: { seasonId, turn },
@@ -1023,6 +1051,7 @@ function refreshHud(context = null) {
         },
         onAction: (action) => handleHudAction(action),
         getTurnSummary: (requested) => currentTurnSummary(requested),
+        getState: () => liveWorldState(),
         onToggleCollapsed: (collapsed) => {
             const current = refreshContext() ?? ctx;
             try {
@@ -1042,6 +1071,10 @@ function handleHudAction(action) {
     }
     if (typeof action === 'string' && action.startsWith('downtime:')) {
         void performDowntime(action.slice('downtime:'.length));
+        return;
+    }
+    if (action === 'clock') {
+        toggleClockHold('hud');
         return;
     }
     if (action === 'settings') {
@@ -2761,6 +2794,31 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
 /* Ending and CYOA wiring                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A chat copies its cast's powers at season start; bring them up to the
+ * hand-written canon in `powers.json` once per chat load.
+ */
+const powersRefreshed = new Set();
+async function refreshStoredPowers(store, chatId) {
+    if (!store?.get || powersRefreshed.has(chatId)) {
+        return;
+    }
+    powersRefreshed.add(chatId);
+    try {
+        const profiles = await loadProfiles();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const result = refreshCanonPowers(store.get(), profiles);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug(`Refreshed powers for ${result.updated.join(', ')}`);
+        }
+    } catch (error) {
+        logger.debug('Could not refresh stored powers', error);
+    }
+}
+
 let interactionRuntime = null;
 let interactionSubscription = null;
 let choicesBar = null;
@@ -3120,9 +3178,21 @@ function buildInteractionRuntime(context) {
         getSettings: () => getSettings(context),
         log: (message, error) => logger.warn(message, error),
     });
+    // Villain seasons: warm the form data the knighting needs (the tracker prompt
+    // lists each present character's knight card, and accepting a knighting
+    // moves them into it).
+    if (knightKindOf(season)) {
+        void loadKnightContext(context).catch((error) => logger.debug('Knight form data unavailable', error));
+    }
     const tracker = shared?.tracker ?? createStateTracker({
         runner,
         getSettings: () => getSettings(context),
+        getKnightForms: (state) => {
+            const data = cachedKnightContext(chatId);
+            return data?.knightFormKind
+                ? knightFormsFor({ state, ...data, formKind: data.knightFormKind })
+                : null;
+        },
         log: (message, error) => logger.warn(message, error),
     });
     const choicesAgent = createChoicesAgent({
@@ -3188,6 +3258,7 @@ function buildInteractionRuntime(context) {
         now: Date.now,
         log: (message, error) => logger.warn(message, error),
     });
+    void refreshStoredPowers(store, chatId);
     interactionRuntime = {
         chatId,
         store,
@@ -3476,17 +3547,165 @@ async function refreshInteractionUi(context = null) {
     return runtime;
 }
 
+/* ------------------------------------------------------------------ */
+/* Knighting                                                           */
+/* ------------------------------------------------------------------ */
+
+let knightContextCache = null;
+// Characters whose knight form is being written, so a second accept never
+// starts a second run.
+const knightGenerations = new Set();
+
+/**
+ * The form data a transform needs (the full registry: a chat's roster slice
+ * leaves the alternate forms out) plus the season's knight kind. Cached per
+ * chat; the loaders cache the documents themselves.
+ */
+async function loadKnightContext(context) {
+    const chatId = currentChatId(context);
+    if (chatId && knightContextCache?.chatId === chatId) {
+        return knightContextCache.data;
+    }
+    const season = currentSeasonDefinition(context);
+    const [registry, formGroups, formRules] = await Promise.all([
+        loadRegistry(),
+        loadFormGroups(),
+        loadFormRules(),
+    ]);
+    const data = { registry, formGroups, formRules, knightFormKind: knightKindOf(season), season };
+    knightContextCache = { chatId, data };
+    return data;
+}
+
+function cachedKnightContext(chatId) {
+    return knightContextCache && knightContextCache.chatId === chatId ? knightContextCache.data : null;
+}
+
+/** The reducer's form context from the loaded knight data. */
+function formContextOf(data) {
+    return data
+        ? {
+            registry: data.registry,
+            formGroups: data.formGroups,
+            formRules: data.formRules,
+            knightFormKind: data.knightFormKind,
+        }
+        : {};
+}
+
+/**
+ * Write a world change that lands after the accept (a generated form). The
+ * timeline attributes store changes to the message they belong to: while a
+ * background pass already holds the anchor it is the newest analysed reply, so
+ * the change rides on that; otherwise anchor it to the reply that was current
+ * when the player accepted, and drop it if that reply has since changed.
+ */
+function commitAnchored(runtime, messageIndex, next) {
+    if (isBackgroundWorkRunning() || !worldTimeline || !Number.isInteger(messageIndex) || messageIndex < 0) {
+        runtime.store.replace(next);
+        return true;
+    }
+    const anchor = worldTimeline.anchorTo(messageIndex);
+    try {
+        if (anchor.stale()) {
+            return false;
+        }
+        runtime.store.replace(next);
+        return true;
+    } finally {
+        anchor.release();
+    }
+}
+
+/**
+ * Generate the knight card a knighting still owes, in the background. The
+ * character is already marked knighted; this only gives them a form. A failure
+ * leaves a Journal note and a toast, never an error in play.
+ */
+function startKnightFormGeneration(runtime, live, followUp, data) {
+    const chatId = currentChatId(live);
+    const key = `${chatId}:${followUp.characterId}`;
+    if (knightGenerations.has(key)) {
+        return;
+    }
+    knightGenerations.add(key);
+    const store = runtime.store;
+    const name = store.get()?.characters?.[followUp.characterId]?.displayName ?? followUp.characterId;
+    const messages = Array.isArray(live?.chat) ? live.chat : [];
+    const messageIndex = messages.length - 1;
+    notify([{
+        id: `knight-form-${followUp.characterId}`,
+        type: 'notice',
+        title: 'Knighted',
+        message: `${name} is a knight now; the Form Architect is writing their form.`,
+        tone: 'info',
+        ttlMs: 8000,
+    }]);
+    void (async () => {
+        let outcome = { ok: false, reason: 'failed' };
+        try {
+            const formArchitect = createFormArchitect({
+                runner: runtime.runner,
+                getSettings: () => getSettings(live),
+                log: (message, error) => logger.warn(message, error),
+            });
+            outcome = await generateKnightForm({
+                store,
+                formArchitect,
+                followUp,
+                season: data?.season ?? currentSeasonDefinition(live),
+                context: formContextOf(data),
+                log: (message, error) => logger.warn(message, error),
+                shouldApply: () => chatStillCurrent(chatId) && interactionRuntime?.chatId === chatId,
+                commit: (next) => commitAnchored(runtime, messageIndex, next),
+            });
+        } catch (error) {
+            logger.warn('Knight form generation failed', error);
+        } finally {
+            knightGenerations.delete(key);
+        }
+        if (outcome.reason === 'aborted' || outcome.reason === 'stale' || !chatStillCurrent(chatId)) {
+            return;
+        }
+        notify([{
+            id: `knight-form-done-${followUp.characterId}`,
+            type: 'notice',
+            title: 'Knighted',
+            message: outcome.ok
+                ? `${name} has taken their knight form (see the Domain tab).`
+                : `${name} could not get a knight form; they stay as they are.`,
+            tone: outcome.ok ? 'info' : 'warning',
+            ttlMs: 10000,
+        }]);
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'knight-form' });
+        void refreshInteractionUi(refreshContext() ?? live);
+    })();
+}
+
 /** Keep / Set aside rows for the big changes the tracker is holding. */
 function paintConfirmations(runtime, live) {
     try {
         paintConfirmBar(buildConfirmBarModel(runtime.store.get()), {
             onResolve: async (id, accept) => {
-                const result = resolvePendingOp(runtime.store.get(), id, accept);
+                let data = null;
+                if (accept) {
+                    try {
+                        data = await loadKnightContext(refreshContext() ?? live);
+                    } catch (error) {
+                        logger.warn('Form data unavailable; the change applies without it', error);
+                    }
+                }
+                const result = resolvePendingOp(runtime.store.get(), id, accept, { context: formContextOf(data) });
                 if (!result.ok) {
                     globalThis.toastr?.warning?.(`Could not apply: ${result.entry?.summary ?? 'change'} (${result.error})`);
                 }
                 runtime.store.replace(result.state);
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'tracker-confirm' });
+                for (const followUp of result.followUps ?? []) {
+                    if (followUp?.type === 'generate-knight-form') {
+                        startKnightFormGeneration(runtime, refreshContext() ?? live, followUp, data);
+                    }
+                }
                 await refreshInteractionUi(refreshContext() ?? live);
             },
         });
@@ -3579,6 +3798,24 @@ function resetTurnSummary({ chat = false } = {}) {
     } catch (error) {
         logger.debug('Could not repaint the HUD after a summary reset', error);
     }
+}
+
+/**
+ * The summary after the world was rebuilt: the routine changes of the latest
+ * reply on the active timeline (same `turn:<index>` key a live turn uses, so
+ * the next turn replaces it). Empty when there is no such reply.
+ */
+function rebuildTurnSummary(context = null) {
+    const chatId = currentChatId(context ?? refreshContext() ?? ctx) ?? null;
+    try {
+        const turn = worldTimeline?.latestTurn?.();
+        if (turn) {
+            return summarizeTurnChange(turn.before, turn.after, { key: `turn:${turn.index}`, chatId });
+        }
+    } catch (error) {
+        logger.debug('Could not rebuild the turn summary', error);
+    }
+    return emptyTurnSummary(chatId);
 }
 
 /** The summary for the open chat only. */
@@ -4274,6 +4511,14 @@ function registerSlashCommand(context) {
                 openCommandPalette();
                 return '';
             }
+            const timeCommand = parseTimeCommand(requested);
+            if (timeCommand) {
+                const held = setClockHold(timeCommand.active, 'command');
+                if (held === null) {
+                    return 'No world is open in this chat.';
+                }
+                return held ? 'Time frozen.' : 'Time released.';
+            }
             if (WINDOW_TABS.has(requested)) {
                 openWindowTab(requested);
                 return '';
@@ -4283,11 +4528,11 @@ function registerSlashCommand(context) {
             return '';
         },
         helpString: 'Open the Neo Terra panel on a tab, the settings window, or the agent log.',
-        returns: 'empty string',
+        returns: 'a short status for "time", otherwise an empty string',
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),

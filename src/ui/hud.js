@@ -20,6 +20,7 @@ import { avatarStripMarkup, avatarMarkup } from './avatar.js';
 import { describeResource } from '../context/descriptors.js';
 import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
 import { renderTurnSummaryMarkup } from './turn-summary.js';
+import { buildClockChipModel } from './clock-chip.js';
 
 const logger = createLogger('hud');
 
@@ -102,6 +103,32 @@ function deadlineOf(beat, state) {
     return null;
 }
 
+/** The freeze/release control: hidden when the clock feature is off. */
+function buildHudClock(state, settings) {
+    const chip = buildClockChipModel(state, settings);
+    return {
+        visible: chip.visible && chip.enabled,
+        held: chip.held,
+        label: chip.held ? 'Time frozen' : 'Time flows',
+        action: chip.held ? 'Release' : 'Freeze',
+        title: chip.title,
+    };
+}
+
+function renderClockControl(clock) {
+    if (!clock?.visible) {
+        return '';
+    }
+    return `
+            <button type="button" class="neoterra-hud-clock" data-neoterra-hud-action="clock"
+                data-clock-held="${clock.held ? 'true' : 'false'}" aria-pressed="${clock.held ? 'true' : 'false'}"
+                title="${escapeHtml(clock.title)}" aria-label="${escapeHtml(clock.title)}">
+                <i class="fa-solid ${clock.held ? 'fa-lock' : 'fa-hourglass-half'}" aria-hidden="true"></i>
+                <span class="neoterra-hud-clock-state">${escapeHtml(clock.label)}</span>
+                <span class="neoterra-hud-clock-verb">${escapeHtml(clock.action)}</span>
+            </button>`;
+}
+
 /**
  * Pure HUD view model. Null when the chat has no world, which is also the
  * rule that hides the rail.
@@ -131,6 +158,7 @@ export function buildHudView({
         act: home.act,
         when: [home.date, home.timeLabel].filter(Boolean).join(' · '),
         location: home.location,
+        clock: buildHudClock(state, settings),
         player: {
             name: home.player.name,
             initials: home.player.initials,
@@ -350,6 +378,7 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
                 </p>
                 ${view.subScene ? `<p class="neoterra-hud-subscene">${escapeHtml(view.subScene)}</p>` : ''}
             </button>
+            ${renderClockControl(view.clock)}
 
             <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="player"
                 aria-label="Condition: open the player sheet">
@@ -406,6 +435,7 @@ export function mountHud({
     onAction = null,
     onToggleCollapsed = null,
     getTurnSummary = null,
+    getState = null,
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -421,6 +451,15 @@ export function mountHud({
     let expandedByHand = false;
     // The "This turn" list stays open across repaints once opened.
     let turnSummaryOpen = false;
+
+    const liveState = (live) => {
+        try {
+            return typeof getState === 'function' ? getState(live) ?? null : null;
+        } catch (error) {
+            logger.debug('Could not read the live world state for the HUD', error);
+            return null;
+        }
+    };
 
     const buildView = () => {
         let live = null;
@@ -445,7 +484,8 @@ export function mountHud({
         }
         return buildHudView({
             turnSummary,
-            state: neoterra?.worldState ?? null,
+            // The live store first: the saved copy is written with a debounce.
+            state: liveState(live) ?? neoterra?.worldState ?? null,
             season: neoterra?.seasonDefinition ?? null,
             locations: neoterra?.locations ?? null,
             registry: neoterra?.registry ?? null,

@@ -11,14 +11,16 @@
  */
 
 import { applyWorldEvent } from '../state/reducer.js';
+import { resourceLabels } from './resource-labels.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { findFormSection, splitListText } from '../data/card-profile.js';
 import { abilityItems, abilitySummaryLines } from '../data/card-facets.js';
 import { applyContentGate } from '../core/content-gate.js';
 import { createLogger } from '../core/logger.js';
 import { applyFormProfileOverlay } from '../state/form-profiles.js';
-import { backfillCharacterFacets } from '../state/migrations.js';
+import { backfillCharacterFacets, refreshCanonPowers } from '../state/migrations.js';
 import { buildGeneratedCharacterEvent } from '../agents/character-creator.js';
+import { generateFormProfile } from '../agents/form-architect.js';
 import { ensurePlayerGoals } from '../agents/goal-inference.js';
 import { deriveGoalsFromProfile } from '../data/goals.js';
 import { avatarMarkup, initAvatars, initialsFor } from './avatar.js';
@@ -1096,6 +1098,7 @@ export function buildCodexView({
         seasonId: season?.id ?? state?.seasonId ?? null,
         seasonTitle: season?.title ?? null,
         sandbox,
+        labels: resourceLabels(state),
         hasProfiles: Boolean(profiles && Object.keys(profiles).length > 0),
         player: {
             identity: state?.player?.identity ?? 'custom',
@@ -1611,8 +1614,8 @@ function renderDetail(detail, state) {
         <div class="neoterra-codex-status-grid">
             <section class="neoterra-codex-section">
                 <h5>Live state</h5>
-                ${resourceMarkup('Stamina', detail.resource.stamina)}
-                ${resourceMarkup('Willpower', detail.resource.willpower)}
+                ${resourceMarkup((state?.labels ?? resourceLabels(null)).stamina, detail.resource.stamina)}
+                ${resourceMarkup((state?.labels ?? resourceLabels(null)).willpower, detail.resource.willpower)}
                 <p class="neoterra-hint">Alive: ${detail.alive ? 'yes' : 'no'} · Controlled by ${escapeCodexHtml(detail.isPlayer ? 'player' : 'NPC')}</p>
             </section>
             <section class="neoterra-codex-section">
@@ -1629,7 +1632,7 @@ function renderDetail(detail, state) {
                 <h5>Identity</h5>
                 <p>${escapeCodexHtml(detail.isPlayer ? 'Playing as this character' : (detail.playAs?.eligible ? 'Eligible to play as' : 'NPC'))}</p>
                 ${playAsButton}
-                ${detail.isPlayer ? '<button type="button" class="menu_button" data-neoterra-play-as-custom>Return to custom persona</button>' : ''}
+                ${detail.isPlayer ? '<button type="button" class="menu_button" data-neoterra-play-as-custom>Back to persona</button>' : ''}
                 ${detail.isPlayer ? renderPlayerCardBlock(detail, state) : ''}
                 ${detail.generated ? `<button type="button" class="menu_button" data-neoterra-export-generated-card="${escapeCodexHtml(detail.characterId)}">Export card JSON</button>` : ''}
                 ${detail.generated ? '<p class="neoterra-hint">Generated in this chat; non-canon and never written to the character library.</p>' : ''}
@@ -1870,12 +1873,11 @@ export function renderCodexMarkup(view) {
     return `<section class="neoterra-codex" data-neoterra-codex data-codex-season="${escapeCodexHtml(view.seasonId ?? '')}">
         <header class="neoterra-codex-head">
             <div>
-                <h4>Character Codex</h4>
                 <p class="neoterra-hint">${escapeCodexHtml(view.seasonTitle ?? view.seasonId ?? 'Neo Terra')} · ${view.filtered.length}/${view.total} characters${view.sandbox ? ' · Sandbox' : ''}</p>
             </div>
             <div class="neoterra-codex-head-actions">
                 <p class="neoterra-codex-playing">Playing as <strong>${escapeCodexHtml(view.player.displayName)}</strong>${view.player.nonCanon ? ' (non-canon)' : ''}</p>
-                ${view.hasProfiles ? '<button type="button" class="menu_button" data-neoterra-sync-profiles>Sync card profiles</button>' : ''}
+                ${view.hasProfiles ? '<button type="button" class="menu_button" data-neoterra-sync-profiles>Sync profiles</button>' : ''}
                 <button type="button" class="menu_button neoterra-primary" data-neoterra-create-character>Create character</button>
             </div>
         </header>
@@ -2025,8 +2027,10 @@ export function mountCodex({
         try {
             const before = store.get();
             const filled = backfillCharacterFacets(before, profiles);
-            if (filled.changed) {
-                store.replace(filled.state);
+            // Hand-written powers (powers.json) replace a chat's stored copy.
+            const refreshed = refreshCanonPowers(filled.state, profiles);
+            if (filled.changed || refreshed.changed) {
+                store.replace(refreshed.state);
             }
         } catch (error) {
             logger.warn('Card facet backfill failed; continuing with stored state', error);
@@ -2717,26 +2721,17 @@ export function mountCodex({
             state.error = null;
             paint();
             try {
-                const result = await formArchitect.run({
+                const generated = await generateFormProfile({
+                    formArchitect,
                     state: before,
                     season,
                     character,
                     targetFormId: formId,
                     formLabel: entry?.displayName ?? formId,
-                    trigger: null,
-                    recentScene: before?.recentEvents?.slice?.(-3) ?? null,
-                    otherCast: Object.values(before?.characters ?? {})
-                        .filter((candidate) => candidate.charId !== characterId)
-                        .slice(0, 8)
-                        .map((candidate) => ({
-                            displayName: candidate.displayName,
-                            side: candidate.side,
-                            formId: candidate.formId,
-                        })),
                 });
-                if (result.ok && result.overlay) {
-                    dynamicForm = { ...result.value, overlay: result.overlay };
-                    state.status = `Generated form "${result.value.displayName}" (review it in the Codex).`;
+                if (generated.ok) {
+                    dynamicForm = generated.dynamicForm;
+                    state.status = `Generated form "${generated.result.value.displayName}" (review it in the Codex).`;
                 } else {
                     state.status = 'The Form Architect could not write a profile; the base profile is kept.';
                 }

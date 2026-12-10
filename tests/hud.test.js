@@ -235,3 +235,34 @@ test('an empty glance hides waiting, threads and a stale sub-scene', () => {
     assert.doesNotMatch(html, /Waiting for you/);
     assert.doesNotMatch(html, />Threads</);
 });
+
+test('HUD shows the clock hold state and a separate freeze control', async () => {
+    const { parseTimeCommand } = await import('../src/ui/clock-chip.js');
+    const { PALETTE_ACTIONS } = await import('../src/ui/command-palette.js');
+
+    const flowing = buildHudView({ state: worldState(), season });
+    assert.equal(flowing.clock.visible, true);
+    assert.equal(flowing.clock.held, false);
+    const flowingHtml = renderHudMarkup(flowing);
+    assert.match(flowingHtml, /data-neoterra-hud-action="clock"/);
+    assert.match(flowingHtml, /Time flows/);
+
+    const frozenState = worldState();
+    frozenState.flags = { ...(frozenState.flags ?? {}), clock: { hold: { active: true, reason: 'chip' } } };
+    const frozen = buildHudView({ state: frozenState, season });
+    assert.equal(frozen.clock.held, true);
+    assert.match(renderHudMarkup(frozen), /Time frozen/);
+
+    const off = buildHudView({ state: worldState(), season, settings: { clock: { enabled: false } } });
+    assert.equal(off.clock.visible, false);
+    assert.doesNotMatch(renderHudMarkup(off), /data-neoterra-hud-action="clock"/);
+
+    const action = PALETTE_ACTIONS.find((entry) => entry.id === 'freeze-time');
+    assert.equal(action.command, '/neoterra time');
+
+    assert.deepEqual(parseTimeCommand('time'), { active: null });
+    assert.deepEqual(parseTimeCommand('time freeze'), { active: true });
+    assert.deepEqual(parseTimeCommand('time release'), { active: false });
+    assert.equal(parseTimeCommand('time sideways'), null);
+    assert.equal(parseTimeCommand('map'), null);
+});

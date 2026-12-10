@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import { judgeEncounterCheck, pickEncounterApproach, runSmoke, waitForReply } from '../src/debug/smoke.js';
 
+const lastStep = (result) => result.steps.filter((entry) => entry.step !== 'cleanup').at(-1);
+
 /** A tiny simulated chat + world that behaves like the timeline should. */
 function fakeWorld({ breakDelete = false, leak = false, noNeighbours = false, encounter = 'open', noRoll = false } = {}) {
     const history = [];
@@ -89,10 +91,11 @@ test('the smoke run passes every step on a world that rolls back correctly', asy
         ['edit', true],
         ['delete', true],
         ['encounter', true],
+        ['cleanup', true],
     ]);
     assert.equal(result.ok, true);
     // The encounter step really runs now (it was a skipped placeholder).
-    const last = result.steps.at(-1);
+    const last = lastStep(result);
     assert.equal(last.skipped, undefined);
     assert.equal(last.detail.approach, 'avoid');
     assert.equal(last.detail.roll, 42);
@@ -103,7 +106,7 @@ test('the smoke run passes every step on a world that rolls back correctly', asy
 test('no encounter in the scene skips the encounter step with a reason, not a pass', async () => {
     const { hooks } = fakeWorld({ encounter: 'none' });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    const last = result.steps.at(-1);
+    const last = lastStep(result);
     assert.equal(last.step, 'encounter');
     assert.equal(last.skipped, true);
     assert.equal(last.detail.reason, 'no encounter in the scene');
@@ -112,14 +115,14 @@ test('no encounter in the scene skips the encounter step with a reason, not a pa
 test('without encounter hooks the step is skipped with a reason', async () => {
     const { hooks } = fakeWorld({ encounter: null });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    assert.equal(result.steps.at(-1).skipped, true);
-    assert.equal(result.steps.at(-1).detail.reason, 'no encounter hooks');
+    assert.equal(lastStep(result).skipped, true);
+    assert.equal(lastStep(result).detail.reason, 'no encounter hooks');
 });
 
 test('a check with no roll on the action line fails the encounter step', async () => {
     const { hooks } = fakeWorld({ noRoll: true });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    const last = result.steps.at(-1);
+    const last = lastStep(result);
     assert.equal(last.step, 'encounter');
     assert.equal(last.ok, false);
     assert.ok(last.detail.problems.includes('no roll recorded on the action line'));
@@ -138,8 +141,8 @@ test('a check that deleting does not take back fails the encounter step', async 
         await original(count);
     };
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    assert.equal(result.steps.at(-1).ok, false);
-    assert.equal(result.steps.at(-1).detail.undone, false);
+    assert.equal(lastStep(result).ok, false);
+    assert.equal(lastStep(result).detail.undone, false);
 });
 
 test('pickEncounterApproach prefers Avoid, falls back to Talk, explains a skip', () => {
@@ -170,25 +173,45 @@ test('a delete that does not roll the world back fails the delete step', async (
     const { hooks } = fakeWorld({ breakDelete: true });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
     assert.equal(result.ok, false);
-    assert.equal(result.steps.at(-1).step, 'delete');
-    assert.equal(result.steps.at(-1).ok, false);
+    assert.equal(lastStep(result).step, 'delete');
+    assert.equal(lastStep(result).ok, false);
 });
 
 test('frame text leaking into a reply fails the dialogue step and stops the run', async () => {
     const { hooks } = fakeWorld({ leak: true });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    assert.equal(result.steps.at(-1).step, 'dialogue');
-    assert.equal(result.steps.at(-1).ok, false);
+    assert.equal(lastStep(result).step, 'dialogue');
+    assert.equal(lastStep(result).ok, false);
 });
 
 test('no reachable location fails travel with a reason', async () => {
     const { hooks } = fakeWorld({ noNeighbours: true });
     const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
-    assert.equal(result.steps.at(-1).step, 'travel');
-    assert.equal(result.steps.at(-1).detail.reason, 'no reachable location');
+    assert.equal(lastStep(result).step, 'travel');
+    assert.equal(lastStep(result).detail.reason, 'no reachable location');
 });
 
 test('waitForReply times out when no reply arrives', async () => {
     const hooks = { getChat: () => [{ is_user: true }], isSettled: () => true, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
     assert.equal(await waitForReply(hooks, { afterLength: 0, timeoutMs: 30, pollMs: 5, settleMs: 0 }), false);
+});
+
+test('cleanup removes the dialogue exchange and restores the turn', async () => {
+    const { hooks, chat, state } = fakeWorld();
+    const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
+    assert.equal(result.steps.at(-1).step, 'cleanup');
+    assert.equal(chat.length, 1);
+    assert.equal(state.meta.turn, 1);
+});
+
+test('cleanup also runs after a failed step, and keep skips it', async () => {
+    const failed = fakeWorld({ noNeighbours: true });
+    const result = await runSmoke(failed.hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
+    assert.equal(result.ok, false);
+    assert.equal(result.steps.at(-1).step, 'cleanup');
+    assert.equal(failed.chat.length, 1);
+    const kept = fakeWorld();
+    const keptResult = await runSmoke(kept.hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1, keep: true });
+    assert.equal(keptResult.steps.some((entry) => entry.step === 'cleanup'), false);
+    assert.equal(kept.chat.length, 3);
 });

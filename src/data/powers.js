@@ -8,8 +8,13 @@
  * override in `data/characters/powers.json` replaces the derived list for a
  * character: that file is where the canon for the playable cast lives.
  *
+ * The same file can carry hand-written skills (`{ powers, skills }` per
+ * character); skills that repeat a power name are dropped.
+ *
  * Browser-safe: no IO.
  */
+
+import { MAX_SKILL_CHARS, MAX_SKILL_ITEMS } from './card-facets.js';
 
 export const POWER_TYPES = Object.freeze([
     'attack',
@@ -130,6 +135,108 @@ export function resolvePowers(profile, override = undefined) {
         return { powers: powers.slice(0, MAX_POWERS), source: 'override', errors };
     }
     return { powers: derivePowers(profile), source: 'derived', errors: [] };
+}
+
+/**
+ * Normalize one `powers.json` entry. Two shapes are accepted: a bare array of
+ * powers (the original form), or `{ powers?, skills? }`. A missing `powers`
+ * keeps the derived list; a missing `skills` keeps the derived skills, while
+ * `skills: []` means the character has none. Returns `{ powers, skills, errors }`
+ * with `undefined` for whatever the entry does not override.
+ */
+export function normalizeOverrideEntry(raw) {
+    if (raw === undefined || raw === null) {
+        return { powers: undefined, skills: undefined, errors: [] };
+    }
+    if (Array.isArray(raw)) {
+        return { powers: raw, skills: undefined, errors: [] };
+    }
+    if (typeof raw !== 'object') {
+        return { powers: undefined, skills: undefined, errors: ['entry must be an array of powers or { powers, skills }'] };
+    }
+    const errors = [];
+    let powers;
+    let skills;
+    if (raw.powers !== undefined) {
+        if (Array.isArray(raw.powers)) {
+            powers = raw.powers;
+        } else {
+            errors.push('powers must be an array');
+        }
+    }
+    if (raw.skills !== undefined) {
+        if (Array.isArray(raw.skills)) {
+            skills = [];
+            raw.skills.forEach((item, index) => {
+                const skill = cap(item, MAX_SKILL_CHARS);
+                if (typeof item !== 'string' || skill.length === 0) {
+                    errors.push(`skill ${index + 1}: must be a non-empty string`);
+                } else if (!skills.some((kept) => kept.toLowerCase() === skill.toLowerCase())) {
+                    skills.push(skill);
+                }
+            });
+            if (skills.length > MAX_SKILL_ITEMS) {
+                errors.push(`at most ${MAX_SKILL_ITEMS} skills (got ${skills.length})`);
+                skills = skills.slice(0, MAX_SKILL_ITEMS);
+            }
+        } else {
+            errors.push('skills must be an array');
+        }
+    }
+    for (const key of Object.keys(raw)) {
+        if (key !== 'powers' && key !== 'skills') {
+            errors.push(`unknown field "${key}"`);
+        }
+    }
+    return { powers, skills, errors };
+}
+
+function skillStem(word) {
+    return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
+/** Lowercased, punctuation-free, lightly de-pluralized words, for comparing names. */
+export function nameKey(value) {
+    return text(value)
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .split(' ')
+        .filter(Boolean)
+        .map(skillStem)
+        .join(' ');
+}
+
+function containsWords(haystack, needle) {
+    return ` ${haystack} `.includes(` ${needle} `);
+}
+
+/**
+ * Drop every skill whose name equals, is contained in, or contains a power
+ * name of the same profile (whole words, ignoring case, punctuation and a
+ * trailing plural "s"). The Skills list is for what powers do not already say.
+ */
+export function dropPowerDuplicateSkills(skills, powers) {
+    const powerKeys = (Array.isArray(powers) ? powers : [])
+        .map((power) => nameKey(power?.name))
+        .filter(Boolean);
+    return (Array.isArray(skills) ? skills : []).filter((skill) => {
+        const key = nameKey(skill);
+        if (!key) {
+            return false;
+        }
+        return !powerKeys.some((powerKey) => containsWords(powerKey, key) || containsWords(key, powerKey));
+    });
+}
+
+/**
+ * The skills a profile ships with: the hand-written list when the override
+ * has one, else the derived list; either way minus the ones its powers
+ * already name.
+ */
+export function resolveSkills(derivedSkills, powers, overrideSkills = undefined) {
+    const source = Array.isArray(overrideSkills) ? overrideSkills : derivedSkills;
+    return dropPowerDuplicateSkills(source, powers);
 }
 
 /** One prompt line per power: `Name (type, cost) — description`. */

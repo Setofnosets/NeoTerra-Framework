@@ -6,6 +6,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Map: readable names everywhere (districts, bridges, locations, factions), one
+  label per district at the default zoom, a "You are here" ring, a location
+  popup with route, time cost and a Travel button, and the map editor behind the
+  new `map.developerMode` setting (off by default).
+
 ### Added
 
 - Season 4 cards Annabelle1, Broken Bunny, Lord Noah, and Phage & Jack are
@@ -13,6 +20,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   roster at PetraByte Tower; Broken Bunny is a corrupted alternate of S4
   Vaiva / Colorgarde (`s4.vaiva`); Lord Noah is a reversible alt-version of
   Noah Atropos / Phage Clotho (`s4.noah`); Phage & Jack is a hero bundle.
+- Knighting in villain seasons: accepting a held "knighted" fate now moves
+  the character into their knight card (found by form group and the season's
+  `knightFormKind`), or has the Form Architect write one ("Name (Knighted)")
+  in the background when none exists. Generated knights appear in the Domain
+  tab. The tracker prompt lists each present character's knight card.
 
 ## [1.3.0] - 2026-11-19
 
