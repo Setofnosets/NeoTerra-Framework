@@ -23,11 +23,22 @@ test('the bundled Director card is a valid V2 narrator card', () => {
     assert.ok(card.data.description.length > 0);
     assert.ok(card.data.system_prompt.length > 0);
     assert.match(card.data.system_prompt, /Never decide \{\{user\}\}'s actions/);
-    assert.equal(card.data.first_mes, '');
     assert.equal(card.data.mes_example, '');
     assert.deepEqual(card.data.alternate_greetings, []);
     assert.equal(card.data.world, undefined);
     assert.equal(card.data.extensions.neoterra.role, 'director');
+});
+
+test('a new Director chat opens with an in-world welcome that points to the season menu', () => {
+    const greeting = readCard().data.first_mes;
+    assert.ok(greeting.length > 0);
+    // It is narration: addressed to the player, pointing at the globe button.
+    assert.match(greeting, /\{\{user\}\}/);
+    assert.match(greeting, /globe/i);
+    assert.match(greeting, /season/i);
+    // No UI chatter, bracketed lines, or injected context blocks.
+    assert.doesNotMatch(greeting, /\[|\]|NEOTERRA|\*\*|^#/m);
+    assert.ok(greeting.length < 600);
 });
 
 test('directorCardStatus detects the installed card without selecting it', () => {
