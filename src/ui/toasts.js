@@ -12,6 +12,7 @@
  */
 
 import { describeOp } from '../agents/tracker-ops.js';
+import { resourceLabels } from './resource-labels.js';
 
 function asArray(value) {
     return Array.isArray(value) ? value : [];
@@ -97,7 +98,8 @@ export function diffWorldState(before, after) {
     const prevRole = prev.role ?? {};
     const nextRole = next.role ?? {};
 
-    for (const [id, label] of [['stamina', 'Stamina'], ['willpower', 'Willpower']]) {
+    const labels = resourceLabels(after);
+    for (const [id, label] of [['stamina', labels.stamina], ['willpower', labels.willpower]]) {
         const toast = meterToast({
             id,
             label,

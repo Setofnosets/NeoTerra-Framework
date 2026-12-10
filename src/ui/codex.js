@@ -11,6 +11,7 @@
  */
 
 import { applyWorldEvent } from '../state/reducer.js';
+import { resourceLabels } from './resource-labels.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { findFormSection, splitListText } from '../data/card-profile.js';
 import { abilityItems, abilitySummaryLines } from '../data/card-facets.js';
@@ -1096,6 +1097,7 @@ export function buildCodexView({
         seasonId: season?.id ?? state?.seasonId ?? null,
         seasonTitle: season?.title ?? null,
         sandbox,
+        labels: resourceLabels(state),
         hasProfiles: Boolean(profiles && Object.keys(profiles).length > 0),
         player: {
             identity: state?.player?.identity ?? 'custom',
@@ -1611,8 +1613,8 @@ function renderDetail(detail, state) {
         <div class="neoterra-codex-status-grid">
             <section class="neoterra-codex-section">
                 <h5>Live state</h5>
-                ${resourceMarkup('Stamina', detail.resource.stamina)}
-                ${resourceMarkup('Willpower', detail.resource.willpower)}
+                ${resourceMarkup((state?.labels ?? resourceLabels(null)).stamina, detail.resource.stamina)}
+                ${resourceMarkup((state?.labels ?? resourceLabels(null)).willpower, detail.resource.willpower)}
                 <p class="neoterra-hint">Alive: ${detail.alive ? 'yes' : 'no'} · Controlled by ${escapeCodexHtml(detail.isPlayer ? 'player' : 'NPC')}</p>
             </section>
             <section class="neoterra-codex-section">
@@ -1629,7 +1631,7 @@ function renderDetail(detail, state) {
                 <h5>Identity</h5>
                 <p>${escapeCodexHtml(detail.isPlayer ? 'Playing as this character' : (detail.playAs?.eligible ? 'Eligible to play as' : 'NPC'))}</p>
                 ${playAsButton}
-                ${detail.isPlayer ? '<button type="button" class="menu_button" data-neoterra-play-as-custom>Return to custom persona</button>' : ''}
+                ${detail.isPlayer ? '<button type="button" class="menu_button" data-neoterra-play-as-custom>Back to persona</button>' : ''}
                 ${detail.isPlayer ? renderPlayerCardBlock(detail, state) : ''}
                 ${detail.generated ? `<button type="button" class="menu_button" data-neoterra-export-generated-card="${escapeCodexHtml(detail.characterId)}">Export card JSON</button>` : ''}
                 ${detail.generated ? '<p class="neoterra-hint">Generated in this chat; non-canon and never written to the character library.</p>' : ''}
@@ -1870,12 +1872,11 @@ export function renderCodexMarkup(view) {
     return `<section class="neoterra-codex" data-neoterra-codex data-codex-season="${escapeCodexHtml(view.seasonId ?? '')}">
         <header class="neoterra-codex-head">
             <div>
-                <h4>Character Codex</h4>
                 <p class="neoterra-hint">${escapeCodexHtml(view.seasonTitle ?? view.seasonId ?? 'Neo Terra')} · ${view.filtered.length}/${view.total} characters${view.sandbox ? ' · Sandbox' : ''}</p>
             </div>
             <div class="neoterra-codex-head-actions">
                 <p class="neoterra-codex-playing">Playing as <strong>${escapeCodexHtml(view.player.displayName)}</strong>${view.player.nonCanon ? ' (non-canon)' : ''}</p>
-                ${view.hasProfiles ? '<button type="button" class="menu_button" data-neoterra-sync-profiles>Sync card profiles</button>' : ''}
+                ${view.hasProfiles ? '<button type="button" class="menu_button" data-neoterra-sync-profiles>Sync profiles</button>' : ''}
                 <button type="button" class="menu_button neoterra-primary" data-neoterra-create-character>Create character</button>
             </div>
         </header>
