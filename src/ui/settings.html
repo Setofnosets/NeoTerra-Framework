@@ -33,6 +33,15 @@
                 </label>
 
                 <label class="neoterra-field">
+                    <span>Content tone</span>
+                    <select data-neoterra-path="contentTone">
+                        <option value="restrained">Restrained</option>
+                        <option value="suggestive">Suggestive (PG-13)</option>
+                        <option value="mature">Mature</option>
+                    </select>
+                </label>
+
+                <label class="neoterra-field">
                     <span>Cast mode</span>
                     <select data-neoterra-path="castMode">
                         <option value="director">Director / narrator</option>
@@ -78,6 +87,11 @@
                     </select>
                 </label>
             </div>
+            <p class="neoterra-hint">
+                Content tone shapes what the narrator and the writing agents put on the page.
+                Restrained keeps romance and seduction off-screen. Suggestive (PG-13, the default) allows charged
+                scenes, never explicit. Mature is direct and dark, never graphic sexual content.
+            </p>
             <p class="neoterra-hint">
                 The content gate defaults to Full (off). Hard limits can only make the effective
                 level stricter; the global gate cannot disable them.

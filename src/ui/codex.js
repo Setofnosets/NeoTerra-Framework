@@ -11,6 +11,8 @@
  */
 
 import { applyWorldEvent } from '../state/reducer.js';
+import { relationshipStageLine } from '../context/descriptors.js';
+import { storedStagesFor } from '../flows/thresholds.js';
 import { resourceLabels } from './resource-labels.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { findFormSection, splitListText } from '../data/card-profile.js';
@@ -337,6 +339,8 @@ function buildRelationships(state, characterId) {
             type: relationship.type ?? 'neutral',
             affinity: Number.isFinite(relationship.affinity) ? relationship.affinity : 0,
             tension: Number.isFinite(relationship.tension) ? relationship.tension : 0,
+            affection: Number.isFinite(relationship.affection) ? relationship.affection : 0,
+            stages: relationshipStageLine(relationship, storedStagesFor(state, relationship.a, relationship.b)),
             notes: relationship.notes ?? '',
         }));
 }
@@ -1584,7 +1588,7 @@ function renderDetail(detail, state) {
             <li>
                 <span class="neoterra-codex-rel-name">${escapeCodexHtml(relationship.name)}</span>
                 <span class="neoterra-codex-rel-type">${escapeCodexHtml(relationship.type)}</span>
-                <span class="neoterra-hint">affinity ${relationship.affinity}; tension ${relationship.tension}</span>
+                <span class="neoterra-hint">${escapeCodexHtml(relationship.stages ?? '')} (affinity ${relationship.affinity}; tension ${relationship.tension}; affection ${relationship.affection ?? 0})</span>
                 ${relationship.notes ? `<span class="neoterra-hint">${escapeCodexHtml(relationship.notes)}</span>` : ''}
             </li>`).join('')}</ul>`
         : '<p class="neoterra-empty">No tracked relationships.</p>';

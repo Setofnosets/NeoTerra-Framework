@@ -7,6 +7,7 @@
  */
 
 import { DEFEAT_FAIL_STREAK, playerRole } from '../core/attempt-contract.js';
+import { relationshipStages, STAGE_BANDS } from '../core/phase5-contract.js';
 
 function num(value) {
     const number = Number(value);
@@ -96,15 +97,35 @@ export function describeCorruption(stage) {
     ]);
 }
 
-/** Relationship affinity, −100–100. */
+/** Relationship affinity (trust and loyalty), −100–100. Bands come from the phase 5 contract. */
 export function describeAffinity(value) {
-    return band(value, [
-        [60, 'devoted'],
-        [25, 'loyal'],
-        [-10, 'uncertain'],
-        [-50, 'resentful'],
-        [-100, 'hostile'],
-    ]);
+    return band(value, STAGE_BANDS.affinity);
+}
+
+/** Relationship tension (friction), −100–100: calm / strained / volatile. */
+export function describeTension(value) {
+    return band(value, STAGE_BANDS.tension);
+}
+
+/** Relationship affection (warmth and attraction), 0–100: indifferent / fond / close / smitten. */
+export function describeAffection(value) {
+    return band(value, STAGE_BANDS.affection);
+}
+
+/**
+ * The three stage words of one relationship record, with the stages last seen
+ * (`flags.relationshipStages[pairKey]`) as hysteresis. Words only.
+ *
+ *   { affinity: 'loyal', tension: 'calm', affection: 'fond' }
+ */
+export function describeRelationshipStages(record, previous = null) {
+    return relationshipStages(record ?? {}, previous ?? {});
+}
+
+/** "trust loyal, friction calm, warmth fond": one labeled line for the narrator's context or the UI. */
+export function relationshipStageLine(record, previous = null) {
+    const stages = describeRelationshipStages(record, previous);
+    return `trust ${stages.affinity}, friction ${stages.tension}, warmth ${stages.affection}`;
 }
 
 /**

@@ -491,7 +491,43 @@ export function migrateWorldState(raw) {
 
     document.schemaVersion = CURRENT_WORLD_STATE_VERSION;
     document = stripPlayerFromPresence(document);
+    document = normalizeRelationshipAffection(document);
     return normalizeCharacterFacets(document);
+}
+
+/**
+ * Phase 5: every relationship record carries `affection` (0..100). Older
+ * chats read 0 (indifferent). Covers the world pairs, the player's own list
+ * and each character's mirror. Idempotent; leaves a valid value alone.
+ */
+export function normalizeRelationshipAffection(document) {
+    if (!isObject(document)) {
+        return document;
+    }
+    const fix = (list) => {
+        if (!Array.isArray(list)) {
+            return;
+        }
+        for (const record of list) {
+            if (!isObject(record)) {
+                continue;
+            }
+            const value = Number(record.affection);
+            record.affection = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+        }
+    };
+    fix(document.relationships);
+    if (isObject(document.player)) {
+        fix(document.player.relationships);
+    }
+    if (isObject(document.characters)) {
+        for (const character of Object.values(document.characters)) {
+            if (isObject(character)) {
+                fix(character.relationships);
+            }
+        }
+    }
+    return document;
 }
 
 /** True when a stored document needs migration. */

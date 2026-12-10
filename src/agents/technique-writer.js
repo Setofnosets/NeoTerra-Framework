@@ -13,6 +13,8 @@ import { AgentAbortedError } from './client.js';
 import { isAgentEnabled } from './availability.js';
 import { createLogger } from '../core/logger.js';
 import { effectivePowers } from '../core/attempt-contract.js';
+import { contentToneLine } from '../core/phase5-contract.js';
+import { resolveAgentConfig } from './prompts.js';
 import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 const logger = createLogger('technique-writer');
@@ -189,6 +191,8 @@ export function createTechniqueWriter({ runner = null, getSettings = null, log =
                 prompt,
                 schema: TECHNIQUE_SCHEMA,
                 overrides: {
+                    // The system prompt (the player's own or the default) plus the content tone.
+                    prompt: `${resolveAgentConfig(settings, 'techniqueWriter').systemPrompt}\n${contentToneLine(settings)}`,
                     timeoutMs: Number.isFinite(agentSettings.timeoutMs) && agentSettings.timeoutMs > 0
                         ? agentSettings.timeoutMs
                         : DEFAULT_TIMEOUT_MS,

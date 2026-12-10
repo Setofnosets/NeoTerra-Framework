@@ -19,9 +19,10 @@
  *   fate          a character dies, is captured, transformed, knighted, …
  *   intel         the player learned one of a character's hidden weaknesses
  *
- * Engine-made kind (never in `OP_KINDS`, so the tracker cannot propose it and
- * `normalizeOp` rejects it): `technique`, a finished training goal the player
- * keeps or sets aside (see flows/training.js).
+ * Engine-made kinds (never in `OP_KINDS`, so the tracker cannot propose them and
+ * `normalizeOp` rejects them): `technique`, a finished training goal the player
+ * keeps or sets aside (see flows/training.js), and `scene-offer`, the scene a
+ * relationship crossing offers (see flows/thresholds.js, agents/scene-offer.js).
  *
  * Pure: no IO, no store. Callers apply the returned state.
  */
@@ -37,10 +38,14 @@ import {
 } from '../core/attempt-contract.js';
 import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
 import { resolveLeadReward } from '../flows/leads.js';
+import { markSceneOffer } from '../flows/thresholds.js';
 import {
     LEAD_REWARD_KINDS,
     LEAD_RISKS,
+    SCENE_OFFER_PENDING_TURNS,
     appendLead,
+    normalizeCrossing,
+    normalizeLead,
     normalizeLeadReward,
 } from '../core/phase5-contract.js';
 import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
@@ -50,7 +55,7 @@ export const OP_KINDS = Object.freeze([
 ]);
 
 /** Ops the engine makes itself; they never come from the tracker model. */
-export const ENGINE_OP_KINDS = Object.freeze(['technique']);
+export const ENGINE_OP_KINDS = Object.freeze(['technique', 'scene-offer']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
@@ -103,6 +108,7 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         withCharacterId: { type: 'string' },
         affinityDelta: { type: 'number', minimum: -100, maximum: 100 },
         tensionDelta: { type: 'number', minimum: -100, maximum: 100 },
+        affectionDelta: { type: 'number', minimum: -100, maximum: 100 },
         leadId: { type: 'string' },
         title: { type: 'string', maxLength: 120 },
         detail: { type: 'string', maxLength: MAX_TEXT },
@@ -277,8 +283,9 @@ export function normalizeOp(raw, state) {
             if (withCharacterId === playerCharacterId(state)) return { ok: false, reason: 'self-target' };
             const affinityDelta = Number.isFinite(raw.affinityDelta) ? Math.max(-100, Math.min(100, raw.affinityDelta)) : 0;
             const tensionDelta = Number.isFinite(raw.tensionDelta) ? Math.max(-100, Math.min(100, raw.tensionDelta)) : 0;
-            if (affinityDelta === 0 && tensionDelta === 0) return { ok: false, reason: 'no-change' };
-            return { ok: true, op: { ...base, withCharacterId, affinityDelta, tensionDelta, detail: text(raw.detail) } };
+            const affectionDelta = Number.isFinite(raw.affectionDelta) ? Math.max(-100, Math.min(100, raw.affectionDelta)) : 0;
+            if (affinityDelta === 0 && tensionDelta === 0 && affectionDelta === 0) return { ok: false, reason: 'no-change' };
+            return { ok: true, op: { ...base, withCharacterId, affinityDelta, tensionDelta, ...(affectionDelta !== 0 ? { affectionDelta } : {}), detail: text(raw.detail) } };
         }
         case 'lead': {
             const action = raw.action === 'resolve' ? 'resolve' : 'add';
@@ -429,6 +436,42 @@ export function normalizeTechniqueOp(raw, state) {
     };
 }
 
+/** The player's id in relationship pairs: the canon card, else 'player'. */
+function playerRelationshipId(state) {
+    return playerCharacterId(state) ?? 'player';
+}
+
+/**
+ * Validate an engine-made scene-offer op: `{ crossing, lead }` where `lead`
+ * is the Scene Offer agent's result (title, setup, destinationId, risk,
+ * reward). Returns `{ ok, op }` or `{ ok: false, reason }`.
+ */
+export function normalizeSceneOfferOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'scene-offer') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const crossing = normalizeCrossing(raw.crossing);
+    if (!crossing) return { ok: false, reason: 'scene-offer-needs-crossing' };
+    const me = playerRelationshipId(state);
+    if (crossing.a !== me && crossing.b !== me) return { ok: false, reason: 'not-the-players-relationship' };
+    const lead = normalizeLead({ ...(isObject(raw.lead) ? raw.lead : {}), id: undefined, status: 'open' });
+    if (!lead) return { ok: false, reason: 'scene-offer-needs-lead' };
+    const destinationId = lead.destinationId && state?.locations?.[lead.destinationId]
+        ? lead.destinationId
+        : (state?.scene?.locationId ?? null);
+    const { id: _id, status: _status, createdTurn: _created, sessions: _sessions, source: _source, ...fields } = lead;
+    return {
+        ok: true,
+        op: {
+            kind: 'scene-offer',
+            confidence: 1,
+            evidence: text(raw.evidence) || `${crossing.scale} ${crossing.from} to ${crossing.to}`,
+            crossing,
+            lead: { ...fields, destinationId },
+        },
+    };
+}
+
 /** Big changes the player confirms before they become canon. */
 export function isMajorOp(op, state) {
     if (op.kind === 'fate') return true;
@@ -458,7 +501,14 @@ export function describeOp(op, state) {
         case 'condition':
             return `Your ${op.path} changes`;
         case 'relationship':
-            return `Standing with ${nameOf(state, op.withCharacterId)} ${op.affinityDelta >= 0 ? 'improves' : 'worsens'}`;
+            return `Standing with ${nameOf(state, op.withCharacterId)} ${(op.affinityDelta || op.affectionDelta || 0) >= 0 ? 'improves' : 'worsens'}`;
+        case 'scene-offer': {
+            const other = nameOf(state, op.crossing?.a === playerRelationshipId(state) ? op.crossing?.b : op.crossing?.a);
+            const conflict = op.crossing?.to === 'hostile' || op.crossing?.to === 'volatile';
+            return conflict
+                ? `Things come to a head with ${other}: ${op.lead?.title ?? 'a confrontation'}`
+                : `${other} has something for you: ${op.lead?.title ?? 'a scene'}`;
+        }
         case 'lead':
             return op.action === 'resolve'
                 ? `Lead resolved: ${asArray(state?.flags?.leads).find((entry) => entry.id === op.leadId)?.title ?? op.leadId}`
@@ -680,10 +730,25 @@ function opEffect(op, state, context = {}) {
         case 'relationship':
             return {
                 events: [playerId
-                    ? { type: 'RELATIONSHIP_DELTA', a: playerId, b: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }
-                    : { type: 'PLAYER_RELATIONSHIP_DELTA', withCharacterId: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }],
+                    ? { type: 'RELATIONSHIP_DELTA', a: playerId, b: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.affectionDelta ? { affectionDelta: op.affectionDelta } : {}), ...(op.detail ? { notes: op.detail } : {}) }
+                    : { type: 'PLAYER_RELATIONSHIP_DELTA', withCharacterId: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.affectionDelta ? { affectionDelta: op.affectionDelta } : {}), ...(op.detail ? { notes: op.detail } : {}) }],
                 flags: {},
             };
+        case 'scene-offer': {
+            // Keep: the scene becomes a lead, and the crossing is never offered again.
+            const crossing = normalizeCrossing(op.crossing);
+            if (!crossing) throw new Error('scene offer has no crossing');
+            const added = appendLead(
+                state?.flags?.leads,
+                { ...op.lead, locationId: op.lead?.locationId ?? state?.scene?.locationId ?? null, source: 'threshold' },
+                turn,
+            );
+            if (!added.lead) throw new Error('scene offer has no usable lead');
+            return {
+                events: [{ type: 'ADD_EVENT', summary: `New lead: ${added.lead.title}.`, tags: ['lead', 'threshold'] }],
+                flags: { leads: added.leads, sceneOffers: markSceneOffer(state, crossing, 'offered').flags.sceneOffers },
+            };
+        }
         case 'lead': {
             const leads = asArray(state?.flags?.leads).map((entry) => ({ ...entry }));
             if (op.action === 'resolve') {
@@ -894,6 +959,13 @@ export function readPendingOps(state) {
     return asArray(state?.flags?.pendingOps);
 }
 
+/** How many turns a pending op waits: a technique and a scene offer wait longer than a routine change. */
+function pendingTurns(op, ttl) {
+    if (op.kind === 'technique') return Math.max(ttl, TECHNIQUE_PENDING_TURNS);
+    if (op.kind === 'scene-offer') return Math.max(ttl, SCENE_OFFER_PENDING_TURNS);
+    return ttl;
+}
+
 /** Queue big ops for confirmation; they lapse after `ttl` turns. */
 export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) {
     // A finished training goal waits longer than a routine change (see below).
@@ -909,7 +981,7 @@ export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) 
         createdTurn: turn,
         // Ops are queued before this reply's clock tick, so count from the
         // next turn: the player gets `ttl` full turns to decide.
-        expiresTurn: turn + 1 + (op.kind === 'technique' ? Math.max(ttl, TECHNIQUE_PENDING_TURNS) : ttl),
+        expiresTurn: turn + 1 + pendingTurns(op, ttl),
     }));
     return withFlags(state, { pendingOps: [...existing, ...added].slice(-MAX_PENDING) });
 }
@@ -934,6 +1006,8 @@ export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
             next = clearTraining(next);
         }
         next = applyWorldEvents(next, events, context);
+        // A set-aside scene is not offered again until that relationship's stage changes.
+        if (entry.op?.kind === 'scene-offer') next = markSceneOffer(next, entry.op.crossing, 'setAside');
         return { ok: true, state: next, accepted: false, entry };
     }
     const result = applyOps(next, [entry.op], { context });
@@ -954,6 +1028,10 @@ export function expirePendingOps(state, { context = {} } = {}) {
     let next = withFlags(state, { pendingOps: pending.filter((item) => item.expiresTurn > turn) });
     // A lapsed technique ends its training; the goal must not stay stuck on "ready".
     if (lapsed.some((item) => item.op?.kind === 'technique')) next = clearTraining(next);
+    // A lapsed scene offer counts as set aside.
+    for (const item of lapsed) {
+        if (item.op?.kind === 'scene-offer') next = markSceneOffer(next, item.op.crossing, 'setAside');
+    }
     next = applyWorldEvents(next, lapsed.map((item) => ({
         type: 'ADD_EVENT',
         summary: `Unconfirmed, let go: ${item.summary}.`,

@@ -6,6 +6,7 @@
  */
 
 import { DEFAULT_CONTEXT_DEPTH, SCHEMA_VERSION } from './constants.js';
+import { DEFAULT_CONTENT_TONE } from './phase5-contract.js';
 
 export const DEFAULT_BAD_END_PROMPT = `You are the Neo Terra Bad End Detector. Decide only whether a character has reached a terminal state.
 
@@ -38,6 +39,11 @@ export const DEFAULT_SETTINGS = freezeDeep({
 
     // Content gate is opt-in; `full` is a strict no-op.
     contentGate: 'full',
+
+    // Content tone (phase 5, T1): restrained / suggestive (PG-13) / mature.
+    // Every agent that writes content appends its line; the narrator gets a
+    // short note. Never graphic sexual content at any level.
+    contentTone: DEFAULT_CONTENT_TONE,
 
     // Director/Narrator is the default cast strategy.
     castMode: 'director',
@@ -339,6 +345,17 @@ export const DEFAULT_SETTINGS = freezeDeep({
             model: '',
             temperature: 0.7,
             maxTokens: 500,
+            timeoutMs: 30000,
+            cadence: 'onRequest',
+        },
+        // Writes the scene a relationship crossing offers (a lead). Never
+        // required: when off or failing, nothing is offered.
+        sceneOffer: {
+            enabled: true,
+            connectionProfileId: '',
+            model: '',
+            temperature: 0.8,
+            maxTokens: 600,
             timeoutMs: 30000,
             cadence: 'onRequest',
         },
