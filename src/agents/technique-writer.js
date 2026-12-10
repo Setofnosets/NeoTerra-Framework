@@ -23,7 +23,9 @@ export const TECHNIQUE_SCHEMA = Object.freeze({
     required: ['name', 'description', 'type', 'cost'],
     properties: {
         name: { type: 'string', minLength: 2, maxLength: 48 },
-        description: { type: 'string', minLength: 10, maxLength: 200 },
+        // Room above the cap: the salvage step would cut mid-word at the
+        // schema limit; `clip` shortens at a sentence or word instead.
+        description: { type: 'string', minLength: 10, maxLength: 400 },
         type: { type: 'string', enum: [...POWER_TYPES] },
         cost: { type: 'string', enum: [...POWER_COSTS] },
         extendsPower: { type: ['string', 'null'], maxLength: 60 },
@@ -47,7 +49,17 @@ function clip(value, max) {
         return '';
     }
     const text = value.replace(/\s+/g, ' ').trim();
-    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+    if (text.length <= max) {
+        return text;
+    }
+    const head = text.slice(0, max);
+    // End on a whole sentence when one fits well, else on a whole word.
+    const sentence = head.search(/[.!?](?=[^.!?]*$)/);
+    if (sentence >= max * 0.6) {
+        return head.slice(0, sentence + 1);
+    }
+    const space = head.slice(0, max - 1).lastIndexOf(' ');
+    return `${head.slice(0, space > 0 ? space : max - 1).trimEnd()}…`;
 }
 
 function key(value) {

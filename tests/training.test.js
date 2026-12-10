@@ -325,3 +325,13 @@ test('clearTraining is a no-op without a goal', () => {
     const state = makeStore().get();
     assert.equal(clearTraining(state), state);
 });
+
+test('mentors come from your side or neutral, never the opposition', async () => {
+    const { mentorCandidates } = await import('../src/flows/training.js');
+    const state = {
+        player: { identity: 'canon', characterId: 'hero' },
+        characters: { hero: { side: 'hero' }, ally: { side: 'hero', displayName: 'Ally' }, cat: { side: 'villain' }, sage: { side: 'neutral' } },
+        scene: { present: ['hero', 'ally', 'cat', 'sage'] },
+    };
+    assert.deepEqual(mentorCandidates(state).map((entry) => entry.id), ['ally', 'sage']);
+});

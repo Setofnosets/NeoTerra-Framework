@@ -114,8 +114,13 @@ export function isTrainingActive(state) {
 /** Characters who can mentor: present in the scene, not the player. */
 export function mentorCandidates(state) {
     const playerId = playerCharacterId(state);
+    // Nobody trains you from the other side of the fight: a mentor is on
+    // your side or neutral.
+    const mySide = (playerId && state?.characters?.[playerId]?.side) || state?.player?.side || 'neutral';
+    const opposed = (side) => mySide !== 'neutral' && side && side !== 'neutral' && side !== mySide;
     return asArray(state?.scene?.present)
         .filter((id) => typeof id === 'string' && id !== playerId && isObject(state?.characters?.[id]))
+        .filter((id) => !opposed(state.characters[id].side))
         .map((id) => ({ id, name: state.characters[id].displayName ?? id }));
 }
 

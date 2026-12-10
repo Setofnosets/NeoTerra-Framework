@@ -6134,3 +6134,8 @@ body.neoterra-settings-open {
     gap: 0.4rem;
     margin-top: 0.25rem;
 }
+
+.neoterra-training-panel .neoterra-settings-actions .menu_button {
+    width: auto;
+    white-space: nowrap;
+}
