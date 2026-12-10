@@ -9,6 +9,7 @@ import {
     buildDowntimePlan,
     createDowntimeFlow,
     resolveDowntimeEvents,
+    socializeOptions,
 } from '../src/flows/downtime.js';
 import { createWorldStateStore } from '../src/state/store.js';
 
@@ -55,7 +56,12 @@ function makeStore() {
 test('every authored downtime action plans one clock slot, a bounded stat change, and an event', () => {
     const state = makeStore().get();
     for (const action of DOWNTIME_ACTIONS) {
-        const plan = buildDowntimePlan({ actionId: action.id, state, season });
+        const plan = buildDowntimePlan({
+            actionId: action.id,
+            state,
+            season,
+            characterId: socializeOptions(state)[0]?.id ?? null,
+        });
         assert.equal(plan.ok, true, action.id);
         assert.equal(plan.events[0].type, 'TICK_TIME', action.id);
         assert.equal(plan.events[0].turns, 1, action.id);
@@ -126,7 +132,7 @@ test('downtime works with every agent disabled and content gate applies', async 
         loadEvents: async () => ['An explicit sex scene and graphic violence unfold in {location}.'],
         now: () => NOW,
     });
-    const result = await flow.perform('socialize');
+    const result = await flow.perform('socialize', { characterId: socializeOptions(store.get())[0]?.id });
     assert.equal(result.ok, true);
     assert.ok(result.events.some((event) => event.type === 'ADD_EVENT'));
     // Strict gating strips the flagged sentence; the action still applies.

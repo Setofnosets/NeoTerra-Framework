@@ -44,7 +44,7 @@ import {
 import { mountHud, disposeHud } from './hud.js';
 import { createWindowManager } from './window-manager.js';
 import { mountJournal, resolveJournalOpenView } from './journal.js';
-import { mountCommandPalette } from './command-palette.js';
+import { mountCommandPalette, paletteActionsFor } from './command-palette.js';
 import { mountTurnStatus } from './turn-status.js';
 import {
     buildArrivalToast,
@@ -88,7 +88,7 @@ import { createInitiative } from '../flows/initiative.js';
 import { createWorldTick } from '../flows/world-tick.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import { createNewsroomFlow } from '../flows/newsroom.js';
-import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeEvents } from '../flows/downtime.js';
+import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeAlias, resolveDowntimeEvents } from '../flows/downtime.js';
 import {
     abandonTraining,
     buildTechniqueOp,
@@ -104,6 +104,7 @@ import { createSceneOffer } from '../agents/scene-offer.js';
 import { evaluateThresholds, hasPendingOffer, readSceneOffers } from '../flows/thresholds.js';
 import { crossingKey, SCENE_OFFER_PENDING_TURNS } from '../core/phase5-contract.js';
 import { openTrainingPrompt } from './training-prompt.js';
+import { openDowntimePicker } from './downtime-picker.js';
 import { loadAgendas } from '../data/agendas.js';
 import { createNewspaperAgent } from '../agents/newspaper.js';
 import { createStorylineTracker } from '../agents/storyline.js';
@@ -1143,6 +1144,7 @@ function openCommandPalette() {
     }
     commandPalette?.dispose?.();
     commandPalette = mountCommandPalette({
+        actions: paletteActionsFor(buildInteractionRuntime(refreshContext())?.store?.get?.() ?? null),
         onAction: (action) => handlePaletteAction(action),
         onClose: () => {
             commandPalette = null;
@@ -1426,7 +1428,7 @@ function gateTraining(runtime, live) {
 }
 
 /** Apply one deterministic downtime action and refresh the visible surfaces. */
-async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
+async function performDowntime(actionId, { skipTrainingPrompt = false, leadId = null, characterId = null, picked = false } = {}) {
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime?.downtime) {
@@ -1454,8 +1456,44 @@ async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
             return null;
         }
     }
+    // Investigate asks which lead; Socialize asks who (and needs someone here).
+    if (!picked) {
+        const needs = runtime.downtime.needs(actionId);
+        if (needs.unavailable) {
+            showChoiceRouteStatus(needs.unavailable);
+            return null;
+        }
+        if (needs.pick) {
+            openDowntimePicker({
+                kind: needs.pick,
+                options: needs.options,
+                onPick: (id) => {
+                    void performDowntime(actionId, {
+                        skipTrainingPrompt,
+                        picked: true,
+                        ...(needs.pick === 'lead' ? { leadId: id } : { characterId: id }),
+                    });
+                },
+            });
+            return null;
+        }
+    }
     const before = snapshotWorldState(runtime.store.get());
-    const result = await runtime.downtime.perform(actionId);
+    const pick = { leadId, characterId };
+    const preview = runtime.downtime.buildView(actionId, pick);
+    // The action line goes in first, so the engine's changes anchor on it: a
+    // swipe re-narrates it and deleting it undoes them.
+    const began = preview?.ok
+        ? await beginSceneAction(live, { kind: 'scene', label: preview.label })
+        : { posted: false, index: null };
+    if (preview?.ok && !began.posted && !began.reused) {
+        showChoiceRouteStatus('The downtime could not be recorded in the chat.');
+        return null;
+    }
+    const result = await runtime.downtime.perform(actionId, pick);
+    if (!result?.ok && preview?.ok) {
+        await abandonSceneAction(refreshContext() ?? live);
+    }
     if (!result?.ok) {
         notify([{
             id: `downtime-error:${actionId}`,
@@ -1481,6 +1519,11 @@ async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
         ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
+    }
+    if (result.directive) {
+        const key = buildSceneKey('downtime', runtime.chatId, actionId, result.turn ?? 0, Date.now());
+        const message = buildSceneChatMessage({ kind: SCENE_KINDS.SCENE, text: result.directive, key });
+        await postSceneMessage(refreshContext() ?? live, message, { dedupeKey: key, actionLabel: result.label });
     }
     if (result.trainingComplete) {
         void writeTechnique(runtime, live);
@@ -5131,6 +5174,13 @@ function registerSlashCommand(context) {
                 openCommandPalette();
                 return '';
             }
+            const downtimeId = requested.startsWith('downtime ')
+                ? resolveDowntimeAlias(requested.slice('downtime '.length))
+                : null;
+            if (downtimeId) {
+                void performDowntime(downtimeId);
+                return '';
+            }
             const timeCommand = parseTimeCommand(requested);
             if (timeCommand) {
                 const held = setClockHold(timeCommand.active, 'command');
@@ -5152,7 +5202,7 @@ function registerSlashCommand(context) {
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; "downtime <rest|train|patrol|investigate|socialize|work>" (Prowl and Keep up appearances in villain seasons: "downtime prowl", "downtime appearances"); or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),

@@ -21,6 +21,7 @@ import { describeFight, describeResource } from '../context/descriptors.js';
 import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
 import { renderTurnSummaryMarkup } from './turn-summary.js';
 import { buildClockChipModel } from './clock-chip.js';
+import { downtimeActionsFor, downtimeNeeds } from '../flows/downtime.js';
 
 const logger = createLogger('hud');
 
@@ -211,7 +212,11 @@ export function buildHudView({
         // The fight in words (the upper hand, injuries, how close to the end).
         fight: buildHudFight(state),
         actions: HUD_ACTIONS.map((action) => ({ ...action })),
-        downtimeActions: HUD_DOWNTIME_ACTIONS.map((action) => ({ ...action })),
+        // Patrol and Work are Prowl and Keep up appearances in villain seasons.
+        downtimeActions: downtimeActionsFor(state).map(({ id, label, icon }) => {
+            const needs = downtimeNeeds(state, id);
+            return needs.unavailable ? { id, label, icon, hint: needs.unavailable } : { id, label, icon };
+        }),
         // What the latest reply changed (routine deltas that no longer toast).
         turnSummary: Array.isArray(turnSummary?.items) && turnSummary.items.length > 0
             ? { key: turnSummary.key ?? null, items: turnSummary.items.map((item) => ({ ...item })) }
@@ -382,8 +387,8 @@ function renderActions(actions, kind = 'gameplay') {
         ? 'data-neoterra-hud-downtime-action'
         : 'data-neoterra-hud-action';
     return actions.map((action) => `
-        <button type="button" class="neoterra-hud-action" ${attr}="${escapeHtml(action.id)}"
-            title="${escapeHtml(action.label)}">
+        <button type="button" class="neoterra-hud-action${action.hint ? ' is-unavailable' : ''}" ${attr}="${escapeHtml(action.id)}"
+            title="${escapeHtml(action.hint ?? action.label)}"${action.hint ? ' aria-disabled="true"' : ''}>
             <i class="fa-solid ${escapeHtml(action.icon ?? 'fa-circle')}" aria-hidden="true"></i>
             <span>${escapeHtml(action.label)}</span>
         </button>`).join('');
