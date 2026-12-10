@@ -5163,7 +5163,16 @@ body.neoterra-settings-open {
 .neoterra-strip .neoterra-confirm-row .menu_button {
     margin: 0;
     width: auto;
-    white-space: nowrap;
+    min-width: max-content;
+    flex: 0 0 auto;
+    white-space: nowrap !important;
+}
+
+/* The row's text gives way, never the buttons. */
+.neoterra-strip .neoterra-confirm-summary {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 /* Encounter / combat: one line of buttons; reasons live in the tooltip. */
