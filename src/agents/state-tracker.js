@@ -375,8 +375,6 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
     lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
     lines.push('  For a knighting, give `formId` only when the reference lists a knight form for that character.');
-    lines.push('- combat: the fight is over (`action` "end"): the other side is down, surrendered, or fled, or');
-    lines.push('  the player got away. Only while a fight is on (see Combat above).');
     lines.push('Leads: only a concrete, new thread worth a trip (a name, a place, a time). At most one per message;');
     lines.push('never a variant of an open lead.');
     lines.push('Return JSON only. No prose.');
@@ -439,7 +437,7 @@ function normalizeArray(value) {
  * Validate tracker output against the current player. NPC edits are impossible:
  * the schema has no character selector, and only player paths are accepted.
  */
-export function normalizeStateTrackerResult({ result, state } = {}) {
+export function normalizeStateTrackerResult({ result, state, engineCharged = false } = {}) {
     const output = isObject(result) ? result : {};
     const view = playerView(state);
     if (!view) {
@@ -472,9 +470,15 @@ export function normalizeStateTrackerResult({ result, state } = {}) {
             continue;
         }
         if (isCombatActive(state) && COMBAT_ENGINE_OWNED_PATHS.includes(path)) {
-            // The resolver already applied the combat delta; a tracker pass
-            // would double-apply it.
+            // The action check already applied the fight's drain; a tracker
+            // pass would double-apply it.
             suppressed.push({ path, reason: 'combat-engine-owned' });
+            continue;
+        }
+        if (engineCharged && COMBAT_ENGINE_OWNED_PATHS.includes(path)) {
+            // This reply narrates an action check that already charged its
+            // push and drain: the narrated exertion is that same cost.
+            suppressed.push({ path, reason: 'check-engine-owned' });
             continue;
         }
         if (protectedPaths.has(path)) {
@@ -859,6 +863,7 @@ export function createStateTracker({
             message,
             recentMessages,
             playerMessage,
+            engineCharged: request.engineCharged === true,
             prompt: buildStateTrackerPrompt({
                 state, message, recentMessages, playerMessage, knightForms: knightFormsFor(state),
             }),
@@ -869,7 +874,7 @@ export function createStateTracker({
         const prepared = prepare(request);
         if (typeof request.propose !== 'function') {
             return {
-                ...normalizeStateTrackerResult({ result: null, state: prepared.state }),
+                ...normalizeStateTrackerResult({ result: null, state: prepared.state, engineCharged: prepared.engineCharged }),
                 source: 'deterministic',
                 prompt: prepared.prompt,
             };
@@ -881,6 +886,7 @@ export function createStateTracker({
                     schema: STATE_TRACKER_SCHEMA,
                 }),
                 state: prepared.state,
+                engineCharged: prepared.engineCharged,
             }),
             source: 'agent',
             prompt: prepared.prompt,
@@ -893,7 +899,7 @@ export function createStateTracker({
         const enabled = settings?.agents?.stateTracker?.enabled !== false;
         if (!enabled || typeof runner?.runAgent !== 'function') {
             return {
-                ...normalizeStateTrackerResult({ result: null, state: prepared.state }),
+                ...normalizeStateTrackerResult({ result: null, state: prepared.state, engineCharged: prepared.engineCharged }),
                 source: 'deterministic',
                 prompt: prepared.prompt,
             };
@@ -909,7 +915,7 @@ export function createStateTracker({
                 ? response.value
                 : response;
             return {
-                ...normalizeStateTrackerResult({ result, state: prepared.state }),
+                ...normalizeStateTrackerResult({ result, state: prepared.state, engineCharged: prepared.engineCharged }),
                 source: 'agent',
                 prompt: prepared.prompt,
             };
@@ -919,7 +925,7 @@ export function createStateTracker({
             }
             logWarning(log, 'Player tracker failed; no state change', error);
             return {
-                ...normalizeStateTrackerResult({ result: null, state: prepared.state }),
+                ...normalizeStateTrackerResult({ result: null, state: prepared.state, engineCharged: prepared.engineCharged }),
                 source: 'deterministic',
                 prompt: prepared.prompt,
                 error: error?.message ?? String(error),
@@ -945,6 +951,7 @@ export async function runTurnPipeline({
     message = '',
     recentMessages = [],
     playerMessage = '',
+    engineCharged = false,
     tickTurns = 1,
     elapsedMinutes = undefined,
     worldTick = null,
@@ -1036,6 +1043,7 @@ export async function runTurnPipeline({
                 message,
                 recentMessages,
                 playerMessage,
+                engineCharged,
             });
             const applied = applyStateTrackerResult(store, result, { log });
             const opsReport = applyTrackerOps(store, result, { settings, log, playerMessage });

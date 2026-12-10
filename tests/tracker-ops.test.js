@@ -256,6 +256,14 @@ test('B1: the story can end a fight; without one the op is refused', () => {
     assert.equal(fighting.scene.combat.id, 'c1', 'the input state is untouched');
 });
 
+test('phase 4: the story alone cannot end a fight run on action checks', () => {
+    const state = makeStore().get();
+    const who = someCharacter(state);
+    const fighting = inCombat(state, who);
+    const engine = { ...fighting, scene: { ...fighting.scene, combat: { ...fighting.scene.combat, edges: { player: [], opponents: [] }, log: [] } } };
+    assert.equal(normalizeOp({ kind: 'combat', action: 'end', confidence: 0.9 }, engine).reason, 'engine-owned-fight');
+});
+
 test('B2: a cross-district move the player asked for applies at once', () => {
     const state = makeStore().get();
     const { far } = places(state);

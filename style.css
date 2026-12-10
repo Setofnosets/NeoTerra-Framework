@@ -2617,6 +2617,13 @@
     border-left: 3px solid var(--nt-accent);
     border-radius: var(--nt-radius-sm);
     background: var(--nt-bg-elevated);
+    /* The strip inherits nowrap; reasons and stakes must wrap. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt .menu_button {
+    white-space: nowrap;
 }
 
 .neoterra-attempt[data-context="fight"] {

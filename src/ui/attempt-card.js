@@ -99,6 +99,45 @@ export function attemptEncounter(state) {
 }
 
 /**
+ * Present characters on the other side from the player: who an attack
+ * outside a recorded encounter is aimed at. Neutral characters only count
+ * when the player is neutral too (then anyone else present does).
+ */
+export function engageTargets(state) {
+    const self = state?.player?.identity === 'canon' ? state.player.characterId ?? null : null;
+    const mySide = (self && state?.characters?.[self]?.side) || state?.player?.side || 'neutral';
+    return asArray(state?.scene?.present).filter((id) => {
+        const character = state?.characters?.[id];
+        if (id === self || !isObject(character)) return false;
+        const side = character.side ?? 'neutral';
+        if (mySide === 'neutral') return true;
+        return side !== 'neutral' && side !== mySide;
+    });
+}
+
+/**
+ * The encounter an attempt resolves against. A visible encounter wins. An
+ * attempt the Adjudicator judged an attack ("engage") with no live encounter
+ * still opens a fight: against the scene's recorded encounter (even one the
+ * player slipped past or talked down before), else against the present
+ * characters on the other side.
+ */
+export function attemptEncounterFor(state, adjudication) {
+    const visible = attemptEncounter(state);
+    if (visible || adjudication?.kind !== 'engage' || isObject(state?.scene?.combat)) {
+        return visible;
+    }
+    const recorded = state?.scene?.encounter;
+    if (isObject(recorded) && asArray(recorded.characterIds).length > 0) {
+        return recorded;
+    }
+    const ids = engageTargets(state);
+    return ids.length > 0
+        ? { locationId: state?.scene?.locationId ?? null, characterIds: ids, threatNames: [], source: 'scene' }
+        : null;
+}
+
+/**
  * A key for the situation an attempt was weighed in. A preview whose key no
  * longer matches the world (the fight moved on, the player travelled) is stale.
  */
@@ -458,7 +497,7 @@ export function createAttemptController({
     };
     const previewFor = (adjudication, push) => {
         const current = world();
-        return preview({ state: current, encounter: attemptEncounter(current), adjudication, push });
+        return preview({ state: current, encounter: attemptEncounterFor(current, adjudication), adjudication, push });
     };
 
     /** Weigh one attempt; resolves once the preview (or a cancel) is in. */

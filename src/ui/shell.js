@@ -142,6 +142,7 @@ import {
 import {
     attemptActionLabel,
     attemptEncounter,
+    attemptEncounterFor,
     createAttemptController,
     decideMessageSend,
     disposeAttemptCard,
@@ -3654,7 +3655,7 @@ async function commitAttempt(chatId, { attempt, adjudication, push }) {
     await cancelBackgroundWork('attempt');
     const before = runtime.store.get();
     const inFight = Boolean(before.scene?.combat);
-    const encounter = inFight ? null : attemptEncounter(before);
+    const encounter = inFight ? null : attemptEncounterFor(before, adjudication);
     const fightEncounter = inFight ? encounterFromCombat(before) : null;
     const began = await beginSceneAction(live, {
         kind: inFight || adjudication.kind === 'engage' ? 'combat' : 'encounter',
@@ -4115,6 +4116,23 @@ function playerMessageBefore(messages, messageIndex) {
     return '';
 }
 
+/**
+ * True when this reply narrates an action check: the nearest player line
+ * before it carries the check record, so the engine already charged the
+ * push and the drain and the tracker must not charge them again.
+ */
+function answersCheckedAction(messages, messageIndex) {
+    if (!Array.isArray(messages) || !Number.isInteger(messageIndex)) {
+        return false;
+    }
+    for (let index = messageIndex - 1; index >= 0; index -= 1) {
+        const entry = messages[index];
+        if (entry?.extra?.neoterra?.check) return true;
+        if (entry?.is_user === true) return false;
+    }
+    return false;
+}
+
 function recentMessagesBefore(messages, messageIndex) {
     if (!Array.isArray(messages) || !Number.isInteger(messageIndex) || messageIndex <= 0) {
         return [];
@@ -4367,6 +4385,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 message: typeof message?.mes === 'string' ? message.mes : '',
                 recentMessages: recentMessagesBefore(messages, messageIndex),
                 playerMessage: playerMessageBefore(messages, messageIndex),
+                engineCharged: answersCheckedAction(messages, messageIndex),
                 tickTurns: 1,
                 // An opening or an arrival was already timed by the action
                 // that produced it; its narration costs no extra time.

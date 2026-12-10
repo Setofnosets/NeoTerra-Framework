@@ -679,3 +679,20 @@ test('a canon player engages as the canon character id', () => {
     assert.deepEqual(result.participants, [HERO, ENCOUNTER_VILLAIN]);
     assert.deepEqual(flow.activeCombat().participants, [HERO, ENCOUNTER_VILLAIN]);
 });
+
+test('a reply that narrates an action check does not charge stamina again', () => {
+    const { store } = makeStore();
+    const result = {
+        changes: [
+            { path: 'stamina.current', value: 50, reason: 'exhausted by the failed cloak' },
+            { path: 'mood', value: 'rattled', reason: 'spotted' },
+        ],
+        relationships: [],
+        rationale: '',
+    };
+    const charged = normalizeStateTrackerResult({ result, state: store.get(), engineCharged: true });
+    assert.deepEqual(charged.suppressed.map((entry) => entry.reason), ['check-engine-owned']);
+    assert.equal(charged.events.some((event) => event.path === 'mood'), true);
+    const plain = normalizeStateTrackerResult({ result, state: store.get() });
+    assert.equal(plain.suppressed.length, 0);
+});

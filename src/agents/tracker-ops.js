@@ -312,6 +312,11 @@ export function normalizeOp(raw, state) {
         case 'combat': {
             const active = state?.meta?.inCombat === true || isObject(state?.scene?.combat);
             if (!active) return { ok: false, reason: 'no-combat' };
+            // Fights run on action checks: only a check, Surrender or End
+            // closes one, never the narration alone.
+            if (Array.isArray(state?.scene?.combat?.log) || isObject(state?.scene?.combat?.edges)) {
+                return { ok: false, reason: 'engine-owned-fight' };
+            }
             return { ok: true, op: { ...base, action: 'end' } };
         }
         case 'fate': {
