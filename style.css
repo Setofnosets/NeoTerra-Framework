@@ -6282,6 +6282,17 @@ body.neoterra-settings-open {
     box-sizing: border-box;
 }
 
+.neoterra-method-nocure {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-method-nocure input {
+    width: auto;
+    margin: 0;
+}
+
 .neoterra-method-stages {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6309,6 +6320,8 @@ body.neoterra-settings-open {
     .neoterra-method-actions .menu_button {
         flex: 1 1 auto;
         min-height: 2.4rem;
+    }
+}
 
 /* Phase 5: orders */
 .neoterra-domain-orders {
@@ -6393,4 +6406,35 @@ body.neoterra-settings-open {
     .neoterra-domain {
         padding: 10px;
     }
+}
+
+/* Phase 5: downtime picker */
+.neoterra-downtime-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    margin: 0;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: normal;
+    box-sizing: border-box;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice small {
+    flex: 0 0 auto;
+    opacity: 0.75;
 }

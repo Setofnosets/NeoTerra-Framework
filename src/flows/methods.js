@@ -109,11 +109,14 @@ function isInStory(character) {
  */
 export function methodDraftCandidates(state, shipped) {
     const methods = shipped === undefined ? allMethods(state) : allMethods(state, shipped);
-    const owners = new Set(methods.map((method) => method.ownerId));
+    // Owners and helpers both already have a method: a helper of the
+    // season's program (Crystal Cat for Claire's) is not drafted their own.
+    const agents = new Set(methods.flatMap((method) => [method.ownerId, ...(method.helperIds ?? [])]));
     const drafts = readMethodDrafts(state);
     return Object.entries(isObject(state?.characters) ? state.characters : {})
         .filter(([id, character]) => isInStory(character)
-            && !owners.has(id)
+            && !agents.has(id)
+            && !agents.has(character?.formId)
             && drafts.checked[id] !== true
             && hasConvertingPower(character))
         .map(([id]) => id);

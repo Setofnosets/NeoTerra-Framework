@@ -680,7 +680,7 @@ export function describeOp(op, state) {
             return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
         }
         case 'method':
-            return `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name ?? 'a method'} - keep it?`;
+            return `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name ?? 'a method'}`;
         case 'conversion':
         case 'cure': {
             const name = methodNameOf(state, op.methodId);

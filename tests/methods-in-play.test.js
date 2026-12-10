@@ -138,6 +138,9 @@ test('candidates need a converting power, no method and no earlier check', () =>
     // A shipped method owned by her removes her too.
     const shipped = [{ ...METHOD, id: 'kr', helperIds: [], factionId: null, origin: 'data', stageWords: [...METHOD.stageWords] }];
     assert.deepEqual(methodDraftCandidates(state, shipped), []);
+    // So does being a helper of someone else's method.
+    const helped = [{ ...shipped[0], id: 'other', ownerId: 's1.claire.atropos', helperIds: [AURELIA] }];
+    assert.deepEqual(methodDraftCandidates(state, helped), []);
     // Checked once, never again.
     state = markMethodChecked(state, AURELIA);
     assert.equal(isMethodChecked(state, AURELIA), true);
@@ -171,7 +174,7 @@ test('a good draft is queued as a method op, with a confirm summary, and not rep
     const pending = readPendingOps(store.get());
     assert.equal(pending.length, 1);
     assert.equal(pending[0].op.kind, 'method');
-    assert.match(pending[0].summary, /has a way of turning people: Kitsune Reconstruction - keep it\?/);
+    assert.match(pending[0].summary, /has a way of turning people: Kitsune Reconstruction$/);
     assert.ok(hasPendingMethod(store.get()));
     // While one waits, nothing else is drafted.
     const again = await runMethodDraftCheck({ store, drafter, chatKey: 'b' });
@@ -307,7 +310,7 @@ test('a method op needs a known owner and a usable method; unknown cure givers a
     assert.equal(normalizeMethodOp({ kind: 'method', method: { ...METHOD, how: '' } }, state).ok, false);
     const ok = normalizeMethodOp({ kind: 'method', method: { ...METHOD, cure: { byIds: [TINDUR, 'ghost'], how: 'Break it.' } } }, state);
     assert.deepEqual(ok.op.method.cure.byIds, [TINDUR]);
-    assert.match(describeOp(ok.op, state), /keep it\?/);
+    assert.match(describeOp(ok.op, state), /has a way of turning people: Kitsune Reconstruction$/);
 });
 
 test('dropChatMethod removes by id', () => {

@@ -48,7 +48,7 @@ export function renderDowntimePickerMarkup(model) {
         <div class="neoterra-training-backdrop" data-neoterra-downtime-cancel></div>
         <div class="neoterra-training-panel">
             <h4>${escapeHtml(model.title)}</h4>
-            <div class="neoterra-downtime-choices" style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto;">${rows}</div>
+            <div class="neoterra-downtime-choices">${rows}</div>
             <p class="neoterra-hint">${escapeHtml(model.hint)}</p>
             <div class="neoterra-settings-actions">
                 <button type="button" class="menu_button" data-neoterra-downtime-cancel>Cancel</button>

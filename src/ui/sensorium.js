@@ -52,11 +52,8 @@ function renderKnights(knights) {
 }
 
 function renderCourt(view) {
-    const spread = view.corruptionSpread;
-    const stages = Object.entries(spread.byStage ?? {})
-        .sort(([a], [b]) => Number(a) - Number(b))
-        .map(([stage, count]) => `<span class="neoterra-overlay-chip">stage ${escapeDomainHtml(stage)}: ${count}</span>`)
-        .join('');
+    // Characters other than the player have no corruption stages: a convert
+    // is converted or not, so the card names the method, not a number.
     const court = (view.court ?? []).map((member) => `
         <li class="neoterra-domain-row">
             <div class="neoterra-domain-row-head">
@@ -65,19 +62,11 @@ function renderCourt(view) {
             </div>
             <span class="neoterra-hint">
                 ${member.methodName ? `${escapeDomainHtml(member.methodName)} · ` : ''}${escapeDomainHtml(member.locationName ?? 'elsewhere')}
-                · corruption ${member.corruptionStage} (${member.corruptionProgress}%)
             </span>
         </li>`).join('');
-    const top = (spread.top ?? []).map((row) => `
-        <li class="neoterra-domain-meter">
-            <span>${escapeDomainHtml(row.name)}</span>
-            <span class="neoterra-domain-meter-track"><span style="width:${Math.max(0, Math.min(100, row.progress))}%"></span></span>
-            <span>${row.progress}%</span>
-        </li>`).join('');
-    return `
-        <div class="neoterra-domain-chips">${stages || '<span class="neoterra-hint">No corruption recorded.</span>'}</div>
-        ${court ? `<ul class="neoterra-domain-list">${court}</ul>` : '<p class="neoterra-hint">No corrupted or sworn characters yet.</p>'}
-        ${top ? `<ul class="neoterra-domain-meters">${top}</ul>` : ''}`;
+    return court
+        ? `<ul class="neoterra-domain-list">${court}</ul>`
+        : '<p class="neoterra-hint">No corrupted or sworn characters yet.</p>';
 }
 
 function renderTerritory(territory) {

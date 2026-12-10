@@ -266,7 +266,7 @@ export function leadPopupHtml(marker) {
         <li class="neoterra-map-lead-row">
             <span class="neoterra-map-lead-title">${escapeLabel(lead.title)}</span>
             <span class="neoterra-map-lead-risk" data-risk="${escapeLabel(lead.risk)}">${escapeLabel(lead.riskWord)}</span>
-            <button type="button" class="neoterra-button neoterra-map-lead-follow" data-neoterra-popup-follow="${escapeLabel(lead.id)}">Follow</button>
+            <button type="button" class="menu_button neoterra-map-lead-follow" data-neoterra-popup-follow="${escapeLabel(lead.id)}">Follow</button>
         </li>`).join('');
     return `<div class="neoterra-map-lead-popup"><strong>${escapeLabel(marker?.name ?? '')}</strong><ul class="neoterra-map-lead-list">${rows}</ul></div>`;
 }

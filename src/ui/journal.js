@@ -395,7 +395,7 @@ function renderLead(lead) {
         ${lead.destinationName ? `<p class="neoterra-journal-text neoterra-journal-lead-where">Points to: ${escapeJournalHtml(lead.destinationName)}</p>` : ''}
         ${lead.setup ? `<p class="neoterra-journal-text neoterra-journal-lead-setup">${escapeJournalHtml(lead.setup)}</p>` : ''}
         ${lead.riskWord || lead.rewardWords ? `<p class="neoterra-journal-text neoterra-journal-lead-stakes">${[lead.riskWord, lead.rewardWords].filter(Boolean).map(escapeJournalHtml).join(' · ')}</p>` : ''}
-        ${lead.canFollow ? `<button type="button" class="neoterra-button neoterra-journal-follow" data-neoterra-journal-follow="${escapeJournalHtml(lead.id)}">Follow</button>` : ''}
+        ${lead.canFollow ? `<button type="button" class="menu_button neoterra-journal-follow" data-neoterra-journal-follow="${escapeJournalHtml(lead.id)}">Follow</button>` : ''}
         ${lead.resolution ? `<p class="neoterra-journal-text neoterra-journal-resolution">Resolution: ${escapeJournalHtml(lead.resolution)}</p>` : ''}
     </li>`;
 }
