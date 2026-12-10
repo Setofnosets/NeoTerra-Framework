@@ -326,6 +326,7 @@ export function buildLorePrompt({
                 relationship.type,
                 Number.isFinite(relationship.affinity) ? `affinity ${relationship.affinity}` : null,
                 Number.isFinite(relationship.tension) ? `tension ${relationship.tension}` : null,
+                Number.isFinite(relationship.affection) ? `affection ${relationship.affection}` : null,
             ].filter(Boolean).join(', ');
             lines.push(`- ${characterName(state, relationship.a)} (${relationship.a}) ↔ ${characterName(state, relationship.b)} (${relationship.b})${facts ? ` — ${facts}` : ''}`);
         }

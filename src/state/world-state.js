@@ -1126,6 +1126,11 @@ function validateRelationship(errors, relationship, index, state) {
     requireString(errors, `${path}.type`, relationship.type, { nonEmpty: false });
     requireNumber(errors, `${path}.affinity`, relationship.affinity, { min: -100, max: 100 });
     requireNumber(errors, `${path}.tension`, relationship.tension, { min: -100, max: 100 });
+    // Affection arrived in phase 5; the migration fills it, so a record
+    // without it is still readable (it counts as 0).
+    if (relationship.affection !== undefined) {
+        requireNumber(errors, `${path}.affection`, relationship.affection, { min: 0, max: 100 });
+    }
     requireString(errors, `${path}.notes`, relationship.notes, { nonEmpty: false });
     requireInteger(errors, `${path}.sinceTurn`, relationship.sinceTurn, { min: 0 });
 }

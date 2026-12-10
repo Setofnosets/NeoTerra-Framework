@@ -156,7 +156,7 @@ function renderDetail(graph, selectedId) {
         <li class="neoterra-relation-row">
             <span class="neoterra-relation-type" style="--nt-graph-edge:${edge.color}">${escapeRelationshipHtml(edge.label)}</span>
             <strong>${escapeRelationshipHtml(edge.otherName)}</strong>
-            <span class="neoterra-hint">affinity ${edge.affinity}; tension ${edge.tension}</span>
+            <span class="neoterra-hint">${escapeRelationshipHtml(edge.stageLine ?? '')} (affinity ${edge.affinity}; tension ${edge.tension}; affection ${edge.affection ?? 0})</span>
         </li>`).join('');
     const facts = [
         node.isPlayer ? 'Player' : null,

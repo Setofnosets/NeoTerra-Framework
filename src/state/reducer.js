@@ -557,7 +557,8 @@ const HANDLERS = Object.freeze({
         }
         const affinityDelta = event.affinityDelta ?? 0;
         const tensionDelta = event.tensionDelta ?? 0;
-        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta)) {
+        const affectionDelta = event.affectionDelta ?? 0;
+        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta) || !Number.isFinite(affectionDelta)) {
             fail('RELATIONSHIP_DELTA deltas must be numbers');
         }
         // `event.type` is the envelope discriminator, so the relationship kind
@@ -579,6 +580,7 @@ const HANDLERS = Object.freeze({
             }
             existing.affinity = clamp(existing.affinity + affinityDelta, -100, 100);
             existing.tension = clamp(existing.tension + tensionDelta, -100, 100);
+            existing.affection = clamp((Number.isFinite(existing.affection) ? existing.affection : 0) + affectionDelta, 0, 100);
             if (event.notes !== undefined) {
                 existing.notes = String(event.notes);
             }
@@ -592,6 +594,7 @@ const HANDLERS = Object.freeze({
                 type: relationshipType !== null ? String(relationshipType) : 'neutral',
                 affinity: clamp(affinityDelta, -100, 100),
                 tension: clamp(tensionDelta, -100, 100),
+                affection: clamp(affectionDelta, 0, 100),
                 notes: event.notes !== undefined ? String(event.notes) : '',
                 sinceTurn: Number.isInteger(event.sinceTurn) ? event.sinceTurn : state.meta.turn,
             });
@@ -1379,7 +1382,8 @@ const HANDLERS = Object.freeze({
         }
         const affinityDelta = event.affinityDelta ?? 0;
         const tensionDelta = event.tensionDelta ?? 0;
-        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta)) {
+        const affectionDelta = event.affectionDelta ?? 0;
+        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta) || !Number.isFinite(affectionDelta)) {
             fail('PLAYER_RELATIONSHIP_DELTA deltas must be numbers');
         }
         const relationships = Array.isArray(player.relationships)
@@ -1392,6 +1396,7 @@ const HANDLERS = Object.freeze({
             existing.type = event.relationshipType ?? existing.type ?? 'neutral';
             existing.affinity = clamp(existing.affinity + affinityDelta, -100, 100);
             existing.tension = clamp(existing.tension + tensionDelta, -100, 100);
+            existing.affection = clamp((Number.isFinite(existing.affection) ? existing.affection : 0) + affectionDelta, 0, 100);
             if (event.notes !== undefined) {
                 existing.notes = String(event.notes);
             }
@@ -1401,6 +1406,7 @@ const HANDLERS = Object.freeze({
                 type: event.relationshipType ?? 'neutral',
                 affinity: clamp(affinityDelta, -100, 100),
                 tension: clamp(tensionDelta, -100, 100),
+                affection: clamp(affectionDelta, 0, 100),
                 notes: event.notes !== undefined ? String(event.notes) : '',
                 sinceTurn: Number.isInteger(event.sinceTurn) ? event.sinceTurn : state.meta.turn,
             });

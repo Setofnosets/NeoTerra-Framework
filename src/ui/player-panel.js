@@ -13,7 +13,8 @@
  */
 
 import { createLogger } from '../core/logger.js';
-import { describeResource } from '../context/descriptors.js';
+import { describeResource, relationshipStageLine } from '../context/descriptors.js';
+import { storedStagesFor } from '../flows/thresholds.js';
 import { avatarMarkup, initAvatars } from './avatar.js';
 import { resourceLabels } from './resource-labels.js';
 import { effectivePowers } from '../core/attempt-contract.js';
@@ -176,7 +177,8 @@ function relationshipName(state, relationship) {
 }
 
 function relationshipsFor(state, characterId) {
-    const direct = asArray(state?.player?.relationships).map((relationship) => ({ ...relationship }));
+    const me = state?.player?.identity === 'canon' && state.player.characterId ? state.player.characterId : 'player';
+    const direct = asArray(state?.player?.relationships).map((relationship) => ({ ...relationship, a: me, b: relationship.withCharacterId }));
     const world = asArray(state?.relationships).filter(
         (relationship) => !characterId
             || relationship.a === characterId
@@ -187,6 +189,8 @@ function relationshipsFor(state, characterId) {
         type: relationship.type ?? 'neutral',
         affinity: Number.isFinite(relationship.affinity) ? relationship.affinity : 0,
         tension: Number.isFinite(relationship.tension) ? relationship.tension : 0,
+        affection: Number.isFinite(relationship.affection) ? relationship.affection : 0,
+        stages: relationshipStageLine(relationship, storedStagesFor(state, relationship.a, relationship.b)),
     }));
 }
 
@@ -389,7 +393,7 @@ function relationshipsMarkup(relationships) {
             <span class="neoterra-relationship-name">${escapeHtml(relationship.name)}</span>
             <span class="neoterra-relationship-type">${escapeHtml(relationship.type)}</span>
             <span class="neoterra-relationship-meter">
-                affinity ${relationship.affinity}; tension ${relationship.tension}
+                ${escapeHtml(relationship.stages ?? '')} (affinity ${relationship.affinity}; tension ${relationship.tension}; affection ${relationship.affection ?? 0})
             </span>
         </li>`).join('')}</ul>`;
 }

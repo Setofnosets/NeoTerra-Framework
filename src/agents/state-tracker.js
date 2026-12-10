@@ -139,6 +139,7 @@ export const STATE_TRACKER_SCHEMA = Object.freeze({
                     type: { type: 'string', maxLength: 80 },
                     affinityDelta: { type: 'number', minimum: -100, maximum: 100 },
                     tensionDelta: { type: 'number', minimum: -100, maximum: 100 },
+                    affectionDelta: { type: 'number', minimum: -100, maximum: 100 },
                     notes: { type: 'string', maxLength: 240 },
                 },
             },
@@ -361,7 +362,10 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('  A spot in another known location is a `to` move, never a `place`. Set `byPlayer` true when');
     lines.push("  the player's own message chose to go there.");
     lines.push('- present: a character `characterId` entered (`action` "enter") or left ("leave") the scene.');
-    lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
+    lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta, affectionDelta).');
+    lines.push('  affinity = trust and loyalty; tension = friction (rises with conflict, falls with calm); affection =');
+    lines.push('  personal warmth and attraction (only the prose can raise it; a kind or charged moment moves it a few');
+    lines.push('  points, a lasting bond more). Report each scale only when the prose supports it.');
     lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
     lines.push('  lead was settled (`action` "resolve", `leadId`).');
     lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`. For a gain,');
@@ -554,7 +558,10 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
         const tensionDelta = Number.isFinite(relationship.tensionDelta)
             ? relationship.tensionDelta
             : 0;
-        if (affinityDelta === 0 && tensionDelta === 0
+        const affectionDelta = Number.isFinite(relationship.affectionDelta)
+            ? relationship.affectionDelta
+            : 0;
+        if (affinityDelta === 0 && tensionDelta === 0 && affectionDelta === 0
             && typeof relationship.notes !== 'string'
             && typeof relationship.type !== 'string') {
             continue;
@@ -566,6 +573,7 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
                 b: targetId,
                 affinityDelta,
                 tensionDelta,
+                ...(affectionDelta !== 0 ? { affectionDelta } : {}),
                 ...(typeof relationship.type === 'string'
                     ? { relationshipType: relationship.type }
                     : {}),
@@ -577,6 +585,7 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
                 withCharacterId: targetId,
                 affinityDelta,
                 tensionDelta,
+                ...(affectionDelta !== 0 ? { affectionDelta } : {}),
                 ...(typeof relationship.type === 'string'
                     ? { relationshipType: relationship.type }
                     : {}),

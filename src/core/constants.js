@@ -51,6 +51,7 @@ export const AGENT_IDS = Object.freeze([
     'sceneDescriber',
     'adjudicator',
     'techniqueWriter',
+    'sceneOffer',
 ]);
 
 export const UI_IDS = Object.freeze({

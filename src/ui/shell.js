@@ -98,6 +98,9 @@ import {
 } from '../flows/training.js';
 import { applyEventBatch } from '../flows/initiative.js';
 import { createTechniqueWriter } from '../agents/technique-writer.js';
+import { createSceneOffer } from '../agents/scene-offer.js';
+import { evaluateThresholds, hasPendingOffer, readSceneOffers } from '../flows/thresholds.js';
+import { crossingKey, SCENE_OFFER_PENDING_TURNS } from '../core/phase5-contract.js';
 import { openTrainingPrompt } from './training-prompt.js';
 import { loadAgendas } from '../data/agendas.js';
 import { createNewspaperAgent } from '../agents/newspaper.js';
@@ -151,7 +154,7 @@ import {
 } from './attempt-card.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { addPendingOps, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { addPendingOps, normalizeSceneOfferOp, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
 import { resolveCheck } from '../flows/action-check.js';
 import { createAdjudicator } from '../agents/adjudicator.js';
@@ -1282,6 +1285,91 @@ async function writeTechnique(runtime, live) {
     }
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'training' });
     await refreshInteractionUi(refreshContext() ?? live);
+}
+
+/* ------------------------------------------------------------------ */
+/* Relationship thresholds: one scene offer per reply at most            */
+/* ------------------------------------------------------------------ */
+
+/** Crossings with a Scene Offer call in flight (chat + crossing key). */
+const sceneOfferWritings = new Set();
+let sceneOfferAgent = null;
+let sceneOfferRunner = null;
+
+function sceneOfferFor(runtime, live) {
+    if (!sceneOfferAgent || sceneOfferRunner !== runtime.runner) {
+        sceneOfferRunner = runtime.runner;
+        sceneOfferAgent = createSceneOffer({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return sceneOfferAgent;
+}
+
+/**
+ * Once per turn, after the tracker's ops are applied: record the stage words
+ * of every relationship with the player and, when one crossed into a stage
+ * worth a scene, write that scene (detached: the next reply never waits for
+ * it). The first run on a chat only records the stages.
+ */
+function runRelationshipThresholds(runtime, live, chatId) {
+    try {
+        const before = runtime.store.get();
+        const evaluated = evaluateThresholds(before);
+        if (evaluated.state !== before) {
+            runtime.store.replace(evaluated.state);
+        }
+        if (evaluated.offer) {
+            void writeSceneOffer(runtime, live, chatId, evaluated.offer);
+        }
+    } catch (error) {
+        logger.warn('Relationship thresholds failed; the turn stands', error);
+    }
+}
+
+/**
+ * Write the scene one crossing offers. On success it is queued as a
+ * `scene-offer` pending op (Keep adds the lead, Set aside or a lapse
+ * remembers it). When the agent is off or fails, nothing is offered.
+ */
+async function writeSceneOffer(runtime, live, chatId, crossing) {
+    const key = `${chatId}|${crossingKey(crossing)}`;
+    if (sceneOfferWritings.has(key)) {
+        return;
+    }
+    sceneOfferWritings.add(key);
+    try {
+        const outcome = await sceneOfferFor(runtime, live).write({ state: runtime.store.get(), crossing });
+        if (!outcome?.ok || !chatStillCurrent(chatId)) {
+            return;
+        }
+        const state = runtime.store.get();
+        const memory = readSceneOffers(state);
+        if (hasPendingOffer(state) || memory.offered.includes(crossingKey(crossing)) || memory.setAside.includes(crossingKey(crossing))) {
+            return;
+        }
+        const op = normalizeSceneOfferOp({ kind: 'scene-offer', crossing, lead: outcome.offer }, state);
+        if (!op.ok) {
+            logger.warn('Scene offer was not usable', op.reason);
+            return;
+        }
+        const applied = applyEventBatch(runtime.store, [], {
+            patch: (next) => addPendingOps(next, [op.op], { ttl: SCENE_OFFER_PENDING_TURNS }),
+            log: (message, error) => logger.warn(message, error),
+        });
+        if (!applied.ok) {
+            logger.warn('Could not queue the scene offer', applied.error);
+            return;
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'scene-offer' });
+        await refreshInteractionUi(refreshContext() ?? live);
+    } catch (error) {
+        logger.warn('Scene offer failed; nothing is offered', error);
+    } finally {
+        sceneOfferWritings.delete(key);
+    }
 }
 
 /** Retry / Abandon from the Training card. */
@@ -4407,6 +4495,8 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
             abortStaleTurnRuntime(chatId);
             return;
         }
+        // Relationship stages: once per turn, after the tracker's ops are in.
+        runRelationshipThresholds(runtime, live, chatId);
         if (backgroundJob) {
             startBackgroundWork(backgroundJob, { live, runtime, chatId, messageIndex });
         }
