@@ -386,3 +386,60 @@ export function rebuildState(timeline, chat, upTo = (Array.isArray(chat) ? chat.
     }
     return state;
 }
+
+/**
+ * A change (`ops`) landed on message `anchorIndex` after newer messages were
+ * written. Add it to that message's delta, and rewrite the active-swipe deltas
+ * of the messages after it so replaying the chat reproduces the live world:
+ * they were computed against a world without the change, and one that set the
+ * same path (the clock, an array the change appended to) would overwrite or
+ * garble it on replay.
+ *
+ * Every message keeps its own changes and its `turn` marker; only the ops are
+ * recomputed. Snapshots from the anchor on are dropped. Mutates `chat`.
+ *
+ * @param {object} timeline
+ * @param {object[]} chat
+ * @param {number} anchorIndex message that received the change
+ * @param {Array} ops the change, as `diffState(before, after)` produced it
+ * @param {{ finalState?: object|null }} [options] the live world after the
+ *   change; the last message is made to land exactly on it
+ * @returns {{ preState: object, state: object }|null} the world before the
+ *   last message and after it (null when the anchor cannot take the change)
+ */
+export function reanchorDeltas(timeline, chat, anchorIndex, ops, { finalState = null } = {}) {
+    const messages = Array.isArray(chat) ? chat : [];
+    const last = messages.length - 1;
+    if (!timeline || !Array.isArray(ops) || !Number.isInteger(anchorIndex)
+        || anchorIndex < Math.max(0, timeline.baseIndex ?? 0) || anchorIndex > last) {
+        return null;
+    }
+    // Walk the old worlds S_k..S_last next to the new ones S'_k..S'_last.
+    let old = rebuildState(timeline, messages, anchorIndex - 1);
+    let fresh = old;
+    let preState = fresh;
+    for (let index = anchorIndex; index <= last; index += 1) {
+        const message = messages[index];
+        const delta = readMessageDelta(message);
+        const oldAfter = delta && delta.ops.length > 0 ? applyOps(old, delta.ops) : old;
+        let freshAfter = applyOps(oldAfter, ops);
+        let nextOps;
+        if (index === anchorIndex) {
+            nextOps = [...(delta?.ops ?? []), ...clone(ops)];
+        } else {
+            if (index === last && isObject(finalState)) {
+                freshAfter = clone(finalState);
+            }
+            nextOps = diffState(fresh, freshAfter);
+        }
+        if (delta !== null || nextOps.length > 0) {
+            writeMessageDelta(message, nextOps);
+        } else if (isObject(message?.extra?.[METADATA_KEY]?.snapshot)) {
+            delete message.extra[METADATA_KEY].snapshot;
+        }
+        preState = fresh;
+        old = oldAfter;
+        fresh = freshAfter;
+    }
+    return { preState, state: fresh };
+}

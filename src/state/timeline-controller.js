@@ -18,12 +18,11 @@
 
 import {
     activeSwipeOf,
-    applyOps,
     diffState,
     needsSnapshot,
     readMessageDelta,
-    readMessageSnapshot,
     readTimeline,
+    reanchorDeltas,
     rebuildState,
     wasTurnProcessed,
     writeMessageDelta,
@@ -307,17 +306,15 @@ export function createTimelineController({
             return true;
         }
         try {
-            const existing = readMessageDelta(target);
-            writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
-            // Snapshots after the target were taken without this change.
-            for (let index = anchor.index + 1; index <= last; index += 1) {
-                if (readMessageSnapshot(messages[index], index)) {
-                    writeMessageSnapshot(messages[index], null, index);
-                }
-            }
-            // The newer messages' deltas start from a world that already has it.
-            if (preState !== null) {
-                preState = applyOps(preState, ops);
+            // Add the change to the target and rewrite the newer messages'
+            // deltas against a world that has it, so a replay reproduces the
+            // live world (and snapshots after the target are dropped).
+            const result = reanchorDeltas(timeline, messages, anchor.index, ops, { finalState: next });
+            if (result) {
+                preState = result.preState;
+            } else {
+                const existing = readMessageDelta(target);
+                writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
             }
             saveSoon();
         } catch (error) {
