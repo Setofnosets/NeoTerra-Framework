@@ -277,7 +277,7 @@ function renderThreads(view) {
     }
     const parts = [];
     if (leads > 0) {
-        parts.push(`<button type="button" class="neoterra-hud-count" data-neoterra-hud-action="journal">${leads} open lead${leads === 1 ? '' : 's'}</button>`);
+        parts.push(`<button type="button" class="neoterra-hud-count" data-neoterra-hud-action="journal:leads">${leads} open lead${leads === 1 ? '' : 's'}</button>`);
     }
     if (items > 0) {
         parts.push(`<button type="button" class="neoterra-hud-count" data-neoterra-hud-action="player">${items} item${items === 1 ? '' : 's'}</button>`);

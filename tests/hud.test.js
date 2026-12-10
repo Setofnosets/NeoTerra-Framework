@@ -220,7 +220,7 @@ test('the HUD glance shows condition words, waiting changes, threads and the sub
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'glance items keep the agreed order');
     assert.match(html, /8\/10 · fresh/);
     assert.match(html, /1 open lead</);
-    assert.match(html, /data-neoterra-hud-action="journal"/);
+    assert.match(html, /data-neoterra-hud-action="journal:leads"/);
     assert.match(html, /data-neoterra-hud-action="waiting"/);
 });
 

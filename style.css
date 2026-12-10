@@ -5015,3 +5015,79 @@ body.neoterra-settings-open {
 .neoterra-root .neoterra-shell {
     background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
 }
+
+/* ---------- Player cards: powers, carrying; Journal leads ---------- */
+.neoterra-player-powers,
+.neoterra-player-carrying {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.neoterra-player-power-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.neoterra-player-power-name,
+.neoterra-player-item-name {
+    color: var(--nt-text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-player-card .neoterra-player-power-text {
+    margin: 0.15rem 0 0;
+    color: var(--nt-text-muted);
+    font-size: 0.78rem;
+}
+
+.neoterra-player-carrying li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.neoterra-player-item-turn {
+    flex: none;
+    color: var(--nt-text-muted);
+    font-size: 0.7rem;
+}
+
+.neoterra-journal-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.neoterra-journal-lead[data-lead-status='open'] {
+    border-left-color: var(--nt-accent);
+}
+
+.neoterra-journal-lead[data-lead-status='stale'] {
+    opacity: 0.75;
+}
+
+.neoterra-journal-lead-title {
+    margin: 0.2rem 0 0;
+    color: var(--nt-text);
+    font-size: 0.86rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-journal-lead .neoterra-journal-entry-head {
+    flex-wrap: wrap;
+}
+
+.neoterra-journal-resolution {
+    color: var(--nt-text-muted);
+    font-style: italic;
+}

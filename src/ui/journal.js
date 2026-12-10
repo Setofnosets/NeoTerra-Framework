@@ -6,11 +6,15 @@
  * Lore agent has written a recap (`flags.lore.recap`), it replaces the
  * deterministic "previously on" paragraph; the fallback always produces text.
  *
+ * A second view lists leads (`flags.leads`): open first, then resolved, then
+ * the ones that went cold.
+ *
  * Entry extraction is pure so dedupe and filtering can be tested in Node.
  */
 
 import { createLogger } from '../core/logger.js';
 import { buildPreviouslyOn as buildDeterministicRecap } from './session-home.js';
+import { readOpenLeads } from '../agents/tracker-ops.js';
 
 const logger = createLogger('journal');
 
@@ -186,6 +190,74 @@ export function buildJournalEntries(state, season = null) {
         });
 }
 
+export const JOURNAL_VIEWS = Object.freeze(['timeline', 'leads']);
+
+export function normalizeJournalView(view) {
+    return JOURNAL_VIEWS.includes(view) ? view : 'timeline';
+}
+
+const LEAD_STATUS_LABELS = Object.freeze({
+    open: 'Open',
+    resolved: 'Resolved',
+    stale: 'Went cold',
+});
+
+function leadText(value) {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function finiteOrNull(value) {
+    return Number.isFinite(value) ? value : null;
+}
+
+/** Newest first by `key`, later list entries first on a tie. */
+function newestFirst(leads, key) {
+    return leads
+        .map((lead, index) => ({ lead, index }))
+        .sort((a, b) => {
+            const turnA = finiteOrNull(a.lead[key]) ?? finiteOrNull(a.lead.createdTurn) ?? Number.NEGATIVE_INFINITY;
+            const turnB = finiteOrNull(b.lead[key]) ?? finiteOrNull(b.lead.createdTurn) ?? Number.NEGATIVE_INFINITY;
+            return turnA !== turnB ? turnB - turnA : b.index - a.index;
+        })
+        .map(({ lead }) => lead);
+}
+
+/**
+ * The Leads view: open leads first (newest first), then resolved, then the ones
+ * that went cold. Each carries where it was found and the turn that matters.
+ */
+export function buildJournalLeads(state) {
+    const all = asArray(state?.flags?.leads).filter((lead) => isObject(lead) && leadText(lead.title));
+    const open = readOpenLeads({ flags: { leads: all } });
+    const resolved = all.filter((lead) => lead.status === 'resolved');
+    const stale = all.filter((lead) => lead.status === 'stale');
+    const toView = (lead) => {
+        const status = lead.status;
+        const turn = status === 'resolved'
+            ? finiteOrNull(lead.resolvedTurn) ?? finiteOrNull(lead.createdTurn)
+            : status === 'stale'
+                ? finiteOrNull(lead.staleTurn) ?? finiteOrNull(lead.createdTurn)
+                : finiteOrNull(lead.createdTurn);
+        return {
+            id: String(lead.id ?? leadText(lead.title)),
+            title: leadText(lead.title),
+            detail: leadText(lead.detail),
+            status,
+            statusLabel: LEAD_STATUS_LABELS[status] ?? status,
+            createdTurn: finiteOrNull(lead.createdTurn),
+            turn,
+            locationId: lead.locationId ?? null,
+            locationName: lead.locationId ? locationName(state, lead.locationId) : null,
+            resolution: status === 'resolved' ? leadText(lead.resolution) : '',
+        };
+    };
+    return [
+        ...newestFirst(open, 'createdTurn'),
+        ...newestFirst(resolved, 'resolvedTurn'),
+        ...newestFirst(stale, 'staleTurn'),
+    ].map(toView);
+}
+
 /** Filter by type, act, location, or a case-insensitive text query. */
 export function filterJournalEntries(entries, {
     type = 'all',
@@ -250,6 +322,44 @@ function renderEntry(entry) {
     </li>`;
 }
 
+function renderLead(lead) {
+    const when = [
+        lead.locationName ? `found at ${lead.locationName}` : null,
+        Number.isFinite(lead.createdTurn) ? `turn ${lead.createdTurn}` : null,
+    ].filter(Boolean).join(' · ');
+    const closed = lead.status === 'resolved' && Number.isFinite(lead.turn)
+        ? ` · resolved turn ${lead.turn}`
+        : (lead.status === 'stale' && Number.isFinite(lead.turn) ? ` · went cold turn ${lead.turn}` : '');
+    return `
+    <li class="neoterra-journal-entry neoterra-journal-lead" data-journal-lead="${escapeJournalHtml(lead.id)}"
+        data-lead-status="${escapeJournalHtml(lead.status)}">
+        <div class="neoterra-journal-entry-head">
+            <span class="neoterra-journal-type">${escapeJournalHtml(lead.statusLabel)}</span>
+            <span class="neoterra-journal-turn">${escapeJournalHtml(`${when}${closed}`)}</span>
+        </div>
+        <p class="neoterra-journal-lead-title">${escapeJournalHtml(lead.title)}</p>
+        ${lead.detail ? `<p class="neoterra-journal-text">${escapeJournalHtml(lead.detail)}</p>` : ''}
+        ${lead.resolution ? `<p class="neoterra-journal-text neoterra-journal-resolution">Resolution: ${escapeJournalHtml(lead.resolution)}</p>` : ''}
+    </li>`;
+}
+
+export function renderJournalLeadsMarkup(leads = []) {
+    if (asArray(leads).length === 0) {
+        return '<p class="neoterra-empty">No leads yet. Threads worth following appear here.</p>';
+    }
+    return `<ol class="neoterra-journal-list neoterra-journal-leads">${leads.map(renderLead).join('')}</ol>`;
+}
+
+function renderViewToggle(view, leads) {
+    const openCount = asArray(leads).filter((lead) => lead.status === 'open').length;
+    const labels = { timeline: 'Timeline', leads: openCount > 0 ? `Leads (${openCount} open)` : 'Leads' };
+    return `
+        <div class="neoterra-journal-views" role="group" aria-label="Journal view">
+            ${JOURNAL_VIEWS.map((id) => `<button type="button" class="neoterra-journal-filter${id === view ? ' is-active' : ''}"
+                data-neoterra-journal-view="${id}" aria-pressed="${id === view}">${escapeJournalHtml(labels[id])}</button>`).join('')}
+        </div>`;
+}
+
 export function renderJournalMarkup({
     recap = '',
     entries = [],
@@ -259,10 +369,12 @@ export function renderJournalMarkup({
     locations = [],
     act = '',
     locationId = '',
+    view = 'timeline',
+    leads = [],
 } = {}) {
     const types = ['all', ...Object.keys(TYPE_LABELS)];
-    return `
-    <section class="neoterra-journal" data-neoterra-journal>
+    const activeView = normalizeJournalView(view);
+    const head = `
         <header class="neoterra-journal-head">
             <div>
                 <h3>Journal</h3>
@@ -270,6 +382,17 @@ export function renderJournalMarkup({
             </div>
             <button type="button" class="menu_button" data-neoterra-journal-export>Export recap</button>
         </header>
+        ${renderViewToggle(activeView, leads)}`;
+    if (activeView === 'leads') {
+        return `
+    <section class="neoterra-journal" data-neoterra-journal data-journal-view="leads">
+        ${head}
+        ${renderJournalLeadsMarkup(leads)}
+    </section>`;
+    }
+    return `
+    <section class="neoterra-journal" data-neoterra-journal data-journal-view="timeline">
+        ${head}
         <div class="neoterra-journal-toolbar">
             <label class="neoterra-field">
                 <span>Search</span>
@@ -314,6 +437,7 @@ export function mountJournal({
     getSeason = () => null,
     getRecap = null,
     onClose = null,
+    initialView = 'timeline',
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -326,6 +450,7 @@ export function mountJournal({
     let query = '';
     let act = '';
     let locationId = '';
+    let view = normalizeJournalView(initialView);
 
     const buildView = () => {
         const state = typeof getState === 'function' ? getState() : null;
@@ -354,6 +479,8 @@ export function mountJournal({
             locations,
             act,
             locationId,
+            view,
+            leads: buildJournalLeads(state),
         };
     };
 
@@ -381,6 +508,12 @@ export function mountJournal({
     root.addEventListener('click', (event) => {
         if (event.target.closest?.('[data-neoterra-journal-close]')) {
             onClose?.();
+            return;
+        }
+        const nextView = event.target.closest?.('[data-neoterra-journal-view]')?.dataset.neoterraJournalView;
+        if (nextView) {
+            view = normalizeJournalView(nextView);
+            paint();
             return;
         }
         const filter = event.target.closest?.('[data-neoterra-journal-filter]')?.dataset.neoterraJournalFilter;
@@ -437,6 +570,11 @@ export function mountJournal({
         root,
         refresh: paint,
         buildView,
+        getView: () => view,
+        setView: (next) => {
+            view = normalizeJournalView(next);
+            paint();
+        },
         dispose: () => {
             controller.abort();
             if (root?.isConnected) {

@@ -1042,6 +1042,17 @@ function handleHudAction(action) {
         host?.querySelector?.('button')?.focus?.();
         return;
     }
+    if (action === 'journal:leads') {
+        // The open-lead count lands on the Journal's Leads view.
+        pendingJournalView = 'leads';
+        if (isShellOpen() && getActiveTab() === 'journal' && journalPanel?.setView) {
+            journalPanel.setView('leads');
+            pendingJournalView = null;
+        } else {
+            openShell('journal');
+        }
+        return;
+    }
     const tab = canonicalTab(action);
     if (SHELL_TABS.some((entry) => entry.id === tab)) {
         // The HUD is the glance view; every item opens its panel tab.
@@ -2372,6 +2383,8 @@ async function mountRelationsPanelComponent(context, host = document.querySelect
 
 let journalPanel = null;
 let mountedJournalChatId = null;
+/** A view the next Journal mount or refresh should land on ('leads'). */
+let pendingJournalView = null;
 
 function disposeJournalPanel() {
     journalPanel?.dispose?.();
@@ -2456,13 +2469,20 @@ async function mountJournalPanelComponent(context, host = null) {
         disposeJournalPanel();
     }
     mountedJournalChatId = chatId;
+    const requestedView = pendingJournalView;
+    pendingJournalView = null;
     if (journalPanel) {
-        journalPanel.refresh();
+        if (requestedView && journalPanel.setView) {
+            journalPanel.setView(requestedView);
+        } else {
+            journalPanel.refresh();
+        }
         return journalPanel;
     }
     try {
         journalPanel = mountJournal({
             root: host,
+            initialView: requestedView ?? 'timeline',
             getState: () => liveWorldState(),
             getSeason: () => currentSeasonDefinition(),
             onClose: () => {
