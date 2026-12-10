@@ -71,6 +71,7 @@ export function buildFormProfileOverlay(profile, { source = 'card', formId = nul
         abilities: cardAbilities(profile),
         powers: Array.isArray(profile.powers) ? profile.powers.map((power) => ({ ...power })) : [],
         skills: Array.isArray(profile.skills) ? profile.skills.slice() : [],
+        weaknesses: Array.isArray(profile.weaknesses) ? profile.weaknesses.map((weakness) => ({ ...weakness })) : [],
         traits: cardTraits(profile),
         likes: Array.isArray(profile.likes) ? profile.likes.slice() : [],
         dislikes: Array.isArray(profile.dislikes) ? profile.dislikes.slice() : [],

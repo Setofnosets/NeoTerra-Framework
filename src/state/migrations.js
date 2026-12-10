@@ -326,6 +326,9 @@ export function refreshCanonPowers(raw, profiles) {
                 if (Array.isArray(profile.skills) && !sameJsonValue(overlay.skills, profile.skills)) {
                     fresh.skills = profile.skills.slice();
                 }
+                if (Array.isArray(profile.weaknesses) && !sameJsonValue(overlay.weaknesses, profile.weaknesses)) {
+                    fresh.weaknesses = profile.weaknesses.map((weakness) => ({ ...weakness }));
+                }
                 if (!sameJsonValue(fresh, overlay)) {
                     overlays[formId] = fresh;
                     changed = true;
@@ -340,6 +343,11 @@ export function refreshCanonPowers(raw, profiles) {
         if (profile) {
             if (!manual.has('powers') && !sameJsonValue(character.powers, profile.powers)) {
                 next.powers = profile.powers.map((power) => ({ ...power }));
+                changed = true;
+            }
+            // Weaknesses are canon, never hand-edited: always refresh.
+            if (Array.isArray(profile.weaknesses) && !sameJsonValue(character.weaknesses, profile.weaknesses)) {
+                next.weaknesses = profile.weaknesses.map((weakness) => ({ ...weakness }));
                 changed = true;
             }
             const oldCardSkills = character.formProfiles?.[activeId]?.skills;

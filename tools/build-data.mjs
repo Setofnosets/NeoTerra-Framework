@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parseAliases, parseCardProfile } from '../src/data/card-profile.js';
-import { normalizeOverrideEntry, resolvePowers, resolveSkills } from '../src/data/powers.js';
+import { normalizeOverrideEntry, resolvePowers, resolveSkills, resolveWeaknesses } from '../src/data/powers.js';
 import { requirePngCard } from './png-card.mjs';
 import {
     FORM_KINDS,
@@ -597,6 +597,11 @@ export function buildProfiles({ cards, registry, powerOverrides = null }) {
             errors.push(`powers.json "${entry.id}": ${error}`);
         }
         profile.powers = powers.powers;
+        const weaknesses = resolveWeaknesses(override.weaknesses);
+        for (const error of weaknesses.errors) {
+            errors.push(`powers.json "${entry.id}": ${error}`);
+        }
+        profile.weaknesses = weaknesses.weaknesses;
         profile.powersSource = powers.source;
         // Skills last: a hand-written list replaces the derived one, and either way
         // a skill that repeats one of the final power names is dropped.
