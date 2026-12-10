@@ -641,7 +641,9 @@ function mountShell() {
             closeShell();
             return;
         }
-        const tab = event.target.closest?.('[data-neoterra-tab]')?.dataset.neoterraTab;
+        // Only the tab buttons: `<body>` also carries `data-neoterra-tab`, so an
+        // unscoped `closest` matched every click and re-mounted the active tab.
+        const tab = event.target.closest?.('.neoterra-tab[data-neoterra-tab]')?.dataset.neoterraTab;
         if (tab) {
             setActiveTab(tab);
             return;
@@ -1048,6 +1050,7 @@ function refreshHud(context = null) {
         },
         onAction: (action) => handleHudAction(action),
         getTurnSummary: (requested) => currentTurnSummary(requested),
+        getState: () => liveWorldState(),
         onToggleCollapsed: (collapsed) => {
             const current = refreshContext() ?? ctx;
             try {

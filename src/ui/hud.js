@@ -435,6 +435,7 @@ export function mountHud({
     onAction = null,
     onToggleCollapsed = null,
     getTurnSummary = null,
+    getState = null,
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -450,6 +451,15 @@ export function mountHud({
     let expandedByHand = false;
     // The "This turn" list stays open across repaints once opened.
     let turnSummaryOpen = false;
+
+    const liveState = (live) => {
+        try {
+            return typeof getState === 'function' ? getState(live) ?? null : null;
+        } catch (error) {
+            logger.debug('Could not read the live world state for the HUD', error);
+            return null;
+        }
+    };
 
     const buildView = () => {
         let live = null;
@@ -474,7 +484,8 @@ export function mountHud({
         }
         return buildHudView({
             turnSummary,
-            state: neoterra?.worldState ?? null,
+            // The live store first: the saved copy is written with a debounce.
+            state: liveState(live) ?? neoterra?.worldState ?? null,
             season: neoterra?.seasonDefinition ?? null,
             locations: neoterra?.locations ?? null,
             registry: neoterra?.registry ?? null,
