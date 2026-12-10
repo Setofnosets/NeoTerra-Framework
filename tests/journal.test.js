@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
     buildJournalEntries,
+    buildJournalLeads,
+    normalizeJournalView,
     buildJournalMarkdown,
     buildJournalRecap,
     filterJournalEntries,
@@ -103,4 +105,58 @@ test('journal markup renders filters and entries', () => {
     assert.match(markup, /data-neoterra-journal-export/);
     assert.match(markup, /data-neoterra-journal-filter="travel"/);
     assert.match(markup, /A rumor spreads/);
+});
+
+function leadState(leads) {
+    return worldState({ flags: { leads } });
+}
+
+test('leads list open first (newest first), then resolved, then stale', () => {
+    const leads = buildJournalLeads(leadState([
+        { id: 'old-open', title: 'Old open', detail: 'd1', status: 'open', createdTurn: 2, locationId: 'plaza' },
+        { id: 'cold', title: 'Cold trail', detail: '', status: 'stale', createdTurn: 1, staleTurn: 6, locationId: 'docks' },
+        { id: 'done', title: 'Solved', detail: 'd2', status: 'resolved', createdTurn: 3, resolvedTurn: 5, resolution: 'The ledger was fake.', locationId: 'docks' },
+        { id: 'new-open', title: 'New open', detail: 'd3', status: 'open', createdTurn: 8, locationId: 'unknown-place' },
+        { id: 'no-title', title: '', status: 'open', createdTurn: 9 },
+    ]));
+    assert.deepEqual(leads.map((lead) => lead.id), ['new-open', 'old-open', 'done', 'cold']);
+    assert.equal(leads[0].locationName, 'unknown-place');
+    assert.equal(leads[1].locationName, 'Central Plaza');
+    assert.equal(leads[2].resolution, 'The ledger was fake.');
+    assert.equal(leads[2].turn, 5);
+    assert.equal(leads[3].statusLabel, 'Went cold');
+    assert.equal(leads[3].turn, 6);
+});
+
+test('the leads view renders title, detail, place, turn and resolution', () => {
+    const leads = buildJournalLeads(leadState([
+        { id: 'a', title: 'Who hired the courier?', detail: 'A sealed note.', status: 'open', createdTurn: 4, locationId: 'docks' },
+        { id: 'b', title: 'The missing guard', status: 'resolved', createdTurn: 1, resolvedTurn: 3, resolution: 'Found alive.', locationId: 'plaza' },
+        { id: 'c', title: 'A rumour', status: 'stale', createdTurn: 1, staleTurn: 5 },
+    ]));
+    const markup = renderJournalMarkup({ recap: 'Recap', entries: [], view: 'leads', leads });
+    assert.match(markup, /data-journal-view="leads"/);
+    assert.match(markup, /data-neoterra-journal-view="leads" aria-pressed="true"/);
+    assert.match(markup, /Leads \(1 open\)/);
+    assert.match(markup, /Who hired the courier\?/);
+    assert.match(markup, /A sealed note\./);
+    assert.match(markup, /found at Docks · turn 4/);
+    assert.match(markup, /Resolution: Found alive\./);
+    assert.match(markup, /Went cold/);
+    assert.doesNotMatch(markup, /data-neoterra-journal-search/);
+    assert.ok(markup.indexOf('Who hired') < markup.indexOf('The missing guard'));
+    assert.ok(markup.indexOf('The missing guard') < markup.indexOf('A rumour'));
+});
+
+test('the leads view has an empty state and the timeline stays the default', () => {
+    assert.deepEqual(buildJournalLeads(worldState()), []);
+    assert.deepEqual(buildJournalLeads(null), []);
+    const markup = renderJournalMarkup({ recap: '', entries: [], view: 'leads', leads: [] });
+    assert.match(markup, /No leads yet/);
+    const timeline = renderJournalMarkup({ recap: '', entries: buildJournalEntries(worldState(), season) });
+    assert.match(timeline, /data-journal-view="timeline"/);
+    assert.match(timeline, /data-neoterra-journal-view="timeline" aria-pressed="true"/);
+    assert.match(timeline, /data-neoterra-journal-search/);
+    assert.equal(normalizeJournalView('leads'), 'leads');
+    assert.equal(normalizeJournalView('bogus'), 'timeline');
 });

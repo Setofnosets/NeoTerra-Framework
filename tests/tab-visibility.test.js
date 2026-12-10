@@ -21,10 +21,8 @@ const s1dark = readJson('data/seasons/s1dark.json');
 const s1 = readJson('data/seasons/s1.json');
 const sandbox = readJson('data/seasons/sandbox.json');
 
-test('the Domain tab is present in the shell tab list, before Player', () => {
-    const ids = SHELL_TABS.map((tab) => tab.id);
-    assert.ok(ids.includes('domain'));
-    assert.ok(ids.indexOf('domain') < ids.indexOf('player'));
+test('the panel tabs are the agreed seven, Domain last', () => {
+    assert.deepEqual(SHELL_TABS.map((tab) => tab.label), ['Story', 'Map', 'Cast', 'Player', 'Journal', 'News', 'Domain']);
 });
 
 test('S1Dark shows the Domain tab', () => {
@@ -56,4 +54,11 @@ test('a hidden active tab falls back to Characters', () => {
 test('the visible list keeps every non-domain tab', () => {
     const ids = resolveVisibleTabs({}, s1).map((tab) => tab.id);
     assert.deepEqual(ids, SHELL_TABS.map((tab) => tab.id).filter((id) => id !== 'domain'));
+});
+
+test('old tab ids still land on a panel tab', async () => {
+    const { SHELL_TAB_ALIASES } = await import('../src/core/constants.js');
+    assert.equal(SHELL_TAB_ALIASES.relations, 'characters');
+    assert.equal(SHELL_TAB_ALIASES.news, 'newspaper');
+    assert.equal(SHELL_TABS.some((tab) => tab.id === 'settings'), false, 'Settings opens its own window');
 });

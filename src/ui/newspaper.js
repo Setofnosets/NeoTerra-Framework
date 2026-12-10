@@ -218,3 +218,80 @@ export function mountNewspaperReader({ root = null, getState, getSettings, onClo
 
     return { refresh, dispose };
 }
+
+/** Inline markup for the panel's News tab: no modal, no close button. */
+export function renderNewsInlineMarkup(model) {
+    if (!model?.enabled) {
+        return '<p class="neoterra-empty">The in-world newspaper is off. Turn it on in Settings → World → Newspaper.</p>';
+    }
+    if (!model.active) {
+        return '<p class="neoterra-empty">No edition yet. The city desk publishes as the days pass and events pile up.</p>';
+    }
+    const edition = model.active;
+    const archive = model.editions.map((entry) => `
+        <li>
+            <button type="button" class="neoterra-news-archive-entry${entry.id === edition.id ? ' is-active' : ''}"
+                data-neoterra-news-edition="${escapeNewsHtml(entry.id)}"
+                aria-current="${entry.id === edition.id ? 'true' : 'false'}">
+                <span>${escapeNewsHtml(entry.masthead)}</span>
+                <span class="neoterra-news-archive-date">${escapeNewsHtml(entry.date ?? `T${entry.turn}`)}</span>
+            </button>
+        </li>`).join('');
+    return `
+    <section class="neoterra-newsreader neoterra-newsreader-inline" aria-labelledby="neoterra-news-inline-title">
+        <header class="neoterra-newsreader-head">
+            <div>
+                <h3 id="neoterra-news-inline-title">${escapeNewsHtml(edition.masthead)}</h3>
+                <p class="neoterra-newsreader-dateline">${escapeNewsHtml(edition.dateline)}</p>
+            </div>
+        </header>
+        <div class="neoterra-newsreader-body">
+            <nav class="neoterra-news-archive" aria-label="Editions">
+                <h4>Archive</h4>
+                <ul>${archive}</ul>
+            </nav>
+            <article class="neoterra-newsreader-article">
+                <ul class="neoterra-news-headlines">
+                    ${(model.headlines ?? []).map(renderHeadline).join('')}
+                </ul>
+                <p class="neoterra-hint">${escapeNewsHtml(edition.source === 'agent' ? 'Reported by the city desk.' : 'Compiled from the city wire.')}</p>
+            </article>
+        </div>
+    </section>`;
+}
+
+/** Mount the News tab into a host. Returns `{ refresh, dispose }`. */
+export function mountNewspaperInline({ root, getState, getSettings } = {}) {
+    if (typeof document === 'undefined' || !root) {
+        return { refresh: () => null, dispose: () => {} };
+    }
+    let activeId = null;
+    let disposed = false;
+    function refresh() {
+        if (disposed) return null;
+        const state = typeof getState === 'function' ? getState() : null;
+        const settings = typeof getSettings === 'function' ? getSettings() : {};
+        const model = buildNewsreaderModel(state, settings, { activeId });
+        activeId = model.active?.id ?? null;
+        root.innerHTML = renderNewsInlineMarkup(model);
+        return model;
+    }
+    function onClick(event) {
+        const entry = event.target.closest?.('[data-neoterra-news-edition]');
+        if (entry) {
+            activeId = entry.dataset.neoterraNewsEdition ?? null;
+            refresh();
+        }
+    }
+    root.addEventListener('click', onClick);
+    refresh();
+    return {
+        refresh,
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            root.removeEventListener('click', onClick);
+            root.innerHTML = '';
+        },
+    };
+}

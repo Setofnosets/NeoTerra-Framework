@@ -4533,3 +4533,814 @@ body.neoterra-dialog-open {
     font-size: 0.8em;
     opacity: 0.75;
 }
+
+/* ------------------------------------------------------------------ *
+ * Settings window (phase 3 step 2)
+ * ------------------------------------------------------------------ */
+
+.neoterra-settings-window {
+    position: fixed;
+    inset: 0;
+    /* <html> carries a transform in SillyTavern; see the shell overlay. */
+    height: 100vh;
+    height: 100dvh;
+    box-sizing: border-box;
+    z-index: 4300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 1.5rem;
+    background: rgba(0, 0, 0, 0.55);
+    font-family: var(--nt-font);
+}
+
+.neoterra-settings-window[hidden] {
+    display: none;
+}
+
+.neoterra-settings-frame {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    width: min(960px, 100%);
+    height: min(860px, 100%);
+    background: var(--nt-bg-panel);
+    border: 1px solid var(--nt-border);
+    border-radius: var(--nt-radius-sm);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+
+.neoterra-settings-window-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid var(--nt-border);
+}
+
+.neoterra-settings-window-title {
+    color: var(--nt-accent);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+
+.neoterra-settings-filter {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.neoterra-settings-close {
+    flex: none;
+    margin: 0;
+}
+
+.neoterra-settings-tabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.45rem 0.9rem 0;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--nt-border);
+    scrollbar-width: thin;
+}
+
+.neoterra-settings-tab {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    color: var(--nt-text-muted);
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font: inherit;
+}
+
+.neoterra-settings-tab[aria-selected="true"] {
+    color: var(--nt-accent);
+    border-bottom-color: var(--nt-accent);
+}
+
+.neoterra-settings-filtering .neoterra-settings-tab[aria-selected="true"] {
+    color: var(--nt-text-muted);
+    border-bottom-color: transparent;
+}
+
+.neoterra-settings-body {
+    overflow-y: auto;
+    padding: 0.4rem 0.9rem 1rem;
+    overscroll-behavior: contain;
+}
+
+.neoterra-settings-section > .neoterra-section-title {
+    margin-top: 0.8rem;
+}
+
+.neoterra-settings-tabpanel > .neoterra-settings-section:first-child > .neoterra-section-title {
+    border-top: 0;
+    padding-top: 0.2rem;
+}
+
+.neoterra-filtered-out {
+    display: none !important;
+}
+
+.neoterra-settings-filtering .neoterra-settings-section > .neoterra-hint {
+    display: none;
+}
+
+/* Agent rows: collapsed by default, one line each. */
+
+.neoterra-agent-config {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-agent-row .neoterra-agent-head {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-bottom: 0;
+}
+
+.neoterra-agent-toggle {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+    color: var(--nt-text);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.neoterra-agent-summary {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--nt-text-muted);
+    font-size: 0.85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.neoterra-agent-chevron {
+    flex: none;
+    color: var(--nt-text-muted);
+    transition: transform 0.15s ease;
+}
+
+.neoterra-agent-open .neoterra-agent-chevron {
+    transform: rotate(180deg);
+}
+
+.neoterra-agent-dot {
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: #4caf50;
+}
+
+.neoterra-agent-dot[data-state="off"] {
+    background: transparent;
+    border: 1px solid var(--nt-text-muted);
+}
+
+.neoterra-agent-dot[data-state="waiting"] {
+    background: #d9a400;
+}
+
+.neoterra-agent-dot[data-state="failed"] {
+    background: #d9534f;
+}
+
+.neoterra-agent-test {
+    flex: none;
+    margin: 0;
+}
+
+.neoterra-agent-status:empty {
+    display: none;
+}
+
+.neoterra-agent-status {
+    margin: 0.3rem 0 0;
+}
+
+.neoterra-agent-body {
+    margin-top: 0.6rem;
+}
+
+.neoterra-agent-prompt {
+    margin-top: 0.6rem;
+}
+
+.neoterra-agent-prompt > summary {
+    color: var(--nt-text-muted);
+    cursor: pointer;
+}
+
+.neoterra-switch {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+}
+
+body.neoterra-settings-open {
+    overflow: hidden;
+}
+
+@media (max-width: 600px) {
+    .neoterra-settings-window {
+        padding: 0;
+    }
+
+    .neoterra-settings-frame {
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+    }
+
+    .neoterra-settings-window-title {
+        display: none;
+    }
+
+    .neoterra-agent-summary {
+        display: none;
+    }
+}
+
+.neoterra-settings-window .neoterra-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-settings-window .neoterra-settings-actions .menu_button {
+    width: auto;
+    margin: 0;
+}
+
+.neoterra-settings-window .neoterra-field[hidden],
+.neoterra-settings-window .neoterra-hint[hidden] {
+    display: none;
+}
+
+.neoterra-agent-testall {
+    margin: 0 0 0.75rem;
+    padding: 0;
+    border-top: 0;
+}
+
+.neoterra-agent-testall .neoterra-hint {
+    margin: 0;
+}
+
+.neoterra-agent-row .neoterra-settings-actions {
+    margin-top: 0.4rem;
+    padding-top: 0;
+    border-top: 0;
+}
+
+/* The panel colour is translucent; the window sits over the chat. */
+.neoterra-settings-frame {
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+}
+
+/* ------------------------------------------------------------------ *
+ * One panel (phase 3 step 3): non-modal, docked right; the chat stays
+ * usable beside it. Full screen on narrow windows.
+ * ------------------------------------------------------------------ */
+
+.neoterra-root {
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: 0.75rem;
+    pointer-events: none;
+}
+
+.neoterra-root .neoterra-shell {
+    pointer-events: auto;
+    width: min(780px, 100%);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+.neoterra-root[data-active-tab='map'] .neoterra-shell {
+    width: min(1360px, 100%);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+.neoterra-shell-header {
+    padding: 0.6rem 0.9rem;
+}
+
+.neoterra-shell-header > div:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.neoterra-shell-header .neoterra-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+    padding: 0;
+}
+
+.neoterra-tabpanels {
+    padding: 1rem 1.1rem;
+}
+
+.neoterra-cast-views {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    padding: 0.2rem;
+    border: 1px solid var(--nt-border);
+    border-radius: var(--nt-radius-sm);
+}
+
+.neoterra-cast-view {
+    padding: 0.3rem 0.8rem;
+    color: var(--nt-text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+}
+
+.neoterra-cast-view[aria-pressed='true'] {
+    color: var(--nt-accent);
+    background: var(--nt-bg-hover);
+}
+
+.neoterra-relations-host[hidden],
+.neoterra-codex-host[hidden] {
+    display: none !important;
+}
+
+.neoterra-newsreader-inline {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    box-shadow: none;
+}
+
+@media (max-width: 900px) {
+    .neoterra-root {
+        padding: 0;
+    }
+
+    .neoterra-root .neoterra-shell,
+    .neoterra-root[data-active-tab='map'] .neoterra-shell {
+        width: 100%;
+        border-radius: 0;
+    }
+
+    .neoterra-shell-title {
+        font-size: 1rem;
+    }
+
+    .neoterra-version {
+        display: none;
+    }
+}
+
+/* HUD: glance items open their tab. */
+
+.neoterra-hud-link {
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.neoterra-hud-link:hover,
+.neoterra-hud-link:focus-visible {
+    background: var(--nt-bg-hover);
+    outline: none;
+}
+
+.neoterra-hud-waiting {
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: var(--nt-accent-glow, rgba(255, 200, 0, 0.12));
+    border: 1px solid var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.neoterra-hud-waiting p {
+    margin: 0.15rem 0 0;
+}
+
+.neoterra-hud-hint,
+.neoterra-hud-subscene,
+.neoterra-hud-injuries {
+    margin: 0.15rem 0 0;
+    color: var(--nt-text-muted);
+    font-size: 0.8rem;
+}
+
+.neoterra-hud-counts {
+    margin: 0;
+}
+
+.neoterra-hud-count {
+    padding: 0;
+    color: var(--nt-accent);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline dotted;
+}
+
+/* Wide windows: the chat moves left while the panel is open, so both are
+   usable side by side. The map is wide and still covers it. */
+@media (min-width: 1200px) {
+    body.neoterra-panel-open:not([data-neoterra-tab='map']) #sheld {
+        margin-left: 0.75rem;
+        margin-right: auto;
+        width: min(var(--sheldWidth, 50vw), calc(100vw - 780px - 2.25rem));
+    }
+}
+
+/* Phones: anchor the HUD under the top bar. `bottom` is measured from <html>,
+   which SillyTavern transforms to zero height, so a bottom sheet lands off
+   screen; the top also keeps it clear of the input strip. */
+@media (max-width: 720px) {
+    .neoterra-hud {
+        top: calc(var(--topBarBlockSize, 2.5rem) + 0.4rem) !important;
+        right: 0;
+        bottom: auto;
+        left: 0;
+        width: auto;
+        max-height: 60dvh !important;
+    }
+
+    .neoterra-hud-inner[data-collapsed='true'] {
+        align-self: flex-end;
+        margin-right: 0.6rem;
+    }
+
+    .neoterra-hud-inner:not([data-collapsed='true']) {
+        margin: 0 0.4rem;
+    }
+}
+
+/* The panel colour is translucent; these sit over the chat text. */
+.neoterra-hud-inner,
+.neoterra-root .neoterra-shell {
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+}
+
+/* ---------- Player cards: powers, carrying; Journal leads ---------- */
+.neoterra-player-powers,
+.neoterra-player-carrying {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.neoterra-player-power-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.neoterra-player-power-name,
+.neoterra-player-item-name {
+    color: var(--nt-text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-player-card .neoterra-player-power-text {
+    margin: 0.15rem 0 0;
+    color: var(--nt-text-muted);
+    font-size: 0.78rem;
+}
+
+.neoterra-player-carrying li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.neoterra-player-item-turn {
+    flex: none;
+    color: var(--nt-text-muted);
+    font-size: 0.7rem;
+}
+
+.neoterra-journal-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.neoterra-journal-lead[data-lead-status='open'] {
+    border-left-color: var(--nt-accent);
+}
+
+.neoterra-journal-lead[data-lead-status='stale'] {
+    opacity: 0.75;
+}
+
+.neoterra-journal-lead-title {
+    margin: 0.2rem 0 0;
+    color: var(--nt-text);
+    font-size: 0.86rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-journal-lead .neoterra-journal-entry-head {
+    flex-wrap: wrap;
+}
+
+.neoterra-journal-resolution {
+    color: var(--nt-text-muted);
+    font-style: italic;
+}
+
+/* ------------------------------------------------------------------ *
+ * Interaction strip (phase 3 step 5): one container above the input,
+ * sections in a fixed order (waiting changes, encounter, choices).
+ * ------------------------------------------------------------------ */
+
+.neoterra-strip {
+    flex: 1 1 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 100%;
+    max-height: 35dvh;
+    min-width: 0;
+    padding: 0.3rem 0.4rem 0.2rem;
+    box-sizing: border-box;
+    overflow: hidden;
+    font-family: var(--nt-font);
+}
+
+.neoterra-strip[hidden],
+.neoterra-strip-section[hidden],
+.neoterra-strip .neoterra-choices-host[hidden],
+.neoterra-strip .neoterra-encounter-host[hidden],
+.neoterra-strip .neoterra-confirm-host[hidden] {
+    display: none !important;
+}
+
+/* Waiting changes and encounter actions always stay in view. */
+.neoterra-strip-confirm,
+.neoterra-strip-encounter {
+    flex: none;
+}
+
+/* The choices take what is left and scroll inside the strip. */
+.neoterra-strip-choices {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choices-host {
+    min-height: 0;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Waiting changes: the thing the player must not miss. */
+.neoterra-strip .neoterra-confirm-bar {
+    gap: 0.2rem;
+    padding: 0.35rem 0.55rem;
+    color: var(--nt-text);
+    background: var(--nt-warning-soft);
+    border: 1px solid var(--nt-warning);
+    border-left-width: 4px;
+    border-radius: var(--nt-radius-sm);
+}
+
+.neoterra-confirm-head {
+    color: var(--nt-warning);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.neoterra-strip .neoterra-confirm-row .menu_button {
+    margin: 0;
+    width: auto;
+    white-space: nowrap;
+}
+
+/* Encounter / combat: one line of buttons; reasons live in the tooltip. */
+.neoterra-strip .neoterra-encounter-bar {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    padding: 0.25rem 0.45rem;
+    border-left-color: var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+    background: var(--nt-bg-elevated);
+    min-width: 0;
+}
+
+.neoterra-strip .neoterra-encounter-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--nt-text);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.neoterra-strip .neoterra-encounter-actions {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.neoterra-strip .neoterra-encounter-actions .menu_button {
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.neoterra-strip .neoterra-encounter-status {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 0.75rem;
+}
+
+/* Choices: compact rows of at most two lines, never an ellipsis. */
+.neoterra-strip .neoterra-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choice-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choice-chip {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0.25rem 0.55rem;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    text-overflow: clip;
+    overflow: visible;
+    border-radius: var(--nt-radius-sm);
+    line-height: 1.25;
+}
+
+.neoterra-choice-label {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.neoterra-strip .neoterra-choice-risk,
+.neoterra-strip .neoterra-choice-action {
+    flex: none;
+}
+
+.neoterra-strip .neoterra-choice-actions .menu_button {
+    width: auto;
+    margin: 0;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.74rem;
+}
+
+/* The "Choices (N)" toggle only exists on phones. */
+.neoterra-strip-toggle {
+    display: none !important;
+}
+
+@media (max-width: 720px) {
+    .neoterra-strip {
+        padding-inline: 0.25rem;
+    }
+
+    .neoterra-strip-toggle {
+        display: inline-flex !important;
+        align-self: flex-start;
+        width: auto;
+        margin: 0;
+        padding: 0.15rem 0.55rem;
+        font-size: 0.76rem;
+    }
+
+    .neoterra-strip-toggle::after {
+        content: ' \25B4';
+    }
+
+    .neoterra-strip[data-choices-open='false'] .neoterra-strip-toggle::after {
+        content: ' \25BE';
+    }
+
+    .neoterra-strip[data-choices-open='false'] .neoterra-choices-host {
+        display: none !important;
+    }
+
+    .neoterra-strip .neoterra-encounter-title {
+        font-size: 0.72rem;
+    }
+}
+
+/* ---------- HUD: "This turn" summary (routine deltas that no longer toast) ---------- */
+
+.neoterra-hud-turn-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.3rem;
+    color: var(--nt-text-muted);
+    font-size: 0.8rem;
+}
+
+.neoterra-hud-turn-toggle i {
+    width: 0.8rem;
+    font-size: 0.7rem;
+    color: var(--nt-accent);
+}
+
+.neoterra-hud-turn-list {
+    margin: 0.25rem 0 0;
+    padding: 0 0 0 1.5rem;
+    color: var(--nt-text);
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
+.neoterra-hud-turn-list[hidden] {
+    display: none;
+}
+
+.neoterra-hud-turn-list li + li {
+    margin-top: 0.15rem;
+}
+
+/* Phones: SillyTavern's own top-bar icons fill 375 px; the HUD already shows
+   the date and time, so the clock chip steps aside instead of clipping. */
+@media (max-width: 720px) {
+    .neoterra-clock-chip {
+        display: none !important;
+    }
+
+    /* SillyTavern's nine icons take ~338 px: the entry button fits beside them
+       only without its side margins. */
+    .neoterra-top-button {
+        width: 2.2rem;
+        margin: 0;
+    }
+}

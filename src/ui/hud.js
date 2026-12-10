@@ -17,10 +17,13 @@ import { selectOpenBeats } from '../state/selectors.js';
 import { buildPlayerSheet, escapeHtml as escapePlayerHtml } from './player-panel.js';
 import { buildSessionHomeView, escapeHtml } from './session-home.js';
 import { avatarStripMarkup, avatarMarkup } from './avatar.js';
+import { describeResource } from '../context/descriptors.js';
+import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
+import { renderTurnSummaryMarkup } from './turn-summary.js';
 
 const logger = createLogger('hud');
 
-/** Gameplay actions only. Non-gameplay surfaces belong in the Extensions drawer. */
+/** Links into the panel's tabs (the HUD is the glance view, the panel the deep view). */
 export const HUD_ACTIONS = Object.freeze([
     { id: 'map', label: 'Map', icon: 'fa-map' },
     { id: 'characters', label: 'Cast', icon: 'fa-users' },
@@ -28,6 +31,9 @@ export const HUD_ACTIONS = Object.freeze([
     { id: 'journal', label: 'Journal', icon: 'fa-book' },
     { id: 'newspaper', label: 'News', icon: 'fa-newspaper' },
 ]);
+
+/** Below this width the rail starts collapsed: it would cover the chat text. */
+export const HUD_ROOMY_WIDTH = 1280;
 
 /** Deterministic downtime actions; each advances one clock slot. */
 export const HUD_DOWNTIME_ACTIONS = Object.freeze([
@@ -106,6 +112,7 @@ export function buildHudView({
     registry = null,
     locations = null,
     settings = null,
+    turnSummary = null,
 } = {}) {
     const home = buildSessionHomeView({ state, season, registry, locations });
     if (!home) {
@@ -138,7 +145,16 @@ export function buildHudView({
             current: resource.current,
             max: resource.max,
             percent: resource.percent,
+            word: describeResource(resource, resource.id === 'willpower' ? 'willpower' : 'stamina'),
         })),
+        injuries: asArray(sheet?.injuries).filter(Boolean),
+        subScene: typeof state?.flags?.subScene?.place === 'string'
+            && state.flags.subScene.locationId === state?.scene?.locationId
+            ? state.flags.subScene.place
+            : null,
+        pending: readPendingOps(state).map((entry) => entry.summary ?? entry.op?.summary ?? 'A change').filter(Boolean),
+        leadCount: readOpenLeads(state).length,
+        itemCount: asArray(state?.flags?.inventory).length,
         corruption: sheet?.corruption
             ? {
                 label: sheet.corruption.label,
@@ -156,15 +172,21 @@ export function buildHudView({
         inCombat: home.inCombat,
         actions: HUD_ACTIONS.map((action) => ({ ...action })),
         downtimeActions: HUD_DOWNTIME_ACTIONS.map((action) => ({ ...action })),
+        // What the latest reply changed (routine deltas that no longer toast).
+        turnSummary: Array.isArray(turnSummary?.items) && turnSummary.items.length > 0
+            ? { key: turnSummary.key ?? null, items: turnSummary.items.map((item) => ({ ...item })) }
+            : null,
+        turnSummaryOpen: false,
     };
 }
 
 function renderMeter(resource) {
+    const word = resource.word ? ` · ${escapeHtml(resource.word)}` : '';
     return `
     <div class="neoterra-hud-meter" data-neoterra-hud-meter="${escapeHtml(resource.id)}">
         <div class="neoterra-hud-meter-head">
             <span>${escapeHtml(resource.label)}</span>
-            <span>${escapeHtml(resource.current)}/${escapeHtml(resource.max)}</span>
+            <span>${escapeHtml(resource.current)}/${escapeHtml(resource.max)}${word}</span>
         </div>
         <div class="neoterra-hud-meter-track" role="meter" aria-valuemin="0"
             aria-valuemax="${escapeHtml(resource.max)}" aria-valuenow="${escapeHtml(resource.current)}"
@@ -194,7 +216,7 @@ function renderCorruption(corruption) {
 
 function renderThreat(threat) {
     if (!threat) {
-        return '<p class="neoterra-hud-empty">No active threat.</p>';
+        return '';
     }
     const percent = clamp(threat.progress, 0, 100);
     return `
@@ -227,7 +249,7 @@ function renderPresent(present) {
 
 function renderBeat(beat) {
     if (!beat) {
-        return '<p class="neoterra-hud-empty">No open beat.</p>';
+        return '';
     }
     const deadline = beat.deadline?.label
         ? `<span class="neoterra-hud-deadline" data-neoterra-hud-deadline>${escapeHtml(beat.deadline.label)}</span>`
@@ -238,6 +260,40 @@ function renderBeat(beat) {
         ${beat.act ? `<span class="neoterra-hud-beat-act">${escapeHtml(beat.act)}</span>` : ''}
         ${deadline}
     </div>`;
+}
+
+function renderWaiting(pending) {
+    if (!Array.isArray(pending) || pending.length === 0) {
+        return '';
+    }
+    const label = pending.length === 1 ? '1 change waiting for you' : `${pending.length} changes waiting for you`;
+    return `
+    <button type="button" class="neoterra-hud-section neoterra-hud-waiting" data-neoterra-hud-action="waiting"
+        title="${escapeHtml(pending.join(' · '))}">
+        <h4>Waiting for you</h4>
+        <p>${escapeHtml(label)}: ${escapeHtml(pending[0])}${pending.length > 1 ? ' …' : ''}</p>
+        <p class="neoterra-hud-hint">Keep or set aside above the input.</p>
+    </button>`;
+}
+
+function renderThreads(view) {
+    const leads = Number(view.leadCount) || 0;
+    const items = Number(view.itemCount) || 0;
+    if (leads === 0 && items === 0) {
+        return '';
+    }
+    const parts = [];
+    if (leads > 0) {
+        parts.push(`<button type="button" class="neoterra-hud-count" data-neoterra-hud-action="journal:leads">${leads} open lead${leads === 1 ? '' : 's'}</button>`);
+    }
+    if (items > 0) {
+        parts.push(`<button type="button" class="neoterra-hud-count" data-neoterra-hud-action="player">${items} item${items === 1 ? '' : 's'}</button>`);
+    }
+    return `
+    <section class="neoterra-hud-section" aria-label="Threads">
+        <h4>Threads</h4>
+        <p class="neoterra-hud-counts">${parts.join('<span aria-hidden="true"> · </span>')}</p>
+    </section>`;
 }
 
 function renderActions(actions, kind = 'gameplay') {
@@ -284,34 +340,45 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
                 </div>
             </header>
 
-            <section class="neoterra-hud-section" aria-label="Location">
-                <h4>Location</h4>
+            ${renderWaiting(view.pending)}
+
+            <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="map"
+                aria-label="Where and when: open the map">
+                <h4>Where</h4>
                 <p class="neoterra-hud-location" data-neoterra-hud-location>
                     ${escapeHtml(view.location?.name ?? 'Unknown location')}
                 </p>
-            </section>
+                ${view.subScene ? `<p class="neoterra-hud-subscene">${escapeHtml(view.subScene)}</p>` : ''}
+            </button>
 
-            <section class="neoterra-hud-section" aria-label="Player meters">
-                <h4>Player</h4>
+            <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="player"
+                aria-label="Condition: open the player sheet">
+                <h4>Condition</h4>
                 <div class="neoterra-hud-meters">${view.resources.map(renderMeter).join('')}${renderCorruption(view.corruption)}</div>
-            </section>
+                ${(view.injuries ?? []).length > 0
+        ? `<p class="neoterra-hud-injuries">Injured: ${escapeHtml(view.injuries.join(', '))}</p>`
+        : ''}
+            </button>
 
-            <section class="neoterra-hud-section" aria-label="Threat">
-                <h4>Threat</h4>
-                ${renderThreat(view.threat)}
-            </section>
-
-            <section class="neoterra-hud-section" aria-label="Current beat">
-                <h4>Beat</h4>
-                ${renderBeat(view.beat)}
-            </section>
-
-            <section class="neoterra-hud-section" aria-label="Present cast">
-                <h4>Present</h4>
+            <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="characters"
+                aria-label="Here: open the cast">
+                <h4>Here</h4>
                 ${renderPresent(view.present)}
-            </section>
+            </button>
 
-            <nav class="neoterra-hud-actions" aria-label="Gameplay actions">
+            ${renderThreads(view)}
+
+            ${view.threat || view.beat ? `
+            <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="season"
+                aria-label="Story: open the story tab">
+                <h4>Story</h4>
+                ${renderThreat(view.threat)}
+                ${renderBeat(view.beat)}
+            </button>` : ''}
+
+            ${renderTurnSummaryMarkup(view.turnSummary, { open: view.turnSummaryOpen === true })}
+
+            <nav class="neoterra-hud-actions" aria-label="Open a panel tab">
                 ${renderActions(view.actions)}
             </nav>
 
@@ -338,6 +405,7 @@ export function mountHud({
     getSettings = null,
     onAction = null,
     onToggleCollapsed = null,
+    getTurnSummary = null,
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -349,6 +417,10 @@ export function mountHud({
         document.body.append(root);
     }
     const controller = new AbortController();
+    // Expanded by hand on a narrow window: stay expanded for this page.
+    let expandedByHand = false;
+    // The "This turn" list stays open across repaints once opened.
+    let turnSummaryOpen = false;
 
     const buildView = () => {
         let live = null;
@@ -365,7 +437,14 @@ export function mountHud({
             logger.debug('Could not read the settings for the HUD', error);
         }
         const neoterra = live?.chatMetadata?.neoterra ?? null;
+        let turnSummary = null;
+        try {
+            turnSummary = typeof getTurnSummary === 'function' ? getTurnSummary(live) : null;
+        } catch (error) {
+            logger.debug('Could not read the turn summary for the HUD', error);
+        }
         return buildHudView({
+            turnSummary,
             state: neoterra?.worldState ?? null,
             season: neoterra?.seasonDefinition ?? null,
             locations: neoterra?.locations ?? null,
@@ -389,7 +468,11 @@ export function mountHud({
         root.dataset.visible = 'true';
         root.className = 'neoterra-hud';
         root.dataset.mode = resolveHudMode({ width: window.innerWidth });
+        if (!expandedByHand && (window.innerWidth || HUD_ROOMY_WIDTH) < HUD_ROOMY_WIDTH) {
+            view.collapsed = true;
+        }
         root.dataset.collapsed = view.collapsed === true ? 'true' : 'false';
+        view.turnSummaryOpen = turnSummaryOpen;
         root.setAttribute('aria-label', 'Neo Terra session HUD');
         root.innerHTML = renderHudMarkup(view, { mode: root.dataset.mode });
         placeHud(root, root.dataset.mode);
@@ -416,8 +499,22 @@ export function mountHud({
     }
 
     root.addEventListener('click', (event) => {
+            const turnToggle = event.target.closest?.('[data-neoterra-hud-turn-toggle]');
+            if (turnToggle) {
+                turnSummaryOpen = turnToggle.getAttribute('aria-expanded') !== 'true';
+                turnToggle.setAttribute('aria-expanded', turnSummaryOpen ? 'true' : 'false');
+                const icon = turnToggle.querySelector('i');
+                icon?.classList?.toggle('fa-chevron-down', turnSummaryOpen);
+                icon?.classList?.toggle('fa-chevron-right', !turnSummaryOpen);
+                const list = root.querySelector('.neoterra-hud-turn-list');
+                if (list) {
+                    list.hidden = !turnSummaryOpen;
+                }
+                return;
+            }
             if (event.target.closest?.('[data-neoterra-hud-toggle]')) {
                 const collapsed = root.dataset.collapsed === 'true';
+                expandedByHand = collapsed;
                 root.dataset.collapsed = collapsed ? 'false' : 'true';
                 const inner = root.querySelector('.neoterra-hud-inner');
                 if (inner) {

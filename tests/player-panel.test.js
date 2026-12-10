@@ -120,3 +120,84 @@ test('renderPlayerPanelMarkup exposes live values and manual-edit controls', () 
 
     assert.match(renderPlayerPanelMarkup(null), /No player world is active/);
 });
+
+test('meters show the number and the condition word', () => {
+    const sheet = buildPlayerSheet({
+        state: customState({ player: { stamina: { current: 30, max: 100 }, willpower: { current: 6, max: 6 } } }),
+    });
+    assert.deepEqual(sheet.resources.map((resource) => [resource.id, resource.word]), [
+        ['stamina', 'worn down'],
+        ['willpower', 'steady'],
+    ]);
+    const markup = renderPlayerPanelMarkup(sheet);
+    assert.match(markup, /30\/100 · worn down/);
+    assert.match(markup, /6\/6 · steady/);
+});
+
+test('the sheet carries typed powers from the character record', () => {
+    const characterId = 's1dark.carol.bleeding-heart';
+    const state = customState({
+        characters: {
+            [characterId]: {
+                charId: characterId,
+                displayName: 'Carol',
+                formId: characterId,
+                powers: [
+                    { name: 'Knighting', description: 'Brainwashes a person into her Knight.', type: 'control', cost: 'willpower' },
+                    { name: '  ', description: 'dropped: no name' },
+                    'Gunfighter\'s grit',
+                ],
+            },
+        },
+        player: { identity: 'canon', characterId },
+    });
+    const sheet = buildPlayerSheet({ state });
+    assert.deepEqual(sheet.powers, [
+        { name: 'Knighting', description: 'Brainwashes a person into her Knight.', type: 'control', cost: 'willpower' },
+        { name: 'Gunfighter\'s grit', description: '', type: '', cost: '' },
+    ]);
+    const markup = renderPlayerPanelMarkup(sheet);
+    assert.match(markup, /data-neoterra-player-powers/);
+    assert.match(markup, /<h5>Powers<\/h5>/);
+    assert.match(markup, /neoterra-chip">control</);
+    assert.match(markup, /neoterra-chip">cost: willpower</);
+    assert.match(markup, /Brainwashes a person into her Knight\./);
+    assert.match(markup, /Gunfighter&#39;s grit/);
+});
+
+test('injuries and carried items get their own cards, newest item first', () => {
+    const sheet = buildPlayerSheet({
+        state: customState({
+            player: { injuries: ['Sprained wrist'] },
+            flags: {
+                inventory: [
+                    { name: 'Brass key', gainedTurn: 3 },
+                    { name: 'Old map', gainedTurn: 7 },
+                    { name: 'Burner phone', gainedTurn: 7 },
+                    { name: '' },
+                ],
+            },
+        }),
+    });
+    assert.deepEqual(sheet.injuries, ['Sprained wrist']);
+    assert.deepEqual(sheet.carrying, [
+        { name: 'Burner phone', gainedTurn: 7 },
+        { name: 'Old map', gainedTurn: 7 },
+        { name: 'Brass key', gainedTurn: 3 },
+    ]);
+    const markup = renderPlayerPanelMarkup(sheet);
+    assert.match(markup, /data-neoterra-player-injuries[\s\S]*Sprained wrist/);
+    assert.match(markup, /data-neoterra-player-carrying[\s\S]*Burner phone[\s\S]*turn 7[\s\S]*Brass key[\s\S]*turn 3/);
+    // The edit field for injuries still works.
+    assert.match(markup, /data-neoterra-player-input="injuries"\s+value="Sprained wrist"/);
+});
+
+test('powers, injuries and carrying have empty states', () => {
+    const sheet = buildPlayerSheet({ state: customState() });
+    assert.deepEqual(sheet.powers, []);
+    assert.deepEqual(sheet.carrying, []);
+    const markup = renderPlayerPanelMarkup(sheet);
+    assert.match(markup, /No powers recorded\./);
+    assert.match(markup, /No injuries\./);
+    assert.match(markup, /Carrying nothing of note\./);
+});

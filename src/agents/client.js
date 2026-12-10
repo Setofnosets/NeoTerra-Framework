@@ -147,6 +147,82 @@ export function extractJson(text) {
     };
 }
 
+function pathTokens(path) {
+    const tokens = [];
+    const pattern = /\.([^.[\]]+)|\[(\d+)\]/g;
+    let match;
+    while ((match = pattern.exec(String(path ?? ''))) !== null) {
+        tokens.push(match[1] !== undefined ? match[1] : Number(match[2]));
+    }
+    return tokens;
+}
+
+function schemaAt(schema, tokens) {
+    let node = schema;
+    for (const token of tokens) {
+        if (!node || typeof node !== 'object') return null;
+        node = typeof token === 'number' ? node.items : node.properties?.[token];
+    }
+    return node ?? null;
+}
+
+/**
+ * Keep what is valid in an agent reply instead of losing all of it to one bad
+ * field: trim strings over `maxLength`, and drop an invalid array entry (one
+ * tracker change, one op, one choice) when the array may lose it. Returns
+ * `{ ok, value, errors, salvaged }`; the input is not modified.
+ */
+export function salvageJsonValue(value, schema, { maxRounds = 4 } = {}) {
+    let working = JSON.parse(JSON.stringify(value ?? null));
+    let validation = validateJsonSchema(working, schema);
+    const salvaged = [];
+    for (let round = 0; round < maxRounds && !validation.ok; round += 1) {
+        let changed = false;
+        const dropped = new Set();
+        for (const error of validation.errors) {
+            const tokens = pathTokens(error.path);
+            const max = /^must be at most (\d+) characters$/.exec(error.message);
+            if (max) {
+                const parent = tokens.slice(0, -1).reduce((node, token) => node?.[token], working);
+                const key = tokens[tokens.length - 1];
+                if (parent && typeof parent[key] === 'string') {
+                    parent[key] = parent[key].slice(0, Number(max[1]));
+                    salvaged.push(`trimmed ${error.path}`);
+                    changed = true;
+                    continue;
+                }
+            }
+            // The deepest array entry that contains the error.
+            for (let cut = tokens.length - 1; cut >= 0; cut -= 1) {
+                if (typeof tokens[cut] !== 'number') continue;
+                const arrayPath = tokens.slice(0, cut);
+                const array = arrayPath.reduce((node, token) => node?.[token], working);
+                const arraySchema = schemaAt(schema, arrayPath);
+                const key = `${arrayPath.join('.')}#${tokens[cut]}`;
+                if (Array.isArray(array) && !dropped.has(key)
+                    && array.length - 1 >= (Number(arraySchema?.minItems) || 0)) {
+                    dropped.add(key);
+                    salvaged.push(`dropped ${error.path}`);
+                }
+                break;
+            }
+        }
+        // Remove dropped entries from the back so indices stay valid.
+        for (const key of [...dropped].sort((a, b) => Number(b.split('#')[1]) - Number(a.split('#')[1]))) {
+            const [arrayKey, index] = key.split('#');
+            const arrayPath = arrayKey === '' ? [] : arrayKey.split('.').map((token) => (/^\d+$/.test(token) ? Number(token) : token));
+            const array = arrayPath.reduce((node, token) => node?.[token], working);
+            if (Array.isArray(array)) {
+                array.splice(Number(index), 1);
+                changed = true;
+            }
+        }
+        if (!changed) break;
+        validation = validateJsonSchema(working, schema);
+    }
+    return { ok: validation.ok, value: working, errors: validation.errors, salvaged };
+}
+
 /**
  * Validate a value against the dependency-free JSON-schema subset used by
  * agent schemas. Unknown keywords are ignored; malformed schema shapes produce
@@ -256,6 +332,12 @@ export function createAgentClient(options = {}) {
             };
         }
         const validation = validateJsonSchema(parsed.value, schema);
+        if (!validation.ok) {
+            const salvage = salvageJsonValue(parsed.value, schema);
+            if (salvage.ok) {
+                return { ok: true, value: salvage.value, raw: parsed.raw, errors: [], error: null, salvaged: salvage.salvaged };
+            }
+        }
         return {
             ok: validation.ok,
             value: parsed.value,

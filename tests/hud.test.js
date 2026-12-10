@@ -188,3 +188,50 @@ test('the HUD stylesheet ships rail, sheet, and collapsed rules', () => {
     assert.match(css, /\.neoterra-hud-inner\[data-collapsed='true'\] \.neoterra-hud-body\s*\{[^}]*display:\s*none/);
     assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.neoterra-hud\s*\{/);
 });
+
+/* ---------------- glance view (phase 3 step 3) ---------------- */
+
+test('the HUD glance shows condition words, waiting changes, threads and the sub-scene', () => {
+    const view = buildHudView({
+        season,
+        turnSummary: { key: 'turn:7', items: [{ id: 'r', kind: 'relationship', text: 'Relationship: A & B · ally' }] },
+        state: worldState({
+            flags: {
+                subScene: { locationId: 'central-plaza', place: 'Maintenance tunnel', turn: 6 },
+                pendingOps: [{ id: 'op-1', summary: 'Go to Rust Yard', op: { kind: 'move' } }],
+                leads: [
+                    { id: 'a', title: 'A', status: 'open' },
+                    { id: 'b', title: 'B', status: 'resolved' },
+                ],
+                inventory: [{ name: 'Keycard' }],
+            },
+        }),
+    });
+    const stamina = view.resources.find((resource) => resource.id === 'stamina');
+    assert.equal(stamina.word, 'fresh');
+    assert.equal(view.subScene, 'Maintenance tunnel');
+    assert.deepEqual(view.pending, ['Go to Rust Yard']);
+    assert.equal(view.leadCount, 1);
+    assert.equal(view.itemCount, 1);
+
+    const html = renderHudMarkup(view);
+    const order = ['Waiting for you', '>Where<', '>Condition<', '>Here<', '>Threads<', '>Story<', 'This turn: 1 change<'];
+    const positions = order.map((label) => html.indexOf(label));
+    assert.ok(positions.every((position) => position > -1), JSON.stringify(positions));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'glance items keep the agreed order');
+    assert.match(html, /8\/10 · fresh/);
+    assert.match(html, /1 open lead</);
+    assert.match(html, /data-neoterra-hud-action="journal:leads"/);
+    assert.match(html, /data-neoterra-hud-action="waiting"/);
+});
+
+test('an empty glance hides waiting, threads and a stale sub-scene', () => {
+    const view = buildHudView({
+        season,
+        state: worldState({ flags: { subScene: { locationId: 'elsewhere', place: 'Old room' } } }),
+    });
+    assert.equal(view.subScene, null);
+    const html = renderHudMarkup(view);
+    assert.doesNotMatch(html, /Waiting for you/);
+    assert.doesNotMatch(html, />Threads</);
+});

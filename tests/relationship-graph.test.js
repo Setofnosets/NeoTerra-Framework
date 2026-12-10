@@ -11,7 +11,7 @@ import {
     renderRelationshipGraphSvg,
     renderRelationshipsMarkup,
 } from '../src/ui/relationships.js';
-import { SHELL_TABS } from '../src/core/constants.js';
+import { SHELL_TABS, SHELL_TAB_ALIASES } from '../src/core/constants.js';
 
 function character(id, overrides = {}) {
     return {
@@ -363,8 +363,8 @@ test('registry sides outside the legacy set are normalized and filterable', () =
     assert.equal(buildRelationshipGraph({ state, filters: { side: 'vigilante' } }).edges.length, 1);
 });
 
-test('the Relations tab sits between Characters and Player', () => {
+test('Relations is a view inside Cast, not a tab of its own', () => {
     const ids = SHELL_TABS.map((tab) => tab.id);
-    assert.equal(ids.indexOf('relations'), ids.indexOf('characters') + 1);
-    assert.ok(ids.indexOf('relations') < ids.indexOf('player'));
+    assert.equal(ids.includes('relations'), false);
+    assert.equal(SHELL_TAB_ALIASES.relations, 'characters');
 });

@@ -10,6 +10,7 @@ import {
     EXTENSION_NAME,
     EXTENSION_VERSION,
     SHELL_TABS,
+    SHELL_TAB_ALIASES,
     UI_IDS,
 } from '../core/constants.js';
 import { bus, EVENTS } from '../core/events.js';
@@ -28,7 +29,8 @@ import {
     refreshSettingsPanel,
     revealSettingsPanel,
 } from './settings.js';
-import { disposeMapPanel, disposeNewspaperReader, loadMapSources, mountMapPanel, openNewspaperFromPanel } from './map-panel.js';
+import { disposeMapPanel, disposeNewspaperReader, loadMapSources, mountMapPanel } from './map-panel.js';
+import { mountNewspaperInline } from './newspaper.js';
 import { disposeCodex, mountCodex } from './codex.js';
 import { loadCodexData, loadCardExemplars, resolveCodexRegistry } from './codex-data.js';
 import { mountRelationships } from './relationships.js';
@@ -40,10 +42,19 @@ import {
 } from './player-panel.js';
 import { mountHud, disposeHud } from './hud.js';
 import { createWindowManager } from './window-manager.js';
-import { mountJournal } from './journal.js';
+import { mountJournal, resolveJournalOpenView } from './journal.js';
 import { mountCommandPalette } from './command-palette.js';
 import { mountTurnStatus } from './turn-status.js';
-import { buildArrivalToast, buildErrorToasts, diffWorldState, mountToasts } from './toasts.js';
+import {
+    buildArrivalToast,
+    buildContinuityToasts,
+    buildErrorToasts,
+    buildOpsToasts,
+    diffWorldState,
+    mountToasts,
+    splitToasts,
+} from './toasts.js';
+import { emptyTurnSummary, updateTurnSummary } from './turn-summary.js';
 import { downloadJson } from './download.js';
 import { buildArrivalSummary, writeArrivalIntro } from './arrival-summary.js';
 import { isDomainTabVisible, resolveActiveTab, resolveVisibleTabs } from './tab-visibility.js';
@@ -115,7 +126,8 @@ import {
     surrenderEncounterCombat,
 } from './encounter-bar.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
-import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
+import { resolvePendingOp } from '../agents/tracker-ops.js';
 import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
 import { applyWorldEvents } from '../state/reducer.js';
 import { validateWorldState } from '../state/world-state.js';
@@ -158,12 +170,16 @@ const TAB_PLACEHOLDERS = Object.freeze({
         body: 'The city map, districts, and travel controls will appear here.',
     },
     characters: {
-        title: 'Characters',
+        title: 'Cast',
         body: 'The character codex and live cast will appear here.',
     },
-    relations: {
-        title: 'Relations',
-        body: 'The relationship graph will appear here.',
+    journal: {
+        title: 'Journal',
+        body: 'The story so far.',
+    },
+    newspaper: {
+        title: 'News',
+        body: 'The in-world newspaper.',
     },
     domain: {
         title: 'Domain',
@@ -180,14 +196,20 @@ const TAB_PLACEHOLDERS = Object.freeze({
 });
 
 /** Tabs whose panel is a live mountable component instead of a placeholder. */
-const LIVE_PANELS = new Set(['season', 'map', 'characters', 'relations', 'domain', 'player', 'settings']);
+const LIVE_PANELS = new Set(['season', 'map', 'characters', 'domain', 'player', 'journal', 'newspaper']);
 
 /**
- * Gameplay surfaces that live in floating windows instead of the modal shell.
- * They stay in `SHELL_TABS` for slash-command and last-tab compatibility, but
- * the shell nav renders only the remaining tabs.
+ * Surfaces that still open as floating windows. Since phase 3 every gameplay
+ * surface is a tab of the one panel; only the agent log (a debug tool) keeps
+ * its own window.
  */
-const WINDOW_TABS = new Set(['map', 'characters', 'relations', 'journal', 'log']);
+const WINDOW_TABS = new Set(['log']);
+
+/** Map an older or alias tab id onto a panel tab ('settings' stays as is). */
+export function canonicalTab(tabId) {
+    const id = String(tabId ?? '').trim().toLowerCase();
+    return SHELL_TAB_ALIASES[id] ?? id;
+}
 
 const WINDOW_SPECS = Object.freeze({
     map: { title: 'City Map', initial: { x: 96, y: 64, width: 1100, height: 680 } },
@@ -276,6 +298,7 @@ function startWorldTimeline(context) {
             void (async () => {
                 await cancelBackgroundWork('edit');
                 worldTimeline?.revertLast('edit');
+                resetTurnSummary();
                 void enqueueAssistantTurn(message, index, live);
             })();
         }
@@ -311,6 +334,8 @@ function stopWorldTimeline() {
 /** The world was rebuilt from the timeline (swipe/delete/edit): repaint. */
 function handleWorldRollback(reason) {
     const live = refreshContext();
+    // The summary described a reply that was swiped, deleted or edited away.
+    turnSummary = emptyTurnSummary();
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'rollback', cause: reason });
     try {
         mapRuntime?.panelRef?.refresh?.();
@@ -345,7 +370,7 @@ function refreshContext() {
 
 /** Last shell surface used in this chat, when it is still a known tab. */
 export function readLastTab(context) {
-    const stored = context?.chatMetadata?.neoterra?.ui?.lastTab;
+    const stored = canonicalTab(context?.chatMetadata?.neoterra?.ui?.lastTab);
     return SHELL_TABS.some((tab) => tab.id === stored) ? stored : null;
 }
 
@@ -394,31 +419,34 @@ function shellMarkup() {
             <p class="neoterra-placeholder" ${live ? 'hidden' : ''}>${placeholder.body}</p>
             ${tab.id === 'map' ? '<div class="neoterra-map-host" data-neoterra-map-host></div>' : ''}
             ${tab.id === 'season' ? '<div class="neoterra-season-host" data-neoterra-season-host></div>' : ''}
-            ${tab.id === 'characters' ? '<div class="neoterra-codex-host" data-neoterra-codex-host></div>' : ''}
-            ${tab.id === 'relations' ? '<div class="neoterra-relations-host" data-neoterra-relations-host></div>' : ''}
+            ${tab.id === 'characters' ? `
+            <div class="neoterra-cast-views" role="group" aria-label="Cast view">
+                <button type="button" class="neoterra-cast-view" data-neoterra-cast-view="people" aria-pressed="true">People</button>
+                <button type="button" class="neoterra-cast-view" data-neoterra-cast-view="relations" aria-pressed="false">Relations</button>
+            </div>
+            <div class="neoterra-codex-host" data-neoterra-codex-host></div>
+            <div class="neoterra-relations-host" data-neoterra-relations-host hidden></div>` : ''}
+            ${tab.id === 'journal' ? '<div class="neoterra-journal-host" data-neoterra-journal-host></div>' : ''}
+            ${tab.id === 'newspaper' ? '<div class="neoterra-news-host" data-neoterra-news-host></div>' : ''}
             ${tab.id === 'domain' ? '<div class="neoterra-domain-host" data-neoterra-domain-host></div>' : ''}
             ${tab.id === 'player' ? '<div class="neoterra-player-host" data-neoterra-player-host></div>' : ''}
-            ${tab.id === 'settings' ? `
-            <div class="neoterra-settings-tab">
-                <p class="neoterra-hint">Neo Terra settings live in SillyTavern's <strong>Extensions</strong>
-                    drawer (the plug icon), collapsed under <strong>Neo Terra Framework</strong>.
-                    Use the button to close this window, open the drawer, and scroll to the panel.</p>
-                <button type="button" class="menu_button" data-neoterra-open-settings>Open settings panel</button>
-                <p class="neoterra-status" role="status" aria-live="polite" data-neoterra-settings-status hidden></p>
-            </div>` : ''}
+            ${tab.id === 'season' ? '<p class="neoterra-status" role="status" aria-live="polite" data-neoterra-settings-status hidden></p>' : ''}
         </section>`;
     }).join('');
 
     return `
     <div id="${UI_IDS.ROOT}" class="neoterra-root" data-active-tab="${activeTab}" hidden>
-        <div class="neoterra-backdrop" data-neoterra-close></div>
-        <section id="${UI_IDS.SHELL}" class="neoterra-shell" role="dialog" aria-modal="true"
+        <section id="${UI_IDS.SHELL}" class="neoterra-shell" role="dialog" aria-modal="false"
             aria-labelledby="neoterra-shell-title">
             <header class="neoterra-shell-header">
                 <div>
                     <h2 id="neoterra-shell-title" class="neoterra-shell-title">${EXTENSION_NAME}</h2>
                     <span class="neoterra-version">v${EXTENSION_VERSION}</span>
                 </div>
+                <button type="button" class="neoterra-icon-button menu_button" data-neoterra-open-settings
+                    title="Settings" aria-label="Open Neo Terra settings">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
                 <button type="button" class="neoterra-close menu_button" data-neoterra-close
                     title="Close Neo Terra" aria-label="Close Neo Terra">
                     <i class="fa-solid fa-xmark"></i>
@@ -594,6 +622,11 @@ function mountShell() {
             setActiveTab(tab);
             return;
         }
+        const castViewButton = event.target.closest?.('[data-neoterra-cast-view]');
+        if (castViewButton) {
+            setCastView(castViewButton.dataset.neoterraCastView);
+            return;
+        }
         if (event.target.closest?.('[data-neoterra-open-settings]')) {
             openSettingsPanel();
             return;
@@ -611,6 +644,7 @@ function mountShell() {
         playerPanel?.refresh?.();
         sessionHomePanel?.refresh?.();
         journalPanel?.refresh?.();
+        newsTab?.refresh?.();
         refreshHud();
     });
     const offSettingsRefresh = bus.on(EVENTS.SETTINGS_CHANGED, (event) => {
@@ -634,7 +668,9 @@ function mountShell() {
             closeShell();
             return;
         }
-        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        // Arrow keys move between tabs only from the tab bar: the map, the
+        // codex and the journal live in this panel now and use arrows too.
+        if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && event.target.closest?.('[role="tab"]')) {
             const tabs = [...root.querySelectorAll('[role="tab"]:not([hidden])')];
             const index = tabs.findIndex(element => element.dataset.neoterraTab === activeTab);
             if (index === -1) {
@@ -731,7 +767,7 @@ async function handleSeasonEntered(result) {
             const report = await runtime.initiative.runArchitect();
             if (report?.ran === true && chatStillCurrent(seedChatId)) {
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'architect' });
-                ensureToasts().push([{
+                notify([{
                     id: 'architect:season-start',
                     type: 'event',
                     title: 'Architect',
@@ -986,6 +1022,7 @@ function refreshHud(context = null) {
             }
         },
         onAction: (action) => handleHudAction(action),
+        getTurnSummary: (requested) => currentTurnSummary(requested),
         onToggleCollapsed: (collapsed) => {
             const current = refreshContext() ?? ctx;
             try {
@@ -1007,33 +1044,37 @@ function handleHudAction(action) {
         void performDowntime(action.slice('downtime:'.length));
         return;
     }
-    if (action === 'map' || action === 'characters') {
-        openWindowTab(action);
+    if (action === 'settings') {
+        openSettingsPanel();
         return;
     }
-    if (action === 'player') {
-        openShell(action);
+    if (action === 'waiting') {
+        // The Keep / Set aside buttons sit above the input.
+        closeShell();
+        const host = document.getElementById('neoterra-confirm-host');
+        host?.scrollIntoView?.({ block: 'nearest' });
+        host?.querySelector?.('button')?.focus?.();
         return;
     }
-    if (action === 'newspaper') {
-        openWindowTab('map');
-        // The map mount is async and the reader control only exists when an
-        // edition is present; retry briefly instead of clicking a stale node.
-        let attempts = 0;
-        const openReader = () => {
-            if (openNewspaperFromPanel()) {
-                return;
-            }
-            attempts += 1;
-            if (attempts < 8) {
-                setTimeout(openReader, 250);
-            }
-        };
-        setTimeout(openReader, 250);
+    if (action === 'journal:leads') {
+        // The open-lead count lands on the Journal's Leads view.
+        pendingJournalView = 'leads';
+        if (isShellOpen() && getActiveTab() === 'journal' && journalPanel?.setView) {
+            journalPanel.setView('leads');
+            pendingJournalView = null;
+        } else {
+            openShell('journal');
+        }
         return;
     }
-    if (action === 'journal') {
-        openWindowTab('journal');
+    const tab = canonicalTab(action);
+    if (SHELL_TABS.some((entry) => entry.id === tab)) {
+        // The HUD is the glance view; every item opens its panel tab.
+        if (isShellOpen() && getActiveTab() === tab) {
+            closeShell();
+        } else {
+            openShell(tab);
+        }
     }
 }
 
@@ -1089,6 +1130,10 @@ function handlePaletteAction(action) {
         void startNewTimeline();
         return;
     }
+    if (action.id === 'settings') {
+        openSettingsPanel();
+        return;
+    }
     if (action.command) {
         closeShell();
         sendChoiceText(action.command);
@@ -1105,7 +1150,7 @@ async function performDowntime(actionId) {
     const before = snapshotWorldState(runtime.store.get());
     const result = await runtime.downtime.perform(actionId);
     if (!result?.ok) {
-        ensureToasts().push([{
+        notify([{
             id: `downtime-error:${actionId}`,
             type: 'error',
             title: 'Downtime',
@@ -1117,7 +1162,7 @@ async function performDowntime(actionId) {
         return result;
     }
     try {
-        ensureToasts().push([
+        notify([
             {
                 id: `downtime:${actionId}:${result.turn ?? ''}`,
                 type: 'downtime',
@@ -1126,7 +1171,7 @@ async function performDowntime(actionId) {
                 tone: 'info',
             },
             ...diffWorldState(before, runtime.store.get()),
-        ]);
+        ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
     }
@@ -1236,7 +1281,12 @@ function windowDisposeFor(tabId) {
 
 /** Open Map, Codex, or Relations over the chat; the shell stays closed. */
 export function openWindowTab(tabId) {
-    if (!WINDOW_TABS.has(tabId) || !hasDom()) {
+    if (!hasDom()) {
+        return null;
+    }
+    if (!WINDOW_TABS.has(tabId)) {
+        // Map, Cast, Journal and News are panel tabs now.
+        openShell(tabId);
         return null;
     }
     // A window over a full-screen modal is unreachable, so the shell closes
@@ -1927,6 +1977,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         return { ok: false, reason: 'chat-changed' };
     }
     const beforeTravel = snapshotWorldState(runtime.store.get());
+    const travelSummaryKey = `travel:${to}:${beforeTravel?.meta?.turn ?? ''}`;
     // Post the player's action line first so the move (and everything the
     // travel agents write) is anchored to it: deleting the line undoes the trip.
     const destination = runtime.store.get()?.locations?.[to]?.name ?? to;
@@ -1940,13 +1991,27 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     }
     if (!result.ok) {
         logger.info('Travel rejected', { reason: result.reason, message: result.message });
+        // Never refuse silently: say why (a fight still on, an uncharted place).
+        try {
+            notify([{
+                id: `travel-refused:${result.reason}:${to}`,
+                type: 'travel',
+                title: 'Cannot travel',
+                message: result.reason === 'in-combat'
+                    ? 'You are still in a fight. End combat first (above the input).'
+                    : (result.message ?? 'That trip is not possible right now.'),
+                tone: 'warning',
+            }]);
+        } catch (error) {
+            logger.debug('Could not show the travel refusal', error);
+        }
         bus.emit(EVENTS.MAP_UPDATED, { travel: result });
         return { ok: false, reason: result.reason ?? 'rejected', result };
     }
         // Arrivals/departures from the Cast Director are surfaced once per
         // travel; the toast stack dedupes ids across later repaints.
         try {
-            ensureToasts().push(diffWorldState(beforeTravel, runtime.store.get()));
+            notify(diffWorldState(beforeTravel, runtime.store.get()), { key: travelSummaryKey, carry: true });
         } catch (error) {
             logger.debug('Could not build travel toasts', error);
         }
@@ -1982,7 +2047,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
                 : null;
             if (summary && settingsNow?.map?.arrivalFeedback !== false) {
                 try {
-                    ensureToasts().push([buildArrivalToast(summary, { mapStayedOpen: !shouldClose })]);
+                    notify([buildArrivalToast(summary, { mapStayedOpen: !shouldClose })], { key: travelSummaryKey, carry: true });
                 } catch (error) {
                     logger.debug('Could not show the arrival toast', error);
                 }
@@ -2234,7 +2299,7 @@ async function mountCodexPanelComponent(context, host = document.querySelector('
                         }
                     }
                 }
-                ensureToasts().push(toasts);
+                notify(toasts);
             },
             creatorData: { factions, locations, districts },
             loadExemplars: () => loadCardExemplars({
@@ -2333,14 +2398,81 @@ async function mountRelationsPanelComponent(context, host = document.querySelect
 
 let journalPanel = null;
 let mountedJournalChatId = null;
+/** A view the next Journal mount or refresh should land on ('leads'). */
+let pendingJournalView = null;
 
 function disposeJournalPanel() {
     journalPanel?.dispose?.();
     journalPanel = null;
     mountedJournalChatId = null;
+    disposeNewsTab();
 }
 
-async function mountJournalPanelComponent(context, host = null) {
+/* Cast tab: People (the codex) or Relations (the graph). */
+let castView = 'people';
+
+function applyCastView(root = document.getElementById(UI_IDS.ROOT)) {
+    if (!root) return;
+    const relations = castView === 'relations';
+    for (const button of root.querySelectorAll('[data-neoterra-cast-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.neoterraCastView === castView));
+    }
+    const codexHost = root.querySelector('[data-neoterra-codex-host]');
+    const relationsHost = root.querySelector('[data-neoterra-relations-host]');
+    if (codexHost) codexHost.hidden = relations;
+    if (relationsHost) relationsHost.hidden = !relations;
+    if (relations) void mountRelationsPanelForActiveChat();
+    else void mountCodexPanelForActiveChat();
+}
+
+function setCastView(view) {
+    castView = view === 'relations' ? 'relations' : 'people';
+    applyCastView();
+}
+
+async function mountJournalTab({ opening = false } = {}) {
+    const host = document.querySelector('[data-neoterra-journal-host]');
+    return mountJournalPanelComponent(refreshContext() ?? ctx, host, { opening });
+}
+
+let newsTab = null;
+let newsTabChatId = null;
+
+function disposeNewsTab() {
+    newsTab?.dispose?.();
+    newsTab = null;
+    newsTabChatId = null;
+}
+
+function mountNewsTab() {
+    const host = document.querySelector('[data-neoterra-news-host]');
+    if (!host) return null;
+    const live = refreshContext() ?? ctx;
+    const chatId = currentChatId(live);
+    if (newsTab && newsTabChatId === chatId) {
+        newsTab.refresh();
+        return newsTab;
+    }
+    disposeNewsTab();
+    newsTabChatId = chatId;
+    newsTab = mountNewspaperInline({
+        root: host,
+        getState: () => liveWorldState(),
+        getSettings: () => getSettings(refreshContext() ?? ctx),
+    });
+    return newsTab;
+}
+
+/** After a runtime reset: rebuild whichever of Relations, Journal, News is showing. */
+function remountSecondaryTabs() {
+    if (!isShellOpen()) return;
+    const tab = getActiveTab();
+    if (tab === 'characters' && castView === 'relations') void mountRelationsPanelForActiveChat();
+    if (tab === 'journal') void mountJournalTab();
+    if (tab === 'newspaper') mountNewsTab();
+}
+
+async function mountJournalPanelComponent(context, host = null, { opening = false } = {}) {
     if (!hasDom()) {
         return null;
     }
@@ -2352,18 +2484,33 @@ async function mountJournalPanelComponent(context, host = null) {
         disposeJournalPanel();
     }
     mountedJournalChatId = chatId;
+    const requestedView = pendingJournalView;
+    pendingJournalView = null;
     if (journalPanel) {
-        journalPanel.refresh();
+        // Only the leads link lands on Leads; a plain open starts on Timeline.
+        const view = resolveJournalOpenView({
+            requested: requestedView,
+            current: journalPanel.getView?.() ?? null,
+            opening,
+        });
+        if (journalPanel.setView && view !== journalPanel.getView?.()) {
+            journalPanel.setView(view);
+        } else {
+            journalPanel.refresh();
+        }
         return journalPanel;
     }
     try {
         journalPanel = mountJournal({
             root: host,
+            initialView: resolveJournalOpenView({ requested: requestedView, opening: true }),
             getState: () => liveWorldState(),
             getSeason: () => currentSeasonDefinition(),
             onClose: () => {
                 if (windowManager?.isOpen('journal')) {
                     windowManager.close('journal');
+                } else {
+                    closeShell();
                 }
             },
         });
@@ -2600,6 +2747,13 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
     if (isShellOpen() && getActiveTab() === 'player') {
         void mountPlayerPanelForActiveChat();
     }
+    if (isShellOpen() && getActiveTab() === 'map') {
+        void mountMapPanelForActiveChat();
+    }
+    if (isShellOpen() && getActiveTab() === 'characters' && !keepCodex) {
+        applyCastView();
+    }
+    remountSecondaryTabs();
     void refreshInteractionUi(context ?? refreshContext());
 }
 
@@ -2612,44 +2766,14 @@ let interactionSubscription = null;
 let choicesBar = null;
 let encounterBar = null;
 
+/** Encounter / combat actions: the second section of the interaction strip. */
 function ensureEncounterHost() {
-    let host = document.getElementById('neoterra-encounter-host');
-    if (host) {
-        return host;
-    }
-    host = document.createElement('div');
-    host.id = 'neoterra-encounter-host';
-    host.className = 'neoterra-encounter-host';
-    const form = document.getElementById('send_form');
-    if (form) {
-        // Directly above the CYOA host (and therefore above the input).
-        const choicesHost = document.getElementById('neoterra-choices-host');
-        if (choicesHost?.parentNode === form) {
-            form.insertBefore(host, choicesHost);
-        } else {
-            form.prepend(host);
-        }
-    } else {
-        document.body.append(host);
-    }
-    return host;
+    return ensureStripSection('encounter');
 }
 
+/** Choices: the last section of the interaction strip. */
 function ensureChoicesHost() {
-    let host = document.getElementById('neoterra-choices-host');
-    if (host) {
-        return host;
-    }
-    host = document.createElement('div');
-    host.id = 'neoterra-choices-host';
-    host.className = 'neoterra-choices-host';
-    const form = document.getElementById('send_form');
-    if (form) {
-        form.prepend(host);
-    } else {
-        document.body.append(host);
-    }
-    return host;
+    return ensureStripSection('choices');
 }
 
 function ensureEndingHost() {
@@ -2694,9 +2818,9 @@ function showChoiceRouteStatus(message, tone = 'warning') {
         return;
     }
     try {
-        ensureToasts().push([{
+        notify([{
             id: `choice-route:${text}`,
-            type: 'event',
+            type: 'choice',
             title: 'Choice',
             message: text,
             tone,
@@ -3176,6 +3300,16 @@ async function runEncounterCheck(runtime, live, approach, encounter, { state: st
         throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
     }
     runtime.store.replace(next);
+    // The outcome toasts once; its routine side effects (standing, costs) wait
+    // in the summary for the reply that narrates them.
+    try {
+        notify(diffWorldState(current, next), {
+            key: `check:${check.record.key ?? 'encounter'}:${approach}`,
+            carry: true,
+        });
+    } catch (error) {
+        logger.debug('Could not show the encounter outcome', error);
+    }
     const key = buildSceneKey('check', runtime.chatId, check.record.key ?? 'encounter', approach);
     const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
     message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
@@ -3338,6 +3472,7 @@ async function refreshInteractionUi(context = null) {
     }
     paintEncounterBar(runtime, live);
     paintConfirmations(runtime, live);
+    syncStrip();
     return runtime;
 }
 
@@ -3358,6 +3493,23 @@ function paintConfirmations(runtime, live) {
     } catch (error) {
         logger.debug('Could not refresh the confirmation bar', error);
     }
+}
+
+/** The player's own words that this reply answers (empty for an action line). */
+function playerMessageBefore(messages, messageIndex) {
+    if (!Array.isArray(messages) || !Number.isInteger(messageIndex)) {
+        return '';
+    }
+    for (let index = messageIndex - 1; index >= 0; index -= 1) {
+        const entry = messages[index];
+        if (entry?.is_user !== true) {
+            if (entry?.extra?.neoterra?.context === true || entry?.is_system === true) continue;
+            return '';
+        }
+        if (entry?.extra?.neoterra?.action) continue;
+        return typeof entry.mes === 'string' ? entry.mes : '';
+    }
+    return '';
 }
 
 function recentMessagesBefore(messages, messageIndex) {
@@ -3388,6 +3540,52 @@ let toastStack = null;
 // Keyed by toast id so each Play-as toast downloads its own card, even when
 // several are on screen.
 let pendingPlayerCards = new Map();
+// The HUD's "This turn" summary (routine deltas) and the ids of once-only
+// attention toasts (held changes, leads, items, outcomes) already shown.
+let turnSummary = emptyTurnSummary();
+let shownOnceToasts = new Set();
+
+/**
+ * The one way UI code raises toasts. Attention and discovery toast; routine
+ * deltas go to the "This turn" summary. `key` names the turn they belong to:
+ * a new key replaces the summary, none appends. `carry` merges the summary
+ * into the next turn (an encounter check or a trip the reply narrates).
+ */
+function notify(toasts = [], { key = null, carry = false } = {}) {
+    const { attention, routine } = splitToasts(toasts, { seen: shownOnceToasts });
+    if (attention.length > 0) {
+        ensureToasts()?.push(attention);
+    }
+    if (routine.length > 0 || key !== null) {
+        const chatId = currentChatId(refreshContext() ?? ctx) ?? null;
+        turnSummary = updateTurnSummary(turnSummary, routine, { key, chatId, carry });
+        try {
+            hudPanel?.refresh?.();
+        } catch (error) {
+            logger.debug('Could not repaint the HUD summary', error);
+        }
+    }
+    return { attention, routine };
+}
+
+/** Forget the summary (chat switch, swipe, delete, edit: it would lie). */
+function resetTurnSummary({ chat = false } = {}) {
+    turnSummary = emptyTurnSummary();
+    if (chat) {
+        shownOnceToasts = new Set();
+    }
+    try {
+        hudPanel?.refresh?.();
+    } catch (error) {
+        logger.debug('Could not repaint the HUD after a summary reset', error);
+    }
+}
+
+/** The summary for the open chat only. */
+function currentTurnSummary(context = null) {
+    const chatId = currentChatId(context ?? refreshContext() ?? ctx) ?? null;
+    return turnSummary.chatId === null || turnSummary.chatId === chatId ? turnSummary : null;
+}
 
 /** JSON-safe snapshot; WorldState is plain data, so this is cheap and exact. */
 function snapshotWorldState(state) {
@@ -3547,6 +3745,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 getSettings: () => getSettings(live),
                 message: typeof message?.mes === 'string' ? message.mes : '',
                 recentMessages: recentMessagesBefore(messages, messageIndex),
+                playerMessage: playerMessageBefore(messages, messageIndex),
                 tickTurns: 1,
                 // An opening or an arrival was already timed by the action
                 // that produced it; its narration costs no extra time.
@@ -3599,12 +3798,12 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         // a repeated MAP_UPDATED cannot repeat a line.
         try {
             const extra = buildContinuityToasts(turnResult?.auditor, turnResult?.turn);
-            ensureToasts().push([
+            notify([
                 ...diffWorldState(beforeState, runtime.store.get()),
                 ...extra,
                 ...buildOpsToasts(turnResult?.tracker?.ops, beforeState, turnResult?.turn),
                 ...buildErrorToasts(turnResult?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
-            ]);
+            ], { key: `turn:${messageIndex}` });
         } catch (error) {
             logger.debug('Could not build state-delta toasts', error);
         }
@@ -3716,9 +3915,9 @@ function noticeAgentProfilesOnce(live) {
         }
         agentProfileNoticeShown = true;
         const names = waiting.map((id) => AGENT_LABELS_SHORT[id] ?? id);
-        ensureToasts().push([{
+        notify([{
             id: 'agent-profile-notice',
-            type: 'event',
+            type: 'notice',
             title: 'Agents',
             message: `Off until an agent connection profile is set: ${names.join(', ')}. `
                 + 'Choose one under Extensions → Neo Terra → Agents.',
@@ -3728,43 +3927,6 @@ function noticeAgentProfilesOnce(live) {
     } catch (error) {
         logger.debug('Could not build the agent profile notice', error);
     }
-}
-
-/** Continuity findings become one toast, as they did inline. */
-/** Leads, items and held changes the tracker read from the reply. */
-function buildOpsToasts(report, before, turn) {
-    if (!report || report.ok !== true) {
-        return [];
-    }
-    const toasts = [];
-    for (const op of report.applied ?? []) {
-        if (op.kind === 'lead' || op.kind === 'item' || (op.kind === 'move' && op.place)) {
-            const message = describeOp(op, before);
-            toasts.push({ id: `op:${turn ?? ''}:${message}`, type: op.kind, title: op.kind === 'lead' ? 'Journal' : 'Scene', message, tone: 'info' });
-        }
-    }
-    for (const entry of report.pending ?? []) {
-        toasts.push({ id: `op-pending:${entry.id}`, type: 'confirm', title: 'Confirm?', message: `${entry.summary} — keep or set aside above the input.`, tone: 'warning' });
-    }
-    return toasts;
-}
-
-function buildContinuityToasts(report, turn) {
-    const findingCount = Array.isArray(report?.findings) ? report.findings.length : 0;
-    if (report?.ran !== true || findingCount === 0) {
-        return [];
-    }
-    const summary = report?.summary ?? null;
-    return [{
-        id: `continuity:${turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
-        type: 'continuity',
-        title: 'Continuity',
-        message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
-            (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
-            (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
-        tone: summary?.errors ? 'warning' : 'info',
-        href: '#neoterra-agent-log',
-    }];
 }
 
 function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
@@ -3797,11 +3959,11 @@ function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
             return report;
         }
         try {
-            ensureToasts().push([
+            notify([
                 ...diffWorldState(before, runtime.store.get()),
                 ...buildContinuityToasts(report?.auditor, runtime.store.get()?.meta?.turn),
                 ...buildErrorToasts(report?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
-            ]);
+            ], { key: `turn:${messageIndex}` });
         } catch (error) {
             logger.debug('Could not build background toasts', error);
         }
@@ -3914,26 +4076,18 @@ function unsubscribeSceneRendering() {
  * A missing host is reported inside the still-open tab; a late failure
  * re-opens the shell so the status stays visible.
  */
-function openSettingsPanel() {
+function openSettingsPanel(tab = null) {
     const live = refreshContext();
-    const drawerPresent = Boolean(document.getElementById('rm_extensions_block'));
-    const panelPresent = Boolean(document.getElementById(UI_IDS.SETTINGS_PANEL));
-    if (!drawerPresent || !panelPresent) {
-        failSettingsReveal({ drawerPresent, panelPresent });
+    const result = revealSettingsPanel({ ctx: live, tab });
+    if (!result.ok) {
+        failSettingsReveal();
         return;
     }
     closeShell();
-    const result = revealSettingsPanel({ ctx: live });
-    if (!result.ok) {
-        openShell('settings');
-        failSettingsReveal({ drawerPresent, panelPresent });
-        return;
-    }
-    globalThis.toastr?.info?.('Neo Terra settings are open in the Extensions drawer.');
 }
 
-function failSettingsReveal({ drawerPresent, panelPresent }) {
-    const reason = describeMissingSettingsHost({ drawerPresent, panelPresent });
+function failSettingsReveal() {
+    const reason = describeMissingSettingsHost();
     logger.warn(reason);
     setSettingsStatus(reason, 'error');
 }
@@ -3961,12 +4115,20 @@ export function getActiveTab() {
 }
 
 export function setActiveTab(tabId) {
-    // Map, Codex, Relations, and Journal live in floating windows; the shell
-    // nav no longer renders their tabs (Journal was never a tab). Opening one
-    // closes the modal so the chat and the window are both usable.
-    if (WINDOW_TABS.has(tabId)) {
-        openWindowTab(tabId);
+    const requestedId = String(tabId ?? '').trim().toLowerCase();
+    if (requestedId === 'settings') {
+        openSettingsPanel();
         return true;
+    }
+    if (WINDOW_TABS.has(requestedId)) {
+        openWindowTab(requestedId);
+        return true;
+    }
+    tabId = canonicalTab(requestedId);
+    if (requestedId === 'relations') {
+        castView = 'relations';
+    } else if (requestedId === 'characters' || requestedId === 'cast') {
+        castView = 'people';
     }
     if (!SHELL_TABS.some(tab => tab.id === tabId)) {
         return false;
@@ -3993,6 +4155,9 @@ export function setActiveTab(tabId) {
         return true;
     }
     root.dataset.activeTab = tabId;
+    if (!root.hidden) {
+        document.body.dataset.neoterraTab = tabId;
+    }
     for (const tab of root.querySelectorAll('[role="tab"]')) {
         const id = tab.dataset.neoterraTab;
         const isVisible = visibleIds.has(id);
@@ -4009,10 +4174,13 @@ export function setActiveTab(tabId) {
         void mountMapPanelForActiveChat();
     }
     if (tabId === 'characters') {
-        void mountCodexPanelForActiveChat();
+        applyCastView(root);
     }
-    if (tabId === 'relations') {
-        void mountRelationsPanelForActiveChat();
+    if (tabId === 'journal') {
+        void mountJournalTab({ opening: true });
+    }
+    if (tabId === 'newspaper') {
+        mountNewsTab();
     }
     if (tabId === 'domain') {
         void mountDomainPanelForActiveChat();
@@ -4039,6 +4207,10 @@ export function openShell(tabId = null) {
     // A gameplay surface goes straight to its floating window: the modal never
     // opens, so the chat stays interactive.
     const requested = tabId ?? readLastTab(refreshContext()) ?? 'season';
+    if (requested === 'settings') {
+        openSettingsPanel();
+        return true;
+    }
     if (WINDOW_TABS.has(requested)) {
         openWindowTab(requested);
         return true;
@@ -4047,6 +4219,8 @@ export function openShell(tabId = null) {
     // real viewport instead of a zero-size hidden container.
     root.hidden = false;
     root.classList.add('is-open');
+    document.body.classList.add('neoterra-panel-open');
+    document.body.dataset.neoterraTab = requested;
     // Restore the last surface used in this chat; the Story tab defaults to
     // Session Home when a world exists, so a reload never forces a season
     // re-selection.
@@ -4068,6 +4242,8 @@ export function closeShell() {
     }
     root.hidden = true;
     root.classList.remove('is-open');
+    document.body.classList.remove('neoterra-panel-open');
+    delete document.body.dataset.neoterraTab;
     // Reopening a chat that has a world should land on Session Home unless the
     // user explicitly opens the grid again.
     if (hasWorldInChat(refreshContext())) {
@@ -4102,15 +4278,16 @@ function registerSlashCommand(context) {
                 openWindowTab(requested);
                 return '';
             }
-            openShell(SHELL_TABS.some(tab => tab.id === requested) ? requested : 'season');
+            const tab = canonicalTab(requested);
+            openShell(requested === 'settings' || requested === 'relations' || SHELL_TABS.some(entry => entry.id === tab) ? requested : 'season');
             return '';
         },
-        helpString: 'Open the Neo Terra framework shell, a gameplay window, or the agent log.',
+        helpString: 'Open the Neo Terra panel on a tab, the settings window, or the agent log.',
         returns: 'empty string',
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, characters, relations, journal, log, player, settings',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),
@@ -4228,9 +4405,7 @@ async function resetChatWorld(context = null) {
     if (isShellOpen() && getActiveTab() === 'characters') {
         void mountCodexPanelForActiveChat();
     }
-    if (isShellOpen() && getActiveTab() === 'relations') {
-        void mountRelationsPanelForActiveChat();
-    }
+    remountSecondaryTabs();
     if (isShellOpen() && getActiveTab() === 'domain') {
         void mountDomainPanelForActiveChat();
     }
@@ -4281,6 +4456,15 @@ function buildDebugTools() {
             return list.map((entry) => entry.id);
         },
         swipe: () => document.querySelector('#chat .last_mes .swipe_right')?.click?.(),
+        // The encounter strip's model and its click path (Talk / Avoid roll
+        // on their own action line, exactly as a click on the button does).
+        encounter: () => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const state = runtime?.store?.get?.() ?? null;
+            return state ? buildEncounterBarModel({ state, settings: getSettings(live) }) : { visible: false };
+        },
+        encounterAction: (id) => handleEncounterAction(id),
         edit: async (index, text) => {
             const live = refreshContext();
             const message = live?.chat?.[index];
@@ -4490,9 +4674,7 @@ function subscribeChatChanges(context) {
         if (isShellOpen() && getActiveTab() === 'characters') {
             void mountCodexPanelForActiveChat();
         }
-        if (isShellOpen() && getActiveTab() === 'relations') {
-            void mountRelationsPanelForActiveChat();
-        }
+        remountSecondaryTabs();
         if (isShellOpen() && getActiveTab() === 'domain') {
             void mountDomainPanelForActiveChat();
         }
@@ -4511,6 +4693,7 @@ function subscribeChatChanges(context) {
         }
         refreshSettingsPanel();
         clockChip?.refresh?.();
+        resetTurnSummary({ chat: true });
         disposeHudPanel();
         refreshHud(refreshContext());
         void refreshInteractionUi(refreshContext());
@@ -4586,6 +4769,7 @@ export function dispose() {
     disposeBadEndPanel();
     document.getElementById('neoterra-choices-host')?.remove();
     document.getElementById('neoterra-encounter-host')?.remove();
+    disposeStrip();
     document.getElementById('neoterra-turn-status-host')?.remove();
     document.getElementById('neoterra-ending-host')?.remove();
     document.getElementById('neoterra-bad-end-host')?.remove();

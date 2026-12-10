@@ -1,5 +1,6 @@
 /**
- * Encounter bar: a small row above the input that turns the persisted
+ * Encounter bar: the encounter section of the interaction strip (one line of
+ * buttons above the input) that turns the persisted
  * `scene.encounter` into explicit Engage / Talk / Avoid actions, and offers
  * Surrender / End while a conflict is active.
  *
@@ -519,18 +520,45 @@ export function buildCombatResolutionFrameText({ state, result } = {}) {
     return `${header}\n\n${summary}`;
 }
 
+const ACTION_IDS = Object.freeze(['engage', 'talk', 'avoid', 'surrender', 'end']);
+
+/**
+ * What one action button shows. The reason (already tried, no individual
+ * opponent) is never a permanent line: it is the tooltip and the button's
+ * accessible description. Pure.
+ */
+export function encounterButtonView(action) {
+    if (!isObject(action) || typeof action.id !== 'string') {
+        return { hidden: true, disabled: true, label: '', title: '', description: '', ariaLabel: '' };
+    }
+    const label = typeof action.label === 'string' && action.label.length > 0 ? action.label : action.id;
+    const reason = typeof action.reason === 'string' ? action.reason.trim() : '';
+    const disabled = action.enabled === false;
+    const odds = typeof action.odds === 'string' && action.odds.length > 0 && !label.includes(action.odds)
+        ? action.odds
+        : '';
+    const title = reason || (odds ? `${label} (${odds})` : '');
+    return {
+        hidden: false,
+        disabled,
+        label,
+        title,
+        description: reason,
+        ariaLabel: reason ? `${label}. ${reason}` : label,
+    };
+}
+
 function encounterBarMarkup() {
+    const buttons = ACTION_IDS.map((id) => `
+            <button type="button" class="menu_button" data-neoterra-encounter-action="${id}"
+                aria-describedby="neoterra-encounter-why-${id}" hidden></button>
+            <span class="neoterra-visually-hidden" id="neoterra-encounter-why-${id}"
+                data-neoterra-encounter-why="${id}"></span>`).join('');
     return `
     <div class="neoterra-encounter-bar" data-neoterra-encounter-bar hidden>
         <span class="neoterra-encounter-title" data-neoterra-encounter-title>Encounter</span>
-        <div class="neoterra-encounter-actions" role="group" aria-label="Encounter actions">
-            <button type="button" class="menu_button" data-neoterra-encounter-action="engage" hidden>Engage</button>
-            <button type="button" class="menu_button" data-neoterra-encounter-action="talk" hidden>Talk</button>
-            <button type="button" class="menu_button" data-neoterra-encounter-action="avoid" hidden>Avoid</button>
-            <button type="button" class="menu_button" data-neoterra-encounter-action="surrender" hidden>Surrender</button>
-            <button type="button" class="menu_button" data-neoterra-encounter-action="end" hidden>End combat</button>
+        <div class="neoterra-encounter-actions" role="group" aria-label="Encounter actions">${buttons}
         </div>
-        <p class="neoterra-encounter-reason" data-neoterra-encounter-reason hidden></p>
         <p class="neoterra-encounter-status" role="status" aria-live="polite"
             data-neoterra-encounter-status hidden></p>
     </div>`;
@@ -555,7 +583,6 @@ export function mountEncounterBar({ root, onAction } = {}) {
 
     const bar = root.querySelector('[data-neoterra-encounter-bar]');
     const title = root.querySelector('[data-neoterra-encounter-title]');
-    const reasonLine = root.querySelector('[data-neoterra-encounter-reason]');
     const statusLine = root.querySelector('[data-neoterra-encounter-status]');
 
     const refresh = (model) => {
@@ -579,24 +606,22 @@ export function mountEncounterBar({ root, onAction } = {}) {
                 ?? (model.mode === 'combat' ? 'Combat' : 'Encounter');
         }
         const actions = Array.isArray(model.actions) ? model.actions : [];
-        let disabledReason = '';
         for (const button of root.querySelectorAll('[data-neoterra-encounter-action]')) {
             const actionId = button.dataset.neoterraEncounterAction;
-            const action = actions.find((entry) => entry?.id === actionId) ?? null;
-            button.hidden = !action;
-            button.disabled = !action || action.enabled === false;
-            if (action?.label) {
-                button.textContent = action.label;
+            const view = encounterButtonView(actions.find((entry) => entry?.id === actionId) ?? null);
+            button.hidden = view.hidden;
+            button.disabled = view.disabled;
+            button.textContent = view.label;
+            button.title = view.title;
+            if (view.ariaLabel) {
+                button.setAttribute('aria-label', view.ariaLabel);
+            } else {
+                button.removeAttribute('aria-label');
             }
-            const reason = typeof action?.reason === 'string' ? action.reason : '';
-            button.title = reason;
-            if (reason && !disabledReason) {
-                disabledReason = reason;
+            const why = root.querySelector(`[data-neoterra-encounter-why="${actionId}"]`);
+            if (why) {
+                why.textContent = view.description;
             }
-        }
-        if (reasonLine) {
-            reasonLine.textContent = disabledReason;
-            reasonLine.hidden = disabledReason.length === 0;
         }
     };
 

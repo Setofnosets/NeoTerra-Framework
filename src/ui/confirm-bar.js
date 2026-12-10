@@ -3,8 +3,11 @@
  * last replies (a fate, a side switch, a cross-district move). The player
  * keeps it or sets it aside; ignored rows lapse after a few turns.
  *
- * Sits directly above the encounter bar and choices, inside `#send_form`.
+ * The first section of the interaction strip (see interaction-strip.js),
+ * above the encounter actions and the choices.
  */
+
+import { ensureStripSection } from './interaction-strip.js';
 
 function hasDom() {
     return typeof document !== 'undefined';
@@ -31,27 +34,30 @@ export function buildConfirmBarModel(state) {
     return { visible: rows.length > 0, rows };
 }
 
+/** "Waiting for you" plus the count when more than one change is held. Pure. */
+export function confirmHeading(model) {
+    const count = Array.isArray(model?.rows) ? model.rows.length : 0;
+    return count > 1 ? `Waiting for you (${count})` : 'Waiting for you';
+}
+
+/** The confirmation section of the interaction strip (first, above all else). */
 export function ensureConfirmHost() {
-    let host = document.getElementById('neoterra-confirm-host');
-    if (host) {
-        return host;
+    return ensureStripSection('confirm');
+}
+
+/** Markup for the waiting changes; '' when there are none. Pure. */
+export function renderConfirmBarMarkup(model) {
+    if (!model?.visible || !Array.isArray(model.rows) || model.rows.length === 0) {
+        return '';
     }
-    host = document.createElement('div');
-    host.id = 'neoterra-confirm-host';
-    host.className = 'neoterra-confirm-host';
-    const form = document.getElementById('send_form');
-    if (form) {
-        const anchor = document.getElementById('neoterra-encounter-host')
-            ?? document.getElementById('neoterra-choices-host');
-        if (anchor?.parentNode === form) {
-            form.insertBefore(host, anchor);
-        } else {
-            form.prepend(host);
-        }
-    } else {
-        document.body.append(host);
-    }
-    return host;
+    return `<div class="neoterra-confirm-bar" data-neoterra-confirm-bar role="group" aria-label="Changes waiting for you">
+        <span class="neoterra-confirm-head">${escapeHtml(confirmHeading(model))}</span>${model.rows.map((row) => `
+        <div class="neoterra-confirm-row" data-neoterra-confirm-row="${escapeHtml(row.id)}">
+            <span class="neoterra-confirm-summary" title="${escapeHtml(row.evidence)}">${escapeHtml(row.summary)}?</span>
+            <span class="neoterra-confirm-left">${row.turnsLeft > 0 ? `${row.turnsLeft} turn${row.turnsLeft === 1 ? '' : 's'} to decide` : 'last turn'}</span>
+            <button type="button" class="menu_button" data-neoterra-confirm="${escapeHtml(row.id)}" data-accept="1">Keep</button>
+            <button type="button" class="menu_button" data-neoterra-confirm="${escapeHtml(row.id)}" data-accept="0">Set aside</button>
+        </div>`).join('')}</div>`;
 }
 
 let mounted = null;
@@ -71,13 +77,7 @@ export function paintConfirmBar(model, { onResolve } = {}) {
         return;
     }
     host.hidden = false;
-    host.innerHTML = `<div class="neoterra-confirm-bar" data-neoterra-confirm-bar>${model.rows.map((row) => `
-        <div class="neoterra-confirm-row" data-neoterra-confirm-row="${escapeHtml(row.id)}">
-            <span class="neoterra-confirm-summary" title="${escapeHtml(row.evidence)}">${escapeHtml(row.summary)}?</span>
-            <span class="neoterra-confirm-left">${row.turnsLeft > 0 ? `${row.turnsLeft} turn${row.turnsLeft === 1 ? '' : 's'} to decide` : 'last turn'}</span>
-            <button type="button" class="menu_button" data-neoterra-confirm="${escapeHtml(row.id)}" data-accept="1">Keep</button>
-            <button type="button" class="menu_button" data-neoterra-confirm="${escapeHtml(row.id)}" data-accept="0">Set aside</button>
-        </div>`).join('')}</div>`;
+    host.innerHTML = renderConfirmBarMarkup(model);
     mounted?.abort();
     const abort = new AbortController();
     mounted = abort;
@@ -104,6 +104,11 @@ export function disposeConfirmBar() {
     mounted?.abort();
     mounted = null;
     if (hasDom()) {
-        document.getElementById('neoterra-confirm-host')?.remove();
+        // The host is a strip section: empty it, the strip collapses it.
+        const host = document.getElementById('neoterra-confirm-host');
+        if (host) {
+            host.hidden = true;
+            host.innerHTML = '';
+        }
     }
 }

@@ -225,3 +225,100 @@ test('the narrator sees the sub-scene, open leads, items and unconfirmed changes
     assert.match(renderContext(aside, { descriptive: true }).text, /Did not happen \(the player set it aside\): .* dies/);
     assert.equal(describeOp({ kind: 'fate', characterId: 'player', outcome: 'captured' }, aside), 'You are captured');
 });
+
+/* ---------------------- playtest fixes (phase 3 step 1) ---------------------- */
+
+import { salvageJsonValue } from '../src/agents/client.js';
+import { STATE_TRACKER_SCHEMA as TRACKER_SCHEMA } from '../src/agents/state-tracker.js';
+import { locationNamedIn, titleOverlap, MAX_OPEN_LEADS } from '../src/agents/tracker-ops.js';
+import { encounterOdds } from '../src/flows/encounter-check.js';
+
+function inCombat(state, who) {
+    return {
+        ...state,
+        meta: { ...state.meta, inCombat: true },
+        scene: { ...state.scene, combat: { id: 'c1', kind: 'skirmish', participants: ['player', who], sides: { player: 'hero', [who]: 'villain' }, round: 2, maxRounds: 8 } },
+    };
+}
+
+test('B1: the story can end a fight; without one the op is refused', () => {
+    const state = makeStore().get();
+    const who = someCharacter(state);
+    assert.equal(normalizeOp({ kind: 'combat', action: 'end', confidence: 0.9 }, state).reason, 'no-combat');
+    const fighting = inCombat(state, who);
+    const plan = planOps({ state: fighting, ops: [{ kind: 'combat', action: 'end', confidence: 0.9, evidence: 'he goes down' }] });
+    assert.equal(plan.apply.length, 1, 'ending a fight needs no confirmation');
+    const ended = applyOps(fighting, plan.apply).state;
+    assert.equal(ended.scene.combat, null);
+    assert.equal(ended.meta.inCombat, false);
+    assert.equal(ended.flags.lastCombat.endReason, 'narrated');
+    assert.equal(fighting.scene.combat.id, 'c1', 'the input state is untouched');
+});
+
+test('B2: a cross-district move the player asked for applies at once', () => {
+    const state = makeStore().get();
+    const { far } = places(state);
+    const farName = state.locations[far].name;
+    const asked = planOps({ state, ops: [{ kind: 'move', to: far, confidence: 0.9 }], playerMessage: `I head over to ${farName}.` });
+    assert.equal(asked.apply.length, 1);
+    const flagged = planOps({ state, ops: [{ kind: 'move', to: far, byPlayer: true, confidence: 0.9 }] });
+    assert.equal(flagged.apply.length, 1);
+    const directors = planOps({ state, ops: [{ kind: 'move', to: far, confidence: 0.9 }], playerMessage: 'I wait.' });
+    assert.equal(directors.pending.length, 1, 'a move the narration made on its own still waits');
+});
+
+test('B3: a "room" named after another known location is a trip there', () => {
+    const state = makeStore().get();
+    const { far } = places(state);
+    const farName = state.locations[far].name;
+    const op = normalizeOp({ kind: 'move', place: `Across the street from gate 3, ${farName}`, confidence: 0.9 }, state).op;
+    assert.equal(op.to, far);
+    assert.equal(op.place, undefined);
+    assert.equal(locationNamedIn(state, 'the stairwell outside her apartment'), null);
+});
+
+test('B4/B5: one bad field no longer sinks the reply; long text is trimmed', () => {
+    const reply = {
+        changes: [{ path: 'notes', value: { bad: true }, reason: 'x' }, { path: 'mood', value: 'calm', reason: 'y' }],
+        relationships: [],
+        rationale: 'r',
+        ops: [{ kind: 'item', action: 'gain', name: 'Key', confidence: 0.9, evidence: 'e' }, { kind: 'item', confidence: 'high', evidence: 'e' }],
+    };
+    const salvage = salvageJsonValue(reply, TRACKER_SCHEMA);
+    assert.equal(salvage.ok, true, JSON.stringify(salvage.errors));
+    assert.deepEqual(salvage.value.changes.map((change) => change.path), ['mood']);
+    assert.deepEqual(salvage.value.ops.map((op) => op.name), ['Key']);
+    const choices = salvageJsonValue({ theme: 'x'.repeat(80) }, { type: 'object', properties: { theme: { type: 'string', maxLength: 40 } } });
+    assert.equal(choices.value.theme.length, 40);
+});
+
+test('B6: leads need 0.75, one per reply, no near-duplicates, and old ones go stale', () => {
+    let state = makeStore().get();
+    const plan = planOps({
+        state,
+        ops: [
+            { kind: 'lead', action: 'add', title: 'Weak hunch', confidence: 0.7 },
+            { kind: 'lead', action: 'add', title: 'Berth seventeen manifest', confidence: 0.8 },
+            { kind: 'lead', action: 'add', title: 'T. Voss in inventory', confidence: 0.9 },
+        ],
+    });
+    assert.deepEqual(plan.apply.map((op) => op.title), ['T. Voss in inventory']);
+    state = applyOps(state, plan.apply).state;
+    assert.ok(titleOverlap("Clarity's unmanifested harbor shipments", 'Clarity harbor shipments at berth 17') >= 0.5);
+    assert.equal(normalizeOp({ kind: 'lead', action: 'add', title: 'Voss and the inventory', confidence: 0.9 }, state).reason, 'similar-lead');
+    const words = ['Alpha', 'Bravo', 'Cobalt', 'Delta', 'Ember', 'Fable', 'Garnet', 'Harbor', 'Indigo', 'Juniper', 'Kestrel'];
+    for (let index = 0; index < MAX_OPEN_LEADS + 2; index += 1) {
+        state = applyOps(state, [normalizeOp({ kind: 'lead', action: 'add', title: `${words[index]} ${words[index].toLowerCase()}x`, confidence: 0.9 }, state).op]).state;
+    }
+    assert.equal(state.flags.leads.filter((lead) => lead.status === 'open').length, MAX_OPEN_LEADS);
+    assert.equal(state.flags.leads[0].status, 'stale');
+});
+
+test('B7: talking down a group of hostiles is not "likely"', () => {
+    const state = makeStore().get();
+    const ids = Object.keys(state.characters).filter((id) => state.characters[id].controlledBy !== 'player').slice(0, 3);
+    const encounter = { locationId: state.scene.locationId, characterIds: ids, threatNames: [], source: 'scene' };
+    const odds = encounterOdds({ state, encounter, approach: 'talk' });
+    assert.notEqual(odds.label, 'likely');
+    assert.ok(odds.factors.some((factor) => factor.name === 'outnumbered'));
+});

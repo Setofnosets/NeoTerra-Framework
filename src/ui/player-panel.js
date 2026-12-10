@@ -3,7 +3,8 @@
  *
  * The panel is a thin DOM client over `buildPlayerSheet` and
  * `applyManualPlayerEdit`. It shows the modular sheet, a "Playing as" badge,
- * live stamina/willpower bars, status chips, skills, traits, allegiance,
+ * live stamina/willpower bars (number and condition word), status chips,
+ * skills, traits, typed powers, injuries, carried items, allegiance,
  * corruption, relationships, and the active form. Villain-POV seasons reuse the
  * same sheet with villain-side labels.
  *
@@ -12,6 +13,7 @@
  */
 
 import { createLogger } from '../core/logger.js';
+import { describeResource } from '../context/descriptors.js';
 import { avatarMarkup, initAvatars } from './avatar.js';
 import {
     applyManualPlayerEdit,
@@ -71,6 +73,62 @@ function resourceBar(current, max) {
         max: safeMax,
         percent: Math.round((safeCurrent / safeMax) * 100),
     };
+}
+
+function resourceWithWord(id, label, resource) {
+    const bar = resourceBar(resource?.current, resource?.max);
+    return {
+        id,
+        label,
+        ...bar,
+        word: describeResource(bar, id === 'willpower' ? 'willpower' : 'stamina'),
+    };
+}
+
+function cleanText(value) {
+    return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+/**
+ * Skills to show on the Skills card: card-derived characters list their
+ * powers as skills too, so a skill named like a power (case-insensitive) is
+ * left out here. Display only; the stored skills are untouched.
+ */
+export function skillsWithoutPowers(skills, powers) {
+    const powerNames = new Set(asArray(powers)
+        .map((power) => cleanText(typeof power === 'string' ? power : power?.name).toLowerCase())
+        .filter(Boolean));
+    return asArray(skills).filter((skill) => !powerNames.has(cleanText(skill).toLowerCase()));
+}
+
+/** Typed powers ({ name, description, type, cost }); bare strings become names. */
+export function playerPowers(role) {
+    return asArray(role?.powers)
+        .map((power) => (typeof power === 'string' ? { name: power } : power))
+        .filter((power) => power && typeof power === 'object' && cleanText(power.name))
+        .map((power) => ({
+            name: cleanText(power.name),
+            description: cleanText(power.description),
+            type: cleanText(power.type),
+            cost: cleanText(power.cost),
+        }));
+}
+
+/** Carried items, newest first: by turn gained, later entries first on a tie. */
+export function carriedItems(state) {
+    return asArray(state?.flags?.inventory)
+        .map((item, index) => ({
+            name: cleanText(typeof item === 'string' ? item : item?.name),
+            gainedTurn: Number.isFinite(item?.gainedTurn) ? item.gainedTurn : null,
+            index,
+        }))
+        .filter((item) => item.name)
+        .sort((a, b) => {
+            const turnA = a.gainedTurn ?? Number.NEGATIVE_INFINITY;
+            const turnB = b.gainedTurn ?? Number.NEGATIVE_INFINITY;
+            return turnA !== turnB ? turnB - turnA : b.index - a.index;
+        })
+        .map(({ name, gainedTurn }) => ({ name, gainedTurn }));
 }
 
 function relationshipName(state, relationship) {
@@ -170,23 +228,18 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
             : null,
         labels,
         resources: [
-            {
-                id: 'stamina',
-                label: labels.stamina,
-                ...resourceBar(role.stamina?.current, role.stamina?.max),
-            },
-            {
-                id: 'willpower',
-                label: labels.willpower,
-                ...resourceBar(role.willpower?.current, role.willpower?.max),
-            },
+            resourceWithWord('stamina', labels.stamina, role.stamina),
+            resourceWithWord('willpower', labels.willpower, role.willpower),
         ],
         statusChips,
         agenda: role.agenda ?? '',
         goals: asArray(role.goals),
         skills: asArray(role.skills),
+        shownSkills: skillsWithoutPowers(role.skills, playerPowers(role)),
         traits: asArray(role.traits),
         injuries: asArray(role.injuries),
+        powers: playerPowers(role),
+        carrying: carriedItems(state),
         outfit: role.outfit ?? '',
         mood: role.mood ?? '',
         notes: role.notes ?? '',
@@ -208,7 +261,7 @@ function resourceMarkup(resource) {
     <div class="neoterra-player-resource" data-neoterra-resource="${escapeHtml(resource.id)}">
         <div class="neoterra-player-resource-head">
             <span>${escapeHtml(resource.label)}</span>
-            <span>${resource.current}/${resource.max}</span>
+            <span>${resource.current}/${resource.max}${resource.word ? ` · ${escapeHtml(resource.word)}` : ''}</span>
         </div>
         <div class="neoterra-player-meter" role="meter" aria-valuemin="0"
             aria-valuemax="${resource.max}" aria-valuenow="${resource.current}"
@@ -234,6 +287,37 @@ function listMarkup(values, empty = 'None') {
     return `<ul class="neoterra-player-list">${values.map((value) => (
         `<li>${escapeHtml(value)}</li>`
     )).join('')}</ul>`;
+}
+
+function powersMarkup(powers) {
+    if (powers.length === 0) {
+        return '<p class="neoterra-empty">No powers recorded.</p>';
+    }
+    return `<ul class="neoterra-player-powers">${powers.map((power) => {
+        const chips = [power.type, power.cost ? `cost: ${power.cost}` : '']
+            .filter(Boolean)
+            .map((label) => `<span class="neoterra-chip">${escapeHtml(label)}</span>`)
+            .join('');
+        return `
+        <li class="neoterra-player-power" data-neoterra-power="${escapeHtml(power.name)}">
+            <div class="neoterra-player-power-head">
+                <span class="neoterra-player-power-name">${escapeHtml(power.name)}</span>
+                ${chips}
+            </div>
+            ${power.description ? `<p class="neoterra-player-power-text">${escapeHtml(power.description)}</p>` : ''}
+        </li>`;
+    }).join('')}</ul>`;
+}
+
+function carryingMarkup(items) {
+    if (items.length === 0) {
+        return '<p class="neoterra-empty">Carrying nothing of note.</p>';
+    }
+    return `<ul class="neoterra-player-carrying">${items.map((item) => `
+        <li>
+            <span class="neoterra-player-item-name">${escapeHtml(item.name)}</span>
+            ${item.gainedTurn !== null ? `<span class="neoterra-player-item-turn">turn ${item.gainedTurn}</span>` : ''}
+        </li>`).join('')}</ul>`;
 }
 
 function relationshipsMarkup(relationships) {
@@ -318,19 +402,31 @@ export function renderPlayerPanelMarkup(sheet, { editable = true } = {}) {
         <div class="neoterra-player-grid">
             <section class="neoterra-player-card">
                 <h5>${escapeHtml(sheet.labels.skills)}</h5>
-                ${listMarkup(sheet.skills)}
+                ${listMarkup(sheet.shownSkills ?? sheet.skills)}
             </section>
             <section class="neoterra-player-card">
                 <h5>Traits</h5>
                 ${listMarkup(sheet.traits)}
             </section>
             <section class="neoterra-player-card">
-                <h5>Injuries</h5>
-                ${listMarkup(sheet.injuries)}
-            </section>
-            <section class="neoterra-player-card">
                 <h5>Goals</h5>
                 ${listMarkup(sheet.goals)}
+            </section>
+        </div>
+
+        <section class="neoterra-player-card" data-neoterra-player-powers>
+            <h5>Powers</h5>
+            ${powersMarkup(sheet.powers)}
+        </section>
+
+        <div class="neoterra-player-grid">
+            <section class="neoterra-player-card" data-neoterra-player-injuries>
+                <h5>Injuries</h5>
+                ${listMarkup(sheet.injuries, 'No injuries.')}
+            </section>
+            <section class="neoterra-player-card" data-neoterra-player-carrying>
+                <h5>Carrying</h5>
+                ${carryingMarkup(sheet.carrying)}
             </section>
         </div>
 

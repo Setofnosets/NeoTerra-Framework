@@ -50,6 +50,17 @@ import {
     writeAvatarOverrides,
 } from '../data/avatars.js';
 import { initAvatars, refreshAvatarContext } from './avatar.js';
+import {
+    agentStatus,
+    agentSummary,
+    applySettingsFilter,
+    buildSettingsWindow,
+    closeSettingsWindow,
+    openSettingsWindow,
+    selectSettingsTab,
+    setAgentRowOpen,
+    SETTINGS_DRAWER_ID,
+} from './settings-window.js';
 
 const logger = createLogger('settings-ui');
 
@@ -630,21 +641,22 @@ export function buildAgentConfigMarkup() {
                     <span>Run once at season start</span>
                 </label>`
             : '';
-        return `<section class="neoterra-agent-row" data-neoterra-agent="${id}">
+        const label = AGENT_LABELS[id] ?? id;
+        return `<section class="neoterra-agent-row" data-neoterra-agent="${id}" data-neoterra-agent-label="${escapeHtml(label)}">
             <header class="neoterra-agent-head">
-                <label class="neoterra-check">
-                    <input type="checkbox" data-neoterra-path="agents.${id}.enabled">
-                    <span><strong>${escapeHtml(AGENT_LABELS[id] ?? id)}</strong></span>
+                <label class="neoterra-switch" title="On / off">
+                    <input type="checkbox" data-neoterra-path="agents.${id}.enabled" aria-label="${escapeHtml(label)} on">
                 </label>
-                <div class="neoterra-settings-actions">
-                    <button type="button" class="menu_button" data-neoterra-test-agent="${id}">
-                        Test connection
-                    </button>
-                    <button type="button" class="menu_button" data-neoterra-reset-prompt="agents.${id}.prompt">
-                        Reset prompt
-                    </button>
-                </div>
+                <button type="button" class="neoterra-agent-toggle" data-neoterra-agent-toggle="${id}" aria-expanded="false">
+                    <span class="neoterra-agent-dot" data-neoterra-agent-dot="${id}" data-state="ready" aria-hidden="true"></span>
+                    <strong>${escapeHtml(label)}</strong>
+                    <span class="neoterra-agent-summary" data-neoterra-agent-summary="${id}"></span>
+                    <span class="neoterra-agent-chevron" aria-hidden="true">▾</span>
+                </button>
+                <button type="button" class="menu_button neoterra-agent-test" data-neoterra-test-agent="${id}">Test</button>
             </header>
+            <p class="neoterra-hint neoterra-agent-status" data-neoterra-test-status="${id}" role="status"></p>
+            <div class="neoterra-agent-body" data-neoterra-agent-body hidden>
             <div class="neoterra-settings-grid">
                 <label class="neoterra-field">
                     <span>Connection profile</span>
@@ -689,12 +701,20 @@ export function buildAgentConfigMarkup() {
                 ${locationExtra}
                 ${seasonStartExtra}
             </div>
-            <label class="neoterra-field neoterra-field-wide">
-                <span>System prompt (blank = built-in)</span>
-                <textarea rows="3" data-neoterra-path="agents.${id}.prompt"
-                    placeholder="${escapeHtml(prompt)}"></textarea>
-            </label>
-            <p class="neoterra-hint" data-neoterra-test-status="${id}" role="status"></p>
+            <details class="neoterra-agent-prompt">
+                <summary>System prompt</summary>
+                <label class="neoterra-field neoterra-field-wide">
+                    <span>System prompt (blank = built-in)</span>
+                    <textarea rows="6" data-neoterra-path="agents.${id}.prompt"
+                        placeholder="${escapeHtml(prompt)}"></textarea>
+                </label>
+                <div class="neoterra-settings-actions">
+                    <button type="button" class="menu_button" data-neoterra-reset-prompt="agents.${id}.prompt">
+                        Reset prompt
+                    </button>
+                </div>
+            </details>
+            </div>
         </section>`;
     }).join('');
     const sharedPath = 'agentDefaults.connectionProfileId';
@@ -1019,6 +1039,8 @@ async function runAgentTest(ctx, root, agentId, { signal = null } = {}) {
         if (status) {
             status.textContent = formatTestStatus(result);
         }
+        lastAgentTests.set(agentId, result);
+        paintAgentStatuses(root, getSettings(live));
         return result;
     } finally {
         if (button) {
@@ -1392,137 +1414,27 @@ async function importWorld(ctx, root, file) {
     return true;
 }
 
-/**
- * Ordered actions that reveal the settings panel inside SillyTavern's
- * extensions drawer. Pure so the ST DOM contract stays testable: the caller
- * maps each action onto a DOM call.
- *
- * @param {{ drawerPresent?: boolean, drawerOpen?: boolean, panelPresent?: boolean,
- *           panelExpanded?: boolean }} state
- * @returns {Array<'open-drawer'|'expand-panel'|'scroll-panel'|'warn-missing'>}
- */
-export function planSettingsReveal({
-    drawerPresent = false,
-    drawerOpen = false,
-    panelPresent = false,
-    panelExpanded = false,
-} = {}) {
-    if (!drawerPresent || !panelPresent) {
-        return ['warn-missing'];
-    }
-    const actions = [];
-    // Never toggle: clicking an open drawer's toggle would close it.
-    if (!drawerOpen) {
-        actions.push('open-drawer');
-    }
-    if (!panelExpanded) {
-        actions.push('expand-panel');
-    }
-    actions.push('scroll-panel');
-    return actions;
-}
-
-/** Human-readable reason for a `warn-missing` reveal plan. */
-export function describeMissingSettingsHost({ drawerPresent, panelPresent } = {}) {
-    if (!drawerPresent && !panelPresent) {
-        return 'The SillyTavern extensions drawer and the Neo Terra settings panel are not available. Reload the page, then try again.';
-    }
-    if (!drawerPresent) {
-        return 'The SillyTavern extensions drawer (#rm_extensions_block) was not found. Reload the page, then try again.';
-    }
-    return 'The Neo Terra settings panel is not mounted yet. Reload the page, then try again.';
-}
-
-function isDrawerOpen(drawer) {
-    if (!drawer?.classList) {
-        return false;
-    }
-    return drawer.classList.contains('openDrawer');
-}
-
-function isPanelExpanded(content) {
-    if (!content) {
-        return false;
-    }
-    if (content.classList?.contains('closedDrawer')) {
-        return false;
-    }
-    if (content.classList?.contains('openDrawer')) {
-        return true;
-    }
-    // The inline-drawer template ships with `.inline-drawer-content.hidden`;
-    // check the computed style last because it needs a layout.
-    if (content.hidden === true || content.classList?.contains('hidden')) {
-        return false;
-    }
-    if (typeof getComputedStyle === 'function') {
-        try {
-            return getComputedStyle(content).display !== 'none';
-        } catch {
-            return true;
-        }
-    }
-    return true;
+/** Human-readable reason the settings window could not open. */
+export function describeMissingSettingsHost() {
+    return 'The Neo Terra settings are not mounted yet. Reload the page, then try again.';
 }
 
 /**
- * Close the shell, open SillyTavern's extensions drawer, expand the Neo Terra
- * panel, and scroll it into view. Returns `{ ok: true }` or
- * `{ ok: false, reason }`; never throws.
- *
- * `deps` exists for tests: `{ doc, requestFrame }`.
+ * Open the settings window (optionally on one tab). Returns `{ ok: true }` or
+ * `{ ok: false, reason }`; never throws. `deps.doc` exists for tests.
  */
-export function revealSettingsPanel({ deps = {}, ctx = null } = {}) {
+export function revealSettingsPanel({ deps = {}, ctx = null, tab = null } = {}) {
     const doc = deps.doc ?? (hasDom() ? document : null);
-    const requestFrame = deps.requestFrame
-        ?? (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
     if (!doc) {
         return { ok: false, reason: 'no-dom' };
     }
     if (mountedCtx) {
         refreshSettingsPanel();
-    } else {
+    } else if (ctx) {
         const live = resolveWorldContext(ctx);
-        void ensureCharacterLimits(live, doc, panelAbort?.signal);
         refreshNarratorStatus(doc, live);
     }
-
-    const drawer = doc.getElementById('rm_extensions_block');
-    const panel = doc.getElementById(UI_IDS.SETTINGS_PANEL);
-    const actions = planSettingsReveal({
-        drawerPresent: Boolean(drawer),
-        drawerOpen: isDrawerOpen(drawer),
-        panelPresent: Boolean(panel),
-        panelExpanded: isPanelExpanded(panel?.querySelector('.inline-drawer-content')),
-    });
-
-    for (const action of actions) {
-        if (action === 'warn-missing') {
-            // The caller owns logging and the visible status message.
-            return { ok: false, reason: 'missing-host' };
-        }
-        if (action === 'open-drawer') {
-            const toggle = doc.querySelector('#extensions-settings-button .drawer-toggle')
-                ?? drawer?.querySelector('.drawer-toggle');
-            if (!toggle) {
-                return { ok: false, reason: 'missing-host' };
-            }
-            toggle.click?.();
-        }
-        if (action === 'expand-panel') {
-            panel.querySelector('.inline-drawer-toggle')?.click?.();
-        }
-    }
-
-    const scroll = () => panel?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-    if (actions.includes('scroll-panel')) {
-        scroll();
-        // The drawer animates open; scroll once more after the first frame.
-        if (typeof requestFrame === 'function') {
-            requestFrame(() => scroll());
-        }
-    }
-    return { ok: true };
+    return openSettingsWindow(doc, { tab }) ? { ok: true } : { ok: false, reason: 'missing-host' };
 }
 
 async function ensureCardSeasonOptions(root, signal = null) {
@@ -1709,7 +1621,29 @@ export function paintSettingsPanel(ctx, root = document) {
         }
     }
     syncAgentPickers(root, settings, agentPickerState);
+    paintAgentStatuses(root, settings);
     return settings;
+}
+
+/** Last connection test per agent, for the row status dots. */
+const lastAgentTests = new Map();
+
+function paintAgentStatuses(root, settings) {
+    const profiles = Array.isArray(agentPickerState?.profiles) ? agentPickerState.profiles : [];
+    for (const agentId of AGENT_IDS) {
+        const status = agentStatus(settings, agentId, lastAgentTests.get(agentId) ?? null);
+        const dot = root.querySelector(`[data-neoterra-agent-dot="${agentId}"]`);
+        if (dot) {
+            dot.dataset.state = status.state;
+            dot.title = status.label;
+        }
+        const summary = root.querySelector(`[data-neoterra-agent-summary="${agentId}"]`);
+        if (summary) {
+            summary.textContent = status.state === 'off' ? 'Off'
+                : status.state === 'waiting' ? 'Waiting for a profile'
+                    : agentSummary(settings, agentId, profiles);
+        }
+    }
 }
 
 function syncDependentFields(root, settings) {
@@ -1832,10 +1766,11 @@ export async function mountSettingsPanel(ctx, {
     }
 
     host.insertAdjacentHTML('beforeend', html);
-    const root = document.getElementById(UI_IDS.SETTINGS_PANEL);
-    if (!root) {
+    const template = document.getElementById(UI_IDS.SETTINGS_PANEL);
+    if (!template) {
         return null;
     }
+    const { drawer, window: root } = buildSettingsWindow(document, template);
 
     mountedCtx = ctx;
     panelAbort?.abort();
@@ -1869,10 +1804,51 @@ export async function mountSettingsPanel(ctx, {
         }
         onChange(ctx, root, event);
     }, { signal });
+    drawer.addEventListener('click', event => {
+        if (event.target.closest?.('[data-neoterra-open-settings]')) {
+            refreshSettingsPanel();
+            openSettingsWindow(document);
+        }
+    }, { signal });
+    root.addEventListener('input', event => {
+        if (event.target.matches?.('[data-neoterra-settings-filter]')) {
+            applySettingsFilter(root, event.target.value);
+        }
+    }, { signal });
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            const filter = root.querySelector('[data-neoterra-settings-filter]');
+            if (event.target === filter && filter.value) {
+                filter.value = '';
+                applySettingsFilter(root, '');
+            } else {
+                closeWindow();
+            }
+            event.stopPropagation();
+        }
+    }, { signal });
+    const closeWindow = () => {
+        // Closing the window ends any in-flight connection test.
+        activeTestAbort?.abort();
+        closeSettingsWindow(document);
+    };
     root.addEventListener('click', event => {
-        // Collapsing the extensions panel ends any in-flight connection test.
-        if (event.target.closest?.('.inline-drawer-toggle')) {
-            activeTestAbort?.abort();
+        if (event.target === root || event.target.closest?.('[data-neoterra-settings-close]')) {
+            closeWindow();
+            return;
+        }
+        const tabButton = event.target.closest?.('[data-neoterra-settings-tab]');
+        if (tabButton) {
+            const filter = root.querySelector('[data-neoterra-settings-filter]');
+            if (filter) filter.value = '';
+            selectSettingsTab(root, tabButton.dataset.neoterraSettingsTab);
+            return;
+        }
+        const agentToggle = event.target.closest?.('[data-neoterra-agent-toggle]');
+        if (agentToggle) {
+            const row = agentToggle.closest('[data-neoterra-agent]');
+            setAgentRowOpen(row, agentToggle.getAttribute('aria-expanded') !== 'true');
+            return;
         }
         const promptButton = event.target.closest?.('[data-neoterra-reset-prompt]');
         if (promptButton) {
@@ -1990,6 +1966,8 @@ export function disposeSettingsPanel() {
         return;
     }
     document.getElementById(UI_IDS.SETTINGS_PANEL)?.remove();
+    document.getElementById(SETTINGS_DRAWER_ID)?.remove();
+    document.body?.classList?.remove('neoterra-settings-open');
 }
 
 /** Re-paint the panel if mounted (used after external settings changes). */
