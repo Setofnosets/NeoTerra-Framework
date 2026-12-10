@@ -38,6 +38,13 @@ import {
     shiftOdds,
 } from '../core/attempt-contract.js';
 import { encounterKey } from './encounter.js';
+import { methodsInPlay } from '../data/methods.js';
+import {
+    corruptionPushBlock,
+    defeatCorruptionPlan,
+    isVillainSeason,
+    pushCorruptionEvents,
+} from './player-corruption.js';
 
 export const CHECK_OUTCOMES = Object.freeze(['success', 'cost', 'failure']);
 export const COST_KINDS = Object.freeze(['injury', 'exposure', 'standing', 'time', 'gear']);
@@ -247,11 +254,11 @@ function pushResource(role, adjudication) {
     return STRAIN_RESOURCE[adjudication.strain] ?? 'stamina';
 }
 
-function pushBlockReason(role, resource) {
+function pushBlockReason(state, role, resource) {
     if (resource === 'corruption') {
-        return resourceValue(role, 'corruption') + PUSH_CORRUPTION > 100
-            ? 'Pushing further would cost too much of yourself.'
-            : null;
+        // Corruption rolls into stages (phase 5): a push that would reach the
+        // last stage is refused. Villain seasons feed Ascension and never block.
+        return corruptionPushBlock(state);
     }
     return resourceValue(role, resource) < PUSH_COST
         ? `Not enough ${resource} left to push.`
@@ -356,7 +363,7 @@ export function previewCheck({ state, encounter = null, adjudication = null, pus
     const resource = pushResource(role, adj);
     const pushBlocked = unpushed === 'likely'
         ? 'The odds cannot get better than this.'
-        : pushBlockReason(role, resource);
+        : pushBlockReason(state, role, resource);
     const canPush = pushBlocked === null;
     const pushed = push === true && canPush;
     if (pushed) {
@@ -371,6 +378,8 @@ export function previewCheck({ state, encounter = null, adjudication = null, pus
         factors,
         canPush,
         push: { resource, amount: resource === 'corruption' ? PUSH_CORRUPTION : PUSH_COST },
+        // What the push feeds: corruption, or Ascension in villain seasons.
+        pushMeter: resource === 'corruption' && isVillainSeason(state) ? 'ascension' : resource,
         pushed,
         pushBlocked,
         blocked: null,
@@ -621,6 +630,8 @@ export function resolveCheck({
     push = false,
     settings = {},
     random = Math.random,
+    methods = null,
+    season = null,
 } = {}) {
     const fight = readFight(state);
     const adj = adjudication ?? fallbackAdjudication(attempt ?? NO_ATTEMPT, { inFight: fight.active });
@@ -649,7 +660,6 @@ export function resolveCheck({
     const resources = {
         stamina: resourceValue(role, 'stamina'),
         willpower: resourceValue(role, 'willpower'),
-        corruption: resourceValue(role, 'corruption'),
     };
     const touched = new Set();
     const spend = (resource, amount) => {
@@ -660,7 +670,8 @@ export function resolveCheck({
     if (preview.pushed) {
         pushRecord = { ...preview.push };
         if (preview.push.resource === 'corruption') {
-            resources.corruption = clamp(resources.corruption + PUSH_CORRUPTION, 0, 100);
+            // Corruption (or Ascension in villain seasons) through the reducer,
+            // so progress rolls into stages.
             touched.add('corruption');
         } else {
             spend(preview.push.resource, PUSH_COST);
@@ -676,7 +687,7 @@ export function resolveCheck({
         }
     }
     if (touched.has('corruption')) {
-        events.push({ type: 'SET_PLAYER_STAT', path: 'corruption.progress', value: resources.corruption });
+        events.push(...pushCorruptionEvents(state, { amount: PUSH_CORRUPTION, season }));
     }
 
     // --- the one extra consequence (cost, or a failure outside a fight) ----
@@ -818,6 +829,20 @@ export function resolveCheck({
         combatPatch = { round, edges, failStreak, injuries: fightInjuries, log };
     }
 
+    // --- losing to a converter's side leaves its mark (phase 5, M7) -------------
+    let defeatMark = null;
+    if (resultOf(endReason) === 'defeat') {
+        const plan = defeatCorruptionPlan({
+            state,
+            opponentIds: ids,
+            methods: Array.isArray(methods) ? methods : methodsInPlay(state),
+        });
+        if (plan) {
+            events.push(...plan.events);
+            defeatMark = plan.words;
+        }
+    }
+
     // --- the record --------------------------------------------------------
     const record = {
         text: attemptText || (approach ?? kind),
@@ -864,6 +889,7 @@ export function resolveCheck({
         pushRecord ? 'They pushed past their usual limits to do it.' : '',
         ...fightWords,
         endReason ? ENDING_TEXT[endReason] : '',
+        defeatMark ?? '',
         'Narrate exactly this outcome. Do not soften, reverse, or re-roll it, and never mention dice, odds or numbers.',
     ].filter(Boolean);
     const directive = lines.join(' ');

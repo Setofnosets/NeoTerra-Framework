@@ -26,6 +26,7 @@ import {
 import { buildCastProfiles } from './worldbook.js';
 import { encounterKey } from '../flows/encounter.js';
 import { powerLines } from '../data/powers.js';
+import { allMethods, methodById } from '../data/methods.js';
 import { effectivePowers } from '../core/attempt-contract.js';
 import { storedStagesFor } from '../flows/thresholds.js';
 import {
@@ -281,7 +282,7 @@ function renderPlayer(state, settings) {
     if (isObject(character.corruption)
         && (Number(character.corruption.stage) > 0 || Number(character.corruption.progress) > 0)) {
         lines.push(words
-            ? `Corruption: ${describeCorruption(character.corruption.stage ?? 0)}`
+            ? `Corruption: ${describeCorruption(character.corruption.stage ?? 0, methodById(allMethods(state), character.corruption.source))}`
             : `Corruption: stage ${character.corruption.stage ?? 0} (${character.corruption.progress ?? 0}%)`);
     }
     if (character.agenda) {

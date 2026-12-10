@@ -152,7 +152,9 @@ test('descriptor scales cover their ranges', () => {
     assert.equal(describeResource({ current: 10, max: 100 }, 'willpower'), 'breaking');
     assert.equal(describeResource(null), '');
     assert.equal(describeCorruption(0), 'untouched');
-    assert.equal(describeCorruption(9), 'consuming');
+    // Stages stop at 3; there is no stage-4 word.
+    assert.equal(describeCorruption(9), 'deep');
+    assert.equal(describeCorruption(2, { stageWords: ['marked', 'tamed', 'kept'] }), 'tamed');
     assert.equal(describeAffinity(-100), 'hostile');
     assert.equal(describeAffinity(80), 'devoted');
 });

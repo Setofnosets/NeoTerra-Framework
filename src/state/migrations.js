@@ -12,7 +12,7 @@ import { abilitySummaryLines } from '../data/card-facets.js';
 import { isUsableGoal } from '../data/goals.js';
 import { isPlayerCharacter } from './selectors.js';
 import { applyWorldEvents } from './reducer.js';
-import { methodsInPlay, seasonMainMethod } from '../data/methods.js';
+import { methodsInPlay, seasonMainMethod, shippedMethods } from '../data/methods.js';
 const STATUSES = Object.freeze([
     'active',
     'offscreen',
@@ -217,6 +217,61 @@ function normalizeCharacterFacets(document) {
         }
     }
     return document;
+}
+
+/**
+ * Phase 5 (player part): every character and the player carry an Ascension
+ * meter (`{ progress }`, 0..100); older documents start at 0. Fill-only and
+ * idempotent: an existing value is only clamped into range.
+ */
+function normalizeAscension(document) {
+    const fix = (holder) => {
+        if (!isObject(holder)) {
+            return;
+        }
+        const progress = Number(holder.ascension?.progress);
+        holder.ascension = {
+            ...(isObject(holder.ascension) ? holder.ascension : {}),
+            progress: Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0,
+        };
+    };
+    fix(document?.player);
+    if (isObject(document?.characters)) {
+        for (const character of Object.values(document.characters)) {
+            fix(character);
+        }
+    }
+    return document;
+}
+
+/**
+ * Phase 5 (O1, player part): a player already past corruption stage 0 whose
+ * chat has no source gets the season's main method as its source. Needs the
+ * shipped methods, so it is not part of `migrateWorldState`: run it after
+ * `loadShippedMethods()` resolves (the shell does, once per chat load).
+ * Idempotent and harmless with no methods loaded: it changes nothing until a
+ * method is in play, and never touches a player that already has a source.
+ *
+ * @param {object} raw
+ * @param {object[]} [shipped] shipped methods (default: the loaded ones)
+ * @returns {{ state: object, changed: boolean }}
+ */
+export function backfillPlayerCorruptionSource(raw, shipped = shippedMethods()) {
+    const corruption = raw?.player?.corruption;
+    if (!isObject(corruption) || !(Number(corruption.stage) > 0) || typeof corruption.source === 'string') {
+        return { state: raw, changed: false };
+    }
+    const method = seasonMainMethod(raw, shipped);
+    if (!method) {
+        return { state: raw, changed: false };
+    }
+    const next = clone(raw);
+    next.player.corruption = { ...next.player.corruption, source: method.id };
+    const character = next.player.identity === 'canon' ? next.characters?.[next.player.characterId] : null;
+    if (isObject(character) && isObject(character.corruption) && !(typeof character.corruption.source === 'string')) {
+        character.corruption = { ...character.corruption, source: method.id };
+    }
+    return { state: next, changed: true };
 }
 
 /**
@@ -551,7 +606,7 @@ export function migrateWorldState(raw) {
     document.schemaVersion = CURRENT_WORLD_STATE_VERSION;
     document = stripPlayerFromPresence(document);
     document = normalizeRelationshipAffection(document);
-    return normalizeCharacterFacets(document);
+    return normalizeAscension(normalizeCharacterFacets(document));
 }
 
 /**

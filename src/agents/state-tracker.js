@@ -16,6 +16,7 @@ import {
     isClockHeld,
 } from '../core/world-clock.js';
 import { discoveredWeaknessIds, normalizeItem, normalizeWeakness } from '../core/attempt-contract.js';
+import { PROGRESS_PER_STAGE, addCorruption } from '../core/phase5-contract.js';
 import { applyWorldEvents } from '../state/reducer.js';
 import { methodsInPlay } from '../data/methods.js';
 import { validateWorldState } from '../state/world-state.js';
@@ -492,6 +493,11 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
     const rejected = [];
     const changedPaths = [];
     const seenPaths = new Set();
+    let corruptionNow = {
+        stage: Number.isInteger(view.role?.corruption?.stage) ? view.role.corruption.stage : 0,
+        progress: Number.isFinite(view.role?.corruption?.progress) ? view.role.corruption.progress : 0,
+        source: view.role?.corruption?.source ?? null,
+    };
 
     // A `condition` op is a player change in op form.
     const conditionChanges = asArray(output.ops)
@@ -561,9 +567,16 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
         seenPaths.add(path);
         changedPaths.push(path);
 
-        if (path === 'stamina.current' || path === 'stamina.max'
-            || path === 'willpower.current' || path === 'willpower.max'
-            || path === 'corruption.stage' || path === 'corruption.progress') {
+        if (path === 'corruption.stage' || path === 'corruption.progress') {
+            // Increases go through the corruption roll-over (100 progress is a
+            // stage); decreases are plain sets.
+            const event = trackerCorruptionEvent(path, normalized.value, corruptionNow);
+            events.push(event);
+            corruptionNow = event.type === 'ADD_PLAYER_CORRUPTION'
+                ? addCorruption(corruptionNow, event.amount, null)
+                : { ...corruptionNow, [path === 'corruption.stage' ? 'stage' : 'progress']: normalized.value };
+        } else if (path === 'stamina.current' || path === 'stamina.max'
+            || path === 'willpower.current' || path === 'willpower.max') {
             events.push({ type: 'SET_PLAYER_STAT', path, value: normalized.value });
         } else if (path === 'outfit' || path === 'mood' || path === 'notes') {
             events.push({ type: 'SET_PLAYER_STAT', path, value: normalized.value });
@@ -766,6 +779,25 @@ export function applyTrackerOps(store, result, { settings = {}, context = {}, lo
         logWarning(log, 'Tracker ops rejected; state unchanged', error);
         return { ...empty, ok: false, error: error?.message ?? String(error) };
     }
+}
+
+/**
+ * The event for a tracker-reported corruption value (absolute, like the other
+ * paths): a rise adds the difference through `ADD_PLAYER_CORRUPTION`, so
+ * progress rolls into stages; anything else sets the value.
+ */
+function trackerCorruptionEvent(path, value, current) {
+    if (path === 'corruption.stage' && value > current.stage) {
+        return {
+            type: 'ADD_PLAYER_CORRUPTION',
+            amount: (value - current.stage) * PROGRESS_PER_STAGE - current.progress,
+            methodId: null,
+        };
+    }
+    if (path === 'corruption.progress' && value > current.progress) {
+        return { type: 'ADD_PLAYER_CORRUPTION', amount: value - current.progress, methodId: null };
+    }
+    return { type: 'SET_PLAYER_STAT', path, value };
 }
 
 function manualEventFor(path, value, role) {

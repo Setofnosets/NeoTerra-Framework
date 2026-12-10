@@ -7,7 +7,7 @@
  */
 
 import { DEFEAT_FAIL_STREAK, playerRole } from '../core/attempt-contract.js';
-import { relationshipStages, STAGE_BANDS } from '../core/phase5-contract.js';
+import { corruptionStageWord, relationshipStages, STAGE_BANDS } from '../core/phase5-contract.js';
 
 function num(value) {
     const number = Number(value);
@@ -86,15 +86,16 @@ export function describeResource(resource, kind = 'stamina') {
     return words[3];
 }
 
-/** Corruption stage, a non-negative integer. */
-export function describeCorruption(stage) {
-    return band(stage, [
-        [4, 'consuming'],
-        [3, 'deep'],
-        [2, 'spreading'],
-        [1, 'touched'],
-        [0, 'untouched'],
-    ]);
+/**
+ * Corruption stage (0..3). Stage 0 is untouched; stages 1-3 use the source
+ * method's three words, else the generic ones (touched, spreading, deep).
+ */
+export function describeCorruption(stage, method = null) {
+    const number = num(stage);
+    if (number === null) {
+        return '';
+    }
+    return corruptionStageWord(Math.trunc(number), method);
 }
 
 /** Relationship affinity (trust and loyalty), −100–100. Bands come from the phase 5 contract. */

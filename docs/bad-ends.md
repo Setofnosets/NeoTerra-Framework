@@ -69,6 +69,12 @@ After the epilogue the player chooses:
    escape arc), or for `death` only when `badEnds.allowDeadContinuation` is
    enabled (ghost, legacy, or flashback). Goals and labels follow the altered
    state.
+   When the bad end is a corruption by a method (the player's corruption
+   reached stage 3 with a source method), this choice reads **Continue as your
+   converted self**: the player switches to the method owner's side and their
+   card becomes their form group's card of the method's kind, if there is one
+   (otherwise the card stays and only the side changes). The record carries the
+   method, its owner and faction, and what its victims become.
 2. **Continue as someone else** — switch POV to an eligible character or a new
    custom persona. The bad-ended character stays in the world with the record,
    relationships, and journal intact; the Cast Director and State Tracker
