@@ -45,7 +45,16 @@ import { createWindowManager } from './window-manager.js';
 import { mountJournal, resolveJournalOpenView } from './journal.js';
 import { mountCommandPalette } from './command-palette.js';
 import { mountTurnStatus } from './turn-status.js';
-import { buildArrivalToast, buildErrorToasts, diffWorldState, mountToasts } from './toasts.js';
+import {
+    buildArrivalToast,
+    buildContinuityToasts,
+    buildErrorToasts,
+    buildOpsToasts,
+    diffWorldState,
+    mountToasts,
+    splitToasts,
+} from './toasts.js';
+import { emptyTurnSummary, updateTurnSummary } from './turn-summary.js';
 import { downloadJson } from './download.js';
 import { buildArrivalSummary, writeArrivalIntro } from './arrival-summary.js';
 import { isDomainTabVisible, resolveActiveTab, resolveVisibleTabs } from './tab-visibility.js';
@@ -118,7 +127,7 @@ import {
 } from './encounter-bar.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { resolvePendingOp } from '../agents/tracker-ops.js';
 import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
 import { applyWorldEvents } from '../state/reducer.js';
 import { validateWorldState } from '../state/world-state.js';
@@ -289,6 +298,7 @@ function startWorldTimeline(context) {
             void (async () => {
                 await cancelBackgroundWork('edit');
                 worldTimeline?.revertLast('edit');
+                resetTurnSummary();
                 void enqueueAssistantTurn(message, index, live);
             })();
         }
@@ -324,6 +334,8 @@ function stopWorldTimeline() {
 /** The world was rebuilt from the timeline (swipe/delete/edit): repaint. */
 function handleWorldRollback(reason) {
     const live = refreshContext();
+    // The summary described a reply that was swiped, deleted or edited away.
+    turnSummary = emptyTurnSummary();
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'rollback', cause: reason });
     try {
         mapRuntime?.panelRef?.refresh?.();
@@ -755,7 +767,7 @@ async function handleSeasonEntered(result) {
             const report = await runtime.initiative.runArchitect();
             if (report?.ran === true && chatStillCurrent(seedChatId)) {
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'architect' });
-                ensureToasts().push([{
+                notify([{
                     id: 'architect:season-start',
                     type: 'event',
                     title: 'Architect',
@@ -1010,6 +1022,7 @@ function refreshHud(context = null) {
             }
         },
         onAction: (action) => handleHudAction(action),
+        getTurnSummary: (requested) => currentTurnSummary(requested),
         onToggleCollapsed: (collapsed) => {
             const current = refreshContext() ?? ctx;
             try {
@@ -1137,7 +1150,7 @@ async function performDowntime(actionId) {
     const before = snapshotWorldState(runtime.store.get());
     const result = await runtime.downtime.perform(actionId);
     if (!result?.ok) {
-        ensureToasts().push([{
+        notify([{
             id: `downtime-error:${actionId}`,
             type: 'error',
             title: 'Downtime',
@@ -1149,7 +1162,7 @@ async function performDowntime(actionId) {
         return result;
     }
     try {
-        ensureToasts().push([
+        notify([
             {
                 id: `downtime:${actionId}:${result.turn ?? ''}`,
                 type: 'downtime',
@@ -1158,7 +1171,7 @@ async function performDowntime(actionId) {
                 tone: 'info',
             },
             ...diffWorldState(before, runtime.store.get()),
-        ]);
+        ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
     }
@@ -1964,6 +1977,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         return { ok: false, reason: 'chat-changed' };
     }
     const beforeTravel = snapshotWorldState(runtime.store.get());
+    const travelSummaryKey = `travel:${to}:${beforeTravel?.meta?.turn ?? ''}`;
     // Post the player's action line first so the move (and everything the
     // travel agents write) is anchored to it: deleting the line undoes the trip.
     const destination = runtime.store.get()?.locations?.[to]?.name ?? to;
@@ -1979,7 +1993,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         logger.info('Travel rejected', { reason: result.reason, message: result.message });
         // Never refuse silently: say why (a fight still on, an uncharted place).
         try {
-            ensureToasts().push([{
+            notify([{
                 id: `travel-refused:${result.reason}:${to}`,
                 type: 'travel',
                 title: 'Cannot travel',
@@ -1997,7 +2011,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         // Arrivals/departures from the Cast Director are surfaced once per
         // travel; the toast stack dedupes ids across later repaints.
         try {
-            ensureToasts().push(diffWorldState(beforeTravel, runtime.store.get()));
+            notify(diffWorldState(beforeTravel, runtime.store.get()), { key: travelSummaryKey, carry: true });
         } catch (error) {
             logger.debug('Could not build travel toasts', error);
         }
@@ -2033,7 +2047,7 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
                 : null;
             if (summary && settingsNow?.map?.arrivalFeedback !== false) {
                 try {
-                    ensureToasts().push([buildArrivalToast(summary, { mapStayedOpen: !shouldClose })]);
+                    notify([buildArrivalToast(summary, { mapStayedOpen: !shouldClose })], { key: travelSummaryKey, carry: true });
                 } catch (error) {
                     logger.debug('Could not show the arrival toast', error);
                 }
@@ -2285,7 +2299,7 @@ async function mountCodexPanelComponent(context, host = document.querySelector('
                         }
                     }
                 }
-                ensureToasts().push(toasts);
+                notify(toasts);
             },
             creatorData: { factions, locations, districts },
             loadExemplars: () => loadCardExemplars({
@@ -2804,9 +2818,9 @@ function showChoiceRouteStatus(message, tone = 'warning') {
         return;
     }
     try {
-        ensureToasts().push([{
+        notify([{
             id: `choice-route:${text}`,
-            type: 'event',
+            type: 'choice',
             title: 'Choice',
             message: text,
             tone,
@@ -3286,6 +3300,16 @@ async function runEncounterCheck(runtime, live, approach, encounter, { state: st
         throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
     }
     runtime.store.replace(next);
+    // The outcome toasts once; its routine side effects (standing, costs) wait
+    // in the summary for the reply that narrates them.
+    try {
+        notify(diffWorldState(current, next), {
+            key: `check:${check.record.key ?? 'encounter'}:${approach}`,
+            carry: true,
+        });
+    } catch (error) {
+        logger.debug('Could not show the encounter outcome', error);
+    }
     const key = buildSceneKey('check', runtime.chatId, check.record.key ?? 'encounter', approach);
     const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
     message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
@@ -3516,6 +3540,52 @@ let toastStack = null;
 // Keyed by toast id so each Play-as toast downloads its own card, even when
 // several are on screen.
 let pendingPlayerCards = new Map();
+// The HUD's "This turn" summary (routine deltas) and the ids of once-only
+// attention toasts (held changes, leads, items, outcomes) already shown.
+let turnSummary = emptyTurnSummary();
+let shownOnceToasts = new Set();
+
+/**
+ * The one way UI code raises toasts. Attention and discovery toast; routine
+ * deltas go to the "This turn" summary. `key` names the turn they belong to:
+ * a new key replaces the summary, none appends. `carry` merges the summary
+ * into the next turn (an encounter check or a trip the reply narrates).
+ */
+function notify(toasts = [], { key = null, carry = false } = {}) {
+    const { attention, routine } = splitToasts(toasts, { seen: shownOnceToasts });
+    if (attention.length > 0) {
+        ensureToasts()?.push(attention);
+    }
+    if (routine.length > 0 || key !== null) {
+        const chatId = currentChatId(refreshContext() ?? ctx) ?? null;
+        turnSummary = updateTurnSummary(turnSummary, routine, { key, chatId, carry });
+        try {
+            hudPanel?.refresh?.();
+        } catch (error) {
+            logger.debug('Could not repaint the HUD summary', error);
+        }
+    }
+    return { attention, routine };
+}
+
+/** Forget the summary (chat switch, swipe, delete, edit: it would lie). */
+function resetTurnSummary({ chat = false } = {}) {
+    turnSummary = emptyTurnSummary();
+    if (chat) {
+        shownOnceToasts = new Set();
+    }
+    try {
+        hudPanel?.refresh?.();
+    } catch (error) {
+        logger.debug('Could not repaint the HUD after a summary reset', error);
+    }
+}
+
+/** The summary for the open chat only. */
+function currentTurnSummary(context = null) {
+    const chatId = currentChatId(context ?? refreshContext() ?? ctx) ?? null;
+    return turnSummary.chatId === null || turnSummary.chatId === chatId ? turnSummary : null;
+}
 
 /** JSON-safe snapshot; WorldState is plain data, so this is cheap and exact. */
 function snapshotWorldState(state) {
@@ -3728,12 +3798,12 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         // a repeated MAP_UPDATED cannot repeat a line.
         try {
             const extra = buildContinuityToasts(turnResult?.auditor, turnResult?.turn);
-            ensureToasts().push([
+            notify([
                 ...diffWorldState(beforeState, runtime.store.get()),
                 ...extra,
                 ...buildOpsToasts(turnResult?.tracker?.ops, beforeState, turnResult?.turn),
                 ...buildErrorToasts(turnResult?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
-            ]);
+            ], { key: `turn:${messageIndex}` });
         } catch (error) {
             logger.debug('Could not build state-delta toasts', error);
         }
@@ -3845,9 +3915,9 @@ function noticeAgentProfilesOnce(live) {
         }
         agentProfileNoticeShown = true;
         const names = waiting.map((id) => AGENT_LABELS_SHORT[id] ?? id);
-        ensureToasts().push([{
+        notify([{
             id: 'agent-profile-notice',
-            type: 'event',
+            type: 'notice',
             title: 'Agents',
             message: `Off until an agent connection profile is set: ${names.join(', ')}. `
                 + 'Choose one under Extensions → Neo Terra → Agents.',
@@ -3857,43 +3927,6 @@ function noticeAgentProfilesOnce(live) {
     } catch (error) {
         logger.debug('Could not build the agent profile notice', error);
     }
-}
-
-/** Continuity findings become one toast, as they did inline. */
-/** Leads, items and held changes the tracker read from the reply. */
-function buildOpsToasts(report, before, turn) {
-    if (!report || report.ok !== true) {
-        return [];
-    }
-    const toasts = [];
-    for (const op of report.applied ?? []) {
-        if (op.kind === 'lead' || op.kind === 'item' || (op.kind === 'move' && op.place)) {
-            const message = describeOp(op, before);
-            toasts.push({ id: `op:${turn ?? ''}:${message}`, type: op.kind, title: op.kind === 'lead' ? 'Journal' : 'Scene', message, tone: 'info' });
-        }
-    }
-    for (const entry of report.pending ?? []) {
-        toasts.push({ id: `op-pending:${entry.id}`, type: 'confirm', title: 'Confirm?', message: `${entry.summary} — keep or set aside above the input.`, tone: 'warning' });
-    }
-    return toasts;
-}
-
-function buildContinuityToasts(report, turn) {
-    const findingCount = Array.isArray(report?.findings) ? report.findings.length : 0;
-    if (report?.ran !== true || findingCount === 0) {
-        return [];
-    }
-    const summary = report?.summary ?? null;
-    return [{
-        id: `continuity:${turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
-        type: 'continuity',
-        title: 'Continuity',
-        message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
-            (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
-            (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
-        tone: summary?.errors ? 'warning' : 'info',
-        href: '#neoterra-agent-log',
-    }];
 }
 
 function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
@@ -3926,11 +3959,11 @@ function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
             return report;
         }
         try {
-            ensureToasts().push([
+            notify([
                 ...diffWorldState(before, runtime.store.get()),
                 ...buildContinuityToasts(report?.auditor, runtime.store.get()?.meta?.turn),
                 ...buildErrorToasts(report?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
-            ]);
+            ], { key: `turn:${messageIndex}` });
         } catch (error) {
             logger.debug('Could not build background toasts', error);
         }
@@ -4660,6 +4693,7 @@ function subscribeChatChanges(context) {
         }
         refreshSettingsPanel();
         clockChip?.refresh?.();
+        resetTurnSummary({ chat: true });
         disposeHudPanel();
         refreshHud(refreshContext());
         void refreshInteractionUi(refreshContext());

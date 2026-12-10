@@ -194,6 +194,7 @@ test('the HUD stylesheet ships rail, sheet, and collapsed rules', () => {
 test('the HUD glance shows condition words, waiting changes, threads and the sub-scene', () => {
     const view = buildHudView({
         season,
+        turnSummary: { key: 'turn:7', items: [{ id: 'r', kind: 'relationship', text: 'Relationship: A & B · ally' }] },
         state: worldState({
             flags: {
                 subScene: { locationId: 'central-plaza', place: 'Maintenance tunnel', turn: 6 },
@@ -214,7 +215,7 @@ test('the HUD glance shows condition words, waiting changes, threads and the sub
     assert.equal(view.itemCount, 1);
 
     const html = renderHudMarkup(view);
-    const order = ['Waiting for you', '>Where<', '>Condition<', '>Here<', '>Threads<', '>Story<'];
+    const order = ['Waiting for you', '>Where<', '>Condition<', '>Here<', '>Threads<', '>Story<', 'This turn: 1 change<'];
     const positions = order.map((label) => html.indexOf(label));
     assert.ok(positions.every((position) => position > -1), JSON.stringify(positions));
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'glance items keep the agreed order');

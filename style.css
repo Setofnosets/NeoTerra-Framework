@@ -5296,3 +5296,51 @@ body.neoterra-settings-open {
         font-size: 0.72rem;
     }
 }
+
+/* ---------- HUD: "This turn" summary (routine deltas that no longer toast) ---------- */
+
+.neoterra-hud-turn-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.3rem;
+    color: var(--nt-text-muted);
+    font-size: 0.8rem;
+}
+
+.neoterra-hud-turn-toggle i {
+    width: 0.8rem;
+    font-size: 0.7rem;
+    color: var(--nt-accent);
+}
+
+.neoterra-hud-turn-list {
+    margin: 0.25rem 0 0;
+    padding: 0 0 0 1.5rem;
+    color: var(--nt-text);
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
+.neoterra-hud-turn-list[hidden] {
+    display: none;
+}
+
+.neoterra-hud-turn-list li + li {
+    margin-top: 0.15rem;
+}
+
+/* Phones: SillyTavern's own top-bar icons fill 375 px; the HUD already shows
+   the date and time, so the clock chip steps aside instead of clipping. */
+@media (max-width: 720px) {
+    .neoterra-clock-chip {
+        display: none !important;
+    }
+
+    /* SillyTavern's nine icons take ~338 px: the entry button fits beside them
+       only without its side margins. */
+    .neoterra-top-button {
+        width: 2.2rem;
+        margin: 0;
+    }
+}

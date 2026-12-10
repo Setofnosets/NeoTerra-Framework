@@ -19,6 +19,7 @@ import { buildSessionHomeView, escapeHtml } from './session-home.js';
 import { avatarStripMarkup, avatarMarkup } from './avatar.js';
 import { describeResource } from '../context/descriptors.js';
 import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
+import { renderTurnSummaryMarkup } from './turn-summary.js';
 
 const logger = createLogger('hud');
 
@@ -111,6 +112,7 @@ export function buildHudView({
     registry = null,
     locations = null,
     settings = null,
+    turnSummary = null,
 } = {}) {
     const home = buildSessionHomeView({ state, season, registry, locations });
     if (!home) {
@@ -170,6 +172,11 @@ export function buildHudView({
         inCombat: home.inCombat,
         actions: HUD_ACTIONS.map((action) => ({ ...action })),
         downtimeActions: HUD_DOWNTIME_ACTIONS.map((action) => ({ ...action })),
+        // What the latest reply changed (routine deltas that no longer toast).
+        turnSummary: Array.isArray(turnSummary?.items) && turnSummary.items.length > 0
+            ? { key: turnSummary.key ?? null, items: turnSummary.items.map((item) => ({ ...item })) }
+            : null,
+        turnSummaryOpen: false,
     };
 }
 
@@ -369,6 +376,8 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
                 ${renderBeat(view.beat)}
             </button>` : ''}
 
+            ${renderTurnSummaryMarkup(view.turnSummary, { open: view.turnSummaryOpen === true })}
+
             <nav class="neoterra-hud-actions" aria-label="Open a panel tab">
                 ${renderActions(view.actions)}
             </nav>
@@ -396,6 +405,7 @@ export function mountHud({
     getSettings = null,
     onAction = null,
     onToggleCollapsed = null,
+    getTurnSummary = null,
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -409,6 +419,8 @@ export function mountHud({
     const controller = new AbortController();
     // Expanded by hand on a narrow window: stay expanded for this page.
     let expandedByHand = false;
+    // The "This turn" list stays open across repaints once opened.
+    let turnSummaryOpen = false;
 
     const buildView = () => {
         let live = null;
@@ -425,7 +437,14 @@ export function mountHud({
             logger.debug('Could not read the settings for the HUD', error);
         }
         const neoterra = live?.chatMetadata?.neoterra ?? null;
+        let turnSummary = null;
+        try {
+            turnSummary = typeof getTurnSummary === 'function' ? getTurnSummary(live) : null;
+        } catch (error) {
+            logger.debug('Could not read the turn summary for the HUD', error);
+        }
         return buildHudView({
+            turnSummary,
             state: neoterra?.worldState ?? null,
             season: neoterra?.seasonDefinition ?? null,
             locations: neoterra?.locations ?? null,
@@ -453,6 +472,7 @@ export function mountHud({
             view.collapsed = true;
         }
         root.dataset.collapsed = view.collapsed === true ? 'true' : 'false';
+        view.turnSummaryOpen = turnSummaryOpen;
         root.setAttribute('aria-label', 'Neo Terra session HUD');
         root.innerHTML = renderHudMarkup(view, { mode: root.dataset.mode });
         placeHud(root, root.dataset.mode);
@@ -479,6 +499,19 @@ export function mountHud({
     }
 
     root.addEventListener('click', (event) => {
+            const turnToggle = event.target.closest?.('[data-neoterra-hud-turn-toggle]');
+            if (turnToggle) {
+                turnSummaryOpen = turnToggle.getAttribute('aria-expanded') !== 'true';
+                turnToggle.setAttribute('aria-expanded', turnSummaryOpen ? 'true' : 'false');
+                const icon = turnToggle.querySelector('i');
+                icon?.classList?.toggle('fa-chevron-down', turnSummaryOpen);
+                icon?.classList?.toggle('fa-chevron-right', !turnSummaryOpen);
+                const list = root.querySelector('.neoterra-hud-turn-list');
+                if (list) {
+                    list.hidden = !turnSummaryOpen;
+                }
+                return;
+            }
             if (event.target.closest?.('[data-neoterra-hud-toggle]')) {
                 const collapsed = root.dataset.collapsed === 'true';
                 expandedByHand = collapsed;
