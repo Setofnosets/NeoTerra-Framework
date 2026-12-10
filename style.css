@@ -6233,3 +6233,81 @@ body.neoterra-settings-open {
         align-items: stretch;
     }
 }
+
+/* Phase 5: methods */
+.neoterra-method-list {
+    list-style: none;
+    margin: 0 0 0.6rem;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.neoterra-method {
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-method p {
+    margin: 0.2rem 0;
+}
+
+.neoterra-method-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.neoterra-method-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+}
+
+.neoterra-method-form {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+}
+
+.neoterra-method-form .neoterra-field input,
+.neoterra-method-form .neoterra-field textarea,
+.neoterra-method-form .neoterra-field select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.neoterra-method-stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.neoterra-method-stages legend {
+    padding: 0;
+    margin-bottom: 0.2rem;
+}
+
+.neoterra-method-stages input {
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+@media (max-width: 480px) {
+    .neoterra-method-stages {
+        grid-template-columns: 1fr;
+    }
+
+    .neoterra-method-actions .menu_button {
+        flex: 1 1 auto;
+        min-height: 2.4rem;
+    }
+}

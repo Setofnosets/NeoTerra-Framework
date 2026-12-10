@@ -41,6 +41,7 @@ import {
 import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
 import { resolveLeadReward } from '../flows/leads.js';
 import { markSceneOffer } from '../flows/thresholds.js';
+import { keepChatMethod } from '../flows/methods.js';
 import { allMethods, methodById, methodsInPlay } from '../data/methods.js';
 import {
     LEAD_REWARD_KINDS,
@@ -51,6 +52,7 @@ import {
     normalizeCrossing,
     normalizeLead,
     normalizeLeadReward,
+    normalizeMethod,
     playerOwnerId,
 } from '../core/phase5-contract.js';
 import {
@@ -68,7 +70,7 @@ export const OP_KINDS = Object.freeze([
 ]);
 
 /** Ops the engine makes itself; they never come from the tracker model. */
-export const ENGINE_OP_KINDS = Object.freeze(['technique', 'scene-offer', 'conversion', 'cure']);
+export const ENGINE_OP_KINDS = Object.freeze(['technique', 'scene-offer', 'conversion', 'cure', 'method']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
@@ -592,6 +594,36 @@ export function normalizeSceneOfferOp(raw, state) {
     };
 }
 
+/**
+ * Validate an engine-made `method` op: `{ method }`, a drafted corruption
+ * method (origin 'chat'). The owner must be a character in the story or the
+ * player; cure givers must be known characters. Returns `{ ok, op }` or
+ * `{ ok: false, reason }`.
+ */
+export function normalizeMethodOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'method') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const source = isObject(raw.method) ? raw.method : {};
+    const ownerId = text(source.ownerId, 160);
+    if (!ownerId || (!isObject(state?.characters?.[ownerId]) && !isPlayerTarget(state, ownerId))) {
+        return { ok: false, reason: `unknown-owner:${ownerId || 'none'}` };
+    }
+    const known = (id) => isObject(state?.characters?.[id]);
+    const method = normalizeMethod({
+        ...source,
+        cure: isObject(source.cure)
+            ? { ...source.cure, byIds: asArray(source.cure.byIds).filter(known) }
+            : null,
+        origin: 'chat',
+    });
+    if (!method) return { ok: false, reason: 'method-needs-name-how-and-form' };
+    return {
+        ok: true,
+        op: { kind: 'method', confidence: 1, evidence: text(raw.evidence) || `a way of turning people: ${method.name}`, method },
+    };
+}
+
 /** Big changes the player confirms before they become canon. */
 export function isMajorOp(op, state) {
     if (op.kind === 'fate') return true;
@@ -647,6 +679,8 @@ export function describeOp(op, state) {
             const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).find((entry) => entry?.id === op.weaknessId);
             return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
         }
+        case 'method':
+            return `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name ?? 'a method'} - keep it?`;
         case 'conversion':
         case 'cure': {
             const name = methodNameOf(state, op.methodId);
@@ -996,6 +1030,15 @@ function opEffect(op, state, context = {}) {
                 events.push({ type: 'ADD_EVENT', summary: `You sided with ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
             }
             return { events, flags: {} };
+        }
+        case 'method': {
+            // Keep: the drafted method joins flags.methods (a same-id chat method is replaced).
+            const kept = keepChatMethod(state, op.method);
+            if (kept === state) throw new Error('method is not usable');
+            return {
+                events: [{ type: 'ADD_EVENT', summary: `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name}.`, tags: ['method', 'corruption'] }],
+                flags: { methods: kept.flags.methods },
+            };
         }
         case 'conversion':
         case 'cure':

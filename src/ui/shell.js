@@ -101,6 +101,8 @@ import {
 import { applyEventBatch } from '../flows/initiative.js';
 import { createTechniqueWriter } from '../agents/technique-writer.js';
 import { createSceneOffer } from '../agents/scene-offer.js';
+import { createMethodDrafter } from '../agents/method-drafter.js';
+import { runMethodDraftCheck } from '../flows/method-drafting.js';
 import { evaluateThresholds, hasPendingOffer, readSceneOffers } from '../flows/thresholds.js';
 import { crossingKey, SCENE_OFFER_PENDING_TURNS } from '../core/phase5-contract.js';
 import { openTrainingPrompt } from './training-prompt.js';
@@ -1372,6 +1374,38 @@ async function writeSceneOffer(runtime, live, chatId, crossing) {
     } finally {
         sceneOfferWritings.delete(key);
     }
+}
+
+/** The Method Drafter (phase 5): detached, never holds up a reply. */
+let methodDrafterAgent = null;
+let methodDrafterRunner = null;
+
+function methodDrafterFor(runtime, live) {
+    if (!methodDrafterAgent || methodDrafterRunner !== runtime.runner) {
+        methodDrafterRunner = runtime.runner;
+        methodDrafterAgent = createMethodDrafter({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return methodDrafterAgent;
+}
+
+/** Once per turn: draft the method of one character with a converting power and none (see flows/method-drafting.js). */
+function runMethodDrafts(runtime, live, chatId) {
+    void runMethodDraftCheck({
+        store: runtime.store,
+        drafter: methodDrafterFor(runtime, live),
+        loadShipped: loadShippedMethods,
+        isCurrent: () => chatStillCurrent(chatId),
+        chatKey: chatId,
+        log: (message, error) => logger.warn(message, error),
+        onQueued: async () => {
+            bus.emit(EVENTS.MAP_UPDATED, { reason: 'method-draft' });
+            await refreshInteractionUi(refreshContext() ?? live);
+        },
+    });
 }
 
 /** Retry / Abandon from the Training card. */
@@ -4624,6 +4658,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         }
         // Relationship stages: once per turn, after the tracker's ops are in.
         runRelationshipThresholds(runtime, live, chatId);
+        runMethodDrafts(runtime, live, chatId);
         if (backgroundJob) {
             startBackgroundWork(backgroundJob, { live, runtime, chatId, messageIndex });
         }

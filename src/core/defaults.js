@@ -359,6 +359,18 @@ export const DEFAULT_SETTINGS = freezeDeep({
             timeoutMs: 30000,
             cadence: 'onRequest',
         },
+        // Drafts the corruption method of a character who has a converting
+        // power but no method. Never required: when off or failing, nothing
+        // is drafted.
+        methodDrafter: {
+            enabled: true,
+            connectionProfileId: '',
+            model: '',
+            temperature: 0.7,
+            maxTokens: 700,
+            timeoutMs: 30000,
+            cadence: 'onRequest',
+        },
     },
 
     tokenBudget: {
