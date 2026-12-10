@@ -19,6 +19,7 @@ import { createLogger } from '../core/logger.js';
 import { applyFormProfileOverlay } from '../state/form-profiles.js';
 import { backfillCharacterFacets } from '../state/migrations.js';
 import { buildGeneratedCharacterEvent } from '../agents/character-creator.js';
+import { generateFormProfile } from '../agents/form-architect.js';
 import { ensurePlayerGoals } from '../agents/goal-inference.js';
 import { deriveGoalsFromProfile } from '../data/goals.js';
 import { avatarMarkup, initAvatars, initialsFor } from './avatar.js';
@@ -2717,26 +2718,17 @@ export function mountCodex({
             state.error = null;
             paint();
             try {
-                const result = await formArchitect.run({
+                const generated = await generateFormProfile({
+                    formArchitect,
                     state: before,
                     season,
                     character,
                     targetFormId: formId,
                     formLabel: entry?.displayName ?? formId,
-                    trigger: null,
-                    recentScene: before?.recentEvents?.slice?.(-3) ?? null,
-                    otherCast: Object.values(before?.characters ?? {})
-                        .filter((candidate) => candidate.charId !== characterId)
-                        .slice(0, 8)
-                        .map((candidate) => ({
-                            displayName: candidate.displayName,
-                            side: candidate.side,
-                            formId: candidate.formId,
-                        })),
                 });
-                if (result.ok && result.overlay) {
-                    dynamicForm = { ...result.value, overlay: result.overlay };
-                    state.status = `Generated form "${result.value.displayName}" (review it in the Codex).`;
+                if (generated.ok) {
+                    dynamicForm = generated.dynamicForm;
+                    state.status = `Generated form "${generated.result.value.displayName}" (review it in the Codex).`;
                 } else {
                     state.status = 'The Form Architect could not write a profile; the base profile is kept.';
                 }
