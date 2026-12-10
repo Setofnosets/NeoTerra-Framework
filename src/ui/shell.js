@@ -54,7 +54,7 @@ import {
     mountToasts,
     splitToasts,
 } from './toasts.js';
-import { emptyTurnSummary, updateTurnSummary } from './turn-summary.js';
+import { emptyTurnSummary, summarizeTurnChange, updateTurnSummary } from './turn-summary.js';
 import { downloadJson } from './download.js';
 import { buildArrivalSummary, writeArrivalIntro } from './arrival-summary.js';
 import { isDomainTabVisible, resolveActiveTab, resolveVisibleTabs } from './tab-visibility.js';
@@ -334,8 +334,9 @@ function stopWorldTimeline() {
 /** The world was rebuilt from the timeline (swipe/delete/edit): repaint. */
 function handleWorldRollback(reason) {
     const live = refreshContext();
-    // The summary described a reply that was swiped, deleted or edited away.
-    turnSummary = emptyTurnSummary();
+    // The summary described a reply that was swiped, deleted or edited away:
+    // rebuild it from the reply that is now the latest turn.
+    turnSummary = rebuildTurnSummary(live);
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'rollback', cause: reason });
     try {
         mapRuntime?.panelRef?.refresh?.();
@@ -3579,6 +3580,24 @@ function resetTurnSummary({ chat = false } = {}) {
     } catch (error) {
         logger.debug('Could not repaint the HUD after a summary reset', error);
     }
+}
+
+/**
+ * The summary after the world was rebuilt: the routine changes of the latest
+ * reply on the active timeline (same `turn:<index>` key a live turn uses, so
+ * the next turn replaces it). Empty when there is no such reply.
+ */
+function rebuildTurnSummary(context = null) {
+    const chatId = currentChatId(context ?? refreshContext() ?? ctx) ?? null;
+    try {
+        const turn = worldTimeline?.latestTurn?.();
+        if (turn) {
+            return summarizeTurnChange(turn.before, turn.after, { key: `turn:${turn.index}`, chatId });
+        }
+    } catch (error) {
+        logger.debug('Could not rebuild the turn summary', error);
+    }
+    return emptyTurnSummary(chatId);
 }
 
 /** The summary for the open chat only. */

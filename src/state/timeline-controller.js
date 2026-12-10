@@ -19,11 +19,13 @@
 import {
     activeSwipeOf,
     diffState,
+    latestTurnIndex,
     needsSnapshot,
     readMessageDelta,
     readTimeline,
     reanchorDeltas,
     rebuildState,
+    statesAround,
     wasTurnProcessed,
     writeMessageDelta,
     writeMessageSnapshot,
@@ -438,6 +440,26 @@ export function createTimelineController({
             const delta = readMessageDelta(message);
             writeMessageDelta(message, delta?.ops ?? [], { turn: true });
             saveSoon();
+        },
+
+        /** The world before and after message `index` on the active timeline. */
+        statesAround(index) {
+            return statesAround(readTimeline(metadata()), chat(), index);
+        },
+
+        /**
+         * The latest narrator reply that changed the world (or recorded an
+         * empty turn), with the world before and after it; null when none.
+         */
+        latestTurn() {
+            const timeline = readTimeline(metadata());
+            const messages = chat();
+            const index = latestTurnIndex(timeline, messages);
+            if (index < 0) {
+                return null;
+            }
+            const states = statesAround(timeline, messages, index);
+            return states ? { index, ...states } : null;
         },
 
         /** For tests and diagnostics. */

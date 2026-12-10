@@ -388,6 +388,21 @@ export function rebuildState(timeline, chat, upTo = (Array.isArray(chat) ? chat.
 }
 
 /**
+ * The world before and after message `index` on the active timeline, or null
+ * when there is no timeline or the index is outside the chat.
+ */
+export function statesAround(timeline, chat, index) {
+    const messages = Array.isArray(chat) ? chat : [];
+    if (!timeline || !Number.isInteger(index) || index < 0 || index >= messages.length) {
+        return null;
+    }
+    const before = rebuildState(timeline, messages, index - 1);
+    const delta = index >= Math.max(0, timeline.baseIndex ?? 0) ? readMessageDelta(messages[index]) : null;
+    const after = delta && delta.ops.length > 0 ? applyOps(before, delta.ops) : clone(before);
+    return { before, after };
+}
+
+/**
  * A change (`ops`) landed on message `anchorIndex` after newer messages were
  * written. Add it to that message's delta, and rewrite the active-swipe deltas
  * of the messages after it so replaying the chat reproduces the live world:
@@ -442,4 +457,24 @@ export function reanchorDeltas(timeline, chat, anchorIndex, ops, { finalState = 
         fresh = freshAfter;
     }
     return { preState, state: fresh };
+}
+
+/**
+ * Index of the latest narrator (non-user) message on the active timeline that
+ * carries a delta of its own, or -1. This is the reply the "This turn"
+ * summary describes.
+ */
+export function latestTurnIndex(timeline, chat) {
+    const messages = Array.isArray(chat) ? chat : [];
+    if (!timeline) {
+        return -1;
+    }
+    for (let index = messages.length - 1; index >= Math.max(0, timeline.baseIndex ?? 0); index -= 1) {
+        const message = messages[index];
+        if (message && message.is_user !== true && message.is_system !== true
+            && readMessageDelta(message) !== null) {
+            return index;
+        }
+    }
+    return -1;
 }

@@ -282,7 +282,7 @@ test('the HUD shows "This turn" after Story and before the tab links', () => {
 test('the shell routes every toast through the policy', () => {
     assert.doesNotMatch(shellSource, /ensureToasts\(\)\.push\(/, 'raise toasts with notify()');
     assert.match(shellSource, /resetTurnSummary\(\{ chat: true \}\)/, 'a chat switch clears the summary');
-    assert.match(shellSource, /function handleWorldRollback[\s\S]{0,200}emptyTurnSummary\(\)/, 'swipe/delete clear it');
+    assert.match(shellSource, /function handleWorldRollback[\s\S]{0,400}rebuildTurnSummary\(live\)/, 'swipe/delete rebuild it');
 });
 
 test('phones hide the top-bar clock chip; the HUD carries the time', () => {
