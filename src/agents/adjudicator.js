@@ -14,7 +14,7 @@
 import { AgentAbortedError } from './client.js';
 import { isAgentEnabled } from './availability.js';
 import { createLogger } from '../core/logger.js';
-import { describeResource } from '../context/descriptors.js';
+import { conditionLevel, describeResource } from '../context/descriptors.js';
 import {
     FIGHT_KINDS,
     ODDS_LABELS,
@@ -142,19 +142,6 @@ function conditionWords(role) {
         body: describeResource(role?.stamina, 'stamina') || 'fresh',
         mind: describeResource(role?.willpower, 'willpower') || 'steady',
     };
-}
-
-/** `fresh` / `strained` / `spent` for the player (never numbers). */
-function conditionLevel(resource) {
-    const current = Number(resource?.current);
-    const max = Number(resource?.max);
-    if (!Number.isFinite(current) || !Number.isFinite(max) || max <= 0) {
-        return 'fresh';
-    }
-    const ratio = current / max;
-    if (ratio >= 0.5) return 'fresh';
-    if (ratio >= 0.2) return 'strained';
-    return 'spent';
 }
 
 function withWord(level, word) {

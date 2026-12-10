@@ -559,7 +559,10 @@ test('the combat block renders only while active', () => {
     assert.ok(block);
     assert.match(block.text, /\[NEOTERRA_COMBAT\]/);
     assert.match(block.text, /stakes: Keep the bridge/);
-    assert.match(block.text, /Round: 0\/12/);
+    // Words only: no round counter, no resource numbers.
+    assert.doesNotMatch(block.text, /Round:/);
+    assert.doesNotMatch(block.text, /\d/);
+    assert.match(block.text, /Neither side has the upper hand/);
     assert.match(block.text, /Do not decide outcomes/);
 
     flow.end({ reason: 'test-over' });
