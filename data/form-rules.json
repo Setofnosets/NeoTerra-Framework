@@ -7,8 +7,8 @@
       "to": "s1.redraw.corrupted.longshot",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "lachesis",
+      "permanent": false
     },
     {
       "id": "rule.s1.tindur.corrupted",
@@ -16,8 +16,8 @@
       "to": "s1.blood.frenzy.corrupted.sharkbite",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "lachesis",
+      "permanent": false
     },
     {
       "id": "rule.s1.claire.cleansed",
@@ -43,8 +43,8 @@
       "to": "s1.light.shade.corrupted.colorgarde",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "lachesis",
+      "permanent": false
     },
     {
       "id": "rule.s1.vaiva.blazing-prism",
@@ -142,8 +142,8 @@
       "to": "s2.tribal.temptress.corrupted.seasonal.siren",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "antidote",
+      "permanent": false
     },
     {
       "id": "rule.s2.annabelle.corrupted",
@@ -151,8 +151,8 @@
       "to": "s2.wild.maiden.corrupted.iron.maiden",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "antidote",
+      "permanent": false
     },
     {
       "id": "rule.s2.monika.corrupted",
@@ -160,8 +160,8 @@
       "to": "s2.blooming.crow.corrupted.monochromatic",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "antidote",
+      "permanent": false
     },
     {
       "id": "rule.s2.laura.corrupted",
@@ -169,8 +169,8 @@
       "to": "s2.savage.succubus.corrupted.demon.laura",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "antidote",
+      "permanent": false
     },
     {
       "id": "rule.s2.vaiva.corrupted",
@@ -178,8 +178,8 @@
       "to": "s2.stygian.stalker.corrupted.colorgarde",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "antidote",
+      "permanent": false
     },
     {
       "id": "rule.s2.leila.alt-version",
@@ -214,8 +214,8 @@
       "to": "s3.crazy.cupid.treated.zara.embarr",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s3.lucia.treated",
@@ -223,8 +223,8 @@
       "to": "s3.darkit.treated.lucia.lulu.illusi",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s3.ellie.treated",
@@ -232,8 +232,8 @@
       "to": "s3.executaur.treated.elizabeth.ellie.addison",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s3.keira.treated",
@@ -241,8 +241,8 @@
       "to": "s3.little.princess.treated.keira.cooper",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s3.vireze.cleansed",
@@ -268,8 +268,8 @@
       "to": "s3.oversight.treated.melissa.liz.ashton",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s3.miracle.treated",
@@ -277,8 +277,8 @@
       "to": "s3.pink.mirage.treated.miracle.mira.nillava",
       "trigger": "treated",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "reclaim",
+      "permanent": false
     },
     {
       "id": "rule.s4.anastasia.corrupted",
@@ -294,7 +294,7 @@
       "from": "s4.anastasia.carnaz.gravitasha",
       "to": "s4.o.v.e.n.snowfall.coldhearted.gravitasha",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -303,7 +303,7 @@
       "from": "s4.o.v.e.n.snowfall.coldhearted.gravitasha",
       "to": "s4.anastasia.carnaz.gravitasha",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -313,15 +313,15 @@
       "to": "s4.bird.cage.corrupted.hula.hawk",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "hivemind",
+      "permanent": false
     },
     {
       "id": "rule.s4.brie.coldhearted",
       "from": "s4.brie.anderson.hula.hawk",
       "to": "s4.frost.flight.coldhearted.hula.hawk",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -330,7 +330,7 @@
       "from": "s4.frost.flight.coldhearted.hula.hawk",
       "to": "s4.brie.anderson.hula.hawk",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -340,15 +340,15 @@
       "to": "s4.dark.dragon.corrupted.crimson.crush",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "hivemind",
+      "permanent": false
     },
     {
       "id": "rule.s4.christina.infected",
       "from": "s4.christina.chris.goldclaw.crimson.crush",
       "to": "s4.cyber.dragon.infected.crimson.crush",
       "trigger": "infected",
-      "sourceFaction": null,
+      "sourceFaction": "kitsune-corporation",
       "reversibleBy": "cure",
       "permanent": false
     },
@@ -357,7 +357,7 @@
       "from": "s4.cyber.dragon.infected.crimson.crush",
       "to": "s4.christina.chris.goldclaw.crimson.crush",
       "trigger": "infected",
-      "sourceFaction": null,
+      "sourceFaction": "kitsune-corporation",
       "reversibleBy": "cure",
       "permanent": false
     },
@@ -366,7 +366,7 @@
       "from": "s4.claire.atropos.recorrupted",
       "to": "s4.ice.queen.coldhearted.claire.atropos",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -375,7 +375,7 @@
       "from": "s4.ice.queen.coldhearted.claire.atropos",
       "to": "s4.claire.atropos.recorrupted",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -385,15 +385,15 @@
       "to": "s4.shattered.shard.corrupted.pink.power",
       "trigger": "corrupted",
       "sourceFaction": null,
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "hivemind",
+      "permanent": false
     },
     {
       "id": "rule.s4.rosy.coldhearted",
       "from": "s4.roseline.rosy.bellington.pink.power",
       "to": "s4.pink.icicle.coldhearted-pink-power",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -402,7 +402,7 @@
       "from": "s4.pink.icicle.coldhearted-pink-power",
       "to": "s4.roseline.rosy.bellington.pink.power",
       "trigger": "coldhearted",
-      "sourceFaction": null,
+      "sourceFaction": "ginnys-regime",
       "reversibleBy": "emotional",
       "permanent": false
     },
@@ -421,8 +421,8 @@
       "to": "s4.broken.bunny.corrupted.colorgarde",
       "trigger": "corrupted",
       "sourceFaction": "clarity",
-      "reversibleBy": null,
-      "permanent": true
+      "reversibleBy": "hivemind",
+      "permanent": false
     },
     {
       "id": "rule.s4.noah.alt-version",
