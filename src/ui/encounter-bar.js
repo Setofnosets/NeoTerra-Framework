@@ -149,7 +149,7 @@ export function buildEncounterBarModel(options = {}) {
             && encounter.locationId !== state.scene.locationId) {
             return { visible: false, encounter, key, reason: 'stale-location' };
         }
-        if (state.flags?.encounter?.avoidedKey === key) {
+        if (isAvoidedKey(state.flags?.encounter?.avoidedKey, key)) {
             return { visible: false, encounter, key, reason: 'avoided' };
         }
         const noticed = isObject(state.flags?.encounter?.noticed)
@@ -214,6 +214,22 @@ function checkAction(id, label, state, encounter) {
         reason: tried ? 'Already tried. Delete that action line to try again.' : null,
         odds: oddsOf(state, encounter, id),
     };
+}
+
+/**
+ * Was this encounter already dealt with? Exact key match, or a key recorded
+ * from a fight (no threat part: "location|people|") that covers the same
+ * people at the same place whatever threats the scene attaches later.
+ */
+export function isAvoidedKey(avoidedKey, key) {
+    if (typeof avoidedKey !== 'string' || typeof key !== 'string') {
+        return false;
+    }
+    if (avoidedKey === key) {
+        return true;
+    }
+    const parts = avoidedKey.split('|');
+    return parts.length === 3 && parts[1] !== '' && parts[2] === '' && key.startsWith(avoidedKey);
 }
 
 /**

@@ -216,6 +216,10 @@ export function buildAdjudicatorPrompt({ state = null, attempt = null, encounter
         'Judge how likely this ONE attempt is to work. Use only what is listed below. Return JSON only.',
         `The kind must be one of: ${kinds.join(', ')}.`,
         'Reference powers by exact name, the item by exact name, weaknesses and edges by id. Leave out anything not listed.',
+        'strain: "body" for physical effort, "mind" for focus, will or persuasion. stakes: what success and failure each mean here, one short clause each.',
+        combat
+            ? 'In a fight: setup builds an advantage (give edgeGained: the advantage in a few words, e.g. "her arm is pinned"), finisher ends the fight, escape gets away. List edgesUsed when the attempt exploits a held edge.'
+            : 'engage means the attempt starts a fight.',
         '',
         '## Attempt',
         JSON.stringify({ text: clip(attempt?.text, 400), approach: attempt?.approach ?? null }),

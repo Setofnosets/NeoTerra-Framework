@@ -696,3 +696,13 @@ test('a reply that narrates an action check does not charge stamina again', () =
     const plain = normalizeStateTrackerResult({ result, state: store.get() });
     assert.equal(plain.suppressed.length, 0);
 });
+
+test('injuries from a fight or a check are not added again by the tracker', () => {
+    const { store, flow } = makeStore();
+    const result = { changes: [{ path: 'injuries', value: ['Crystal blade cut on the forearm'], reason: 'cut' }], relationships: [], rationale: '' };
+    const checked = normalizeStateTrackerResult({ result, state: store.get(), engineCharged: true });
+    assert.deepEqual(checked.suppressed.map((entry) => entry.path), ['injuries']);
+    flow.start({ participants: ['player', VILLAIN] });
+    const fighting = normalizeStateTrackerResult({ result, state: store.get() });
+    assert.deepEqual(fighting.suppressed.map((entry) => entry.path), ['injuries']);
+});

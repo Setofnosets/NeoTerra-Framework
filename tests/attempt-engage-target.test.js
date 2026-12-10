@@ -40,3 +40,12 @@ test('no one to fight, or already fighting: no encounter', () => {
     fighting.scene.combat = { id: 'c1' };
     assert.equal(attemptEncounterFor(fighting, { kind: 'engage' }), null);
 });
+
+test('a fight-recorded key covers the same encounter with threats attached', async () => {
+    const { isAvoidedKey } = await import('../src/ui/encounter-bar.js');
+    assert.equal(isAvoidedKey('docks|cat|', 'docks|cat|Clarity'), true);
+    assert.equal(isAvoidedKey('docks|cat|Clarity', 'docks|cat|Clarity'), true);
+    assert.equal(isAvoidedKey('docks|cat|', 'docks|cat,dog|Clarity'), false);
+    assert.equal(isAvoidedKey('docks||', 'docks||Clarity'), false);
+    assert.equal(isAvoidedKey(null, 'docks|cat|'), false);
+});

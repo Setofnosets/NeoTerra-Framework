@@ -5790,7 +5790,9 @@ body.neoterra-settings-open {
 /* The attempt card takes the room it needs and scrolls inside the strip when
    a preview is taller than the cap. */
 .neoterra-strip-attempt {
-    flex: 0 1 auto;
+    /* Never squeezed by the choices: its input row must stay whole. */
+    flex: 0 0 auto;
+    max-height: 100%;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -5806,6 +5808,8 @@ body.neoterra-settings-open {
 .neoterra-strip-choices {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;

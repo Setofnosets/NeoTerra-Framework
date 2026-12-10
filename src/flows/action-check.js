@@ -772,7 +772,9 @@ export function resolveCheck({
         } else {
             failStreak = 0;
             if (kind === 'setup') {
-                const text = adj.edgeGained || 'a moment of advantage';
+                // Mirror the failure side: the stated success is the edge when the
+                // Adjudicator named none.
+                const text = adj.edgeGained || clip(adj.stakes.success, 80) || 'a moment of advantage';
                 const id = nextEdgeId('player', round, taken);
                 edges.player.push({ id, text });
                 edgesRecord.gained.push({ side: 'player', id, text });

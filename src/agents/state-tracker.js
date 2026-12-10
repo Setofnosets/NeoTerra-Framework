@@ -475,6 +475,12 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
             suppressed.push({ path, reason: 'combat-engine-owned' });
             continue;
         }
+        if (path === 'injuries' && (engineCharged || isCombatActive(state))) {
+            // Fights and checks record their own injuries; the narration of
+            // the same wound must not add a second copy.
+            suppressed.push({ path, reason: 'check-engine-owned' });
+            continue;
+        }
         if (engineCharged && COMBAT_ENGINE_OWNED_PATHS.includes(path)) {
             // This reply narrates an action check that already charged its
             // push and drain: the narrated exertion is that same cost.
