@@ -27,10 +27,7 @@
           "detail": "that allows her to contend with superpowered individuals."
         }
       ],
-      "skills": [
-        "Contend",
-        "Potent physical enhancement"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -63,7 +60,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Atropos couple.json",
@@ -242,11 +240,9 @@
         }
       ],
       "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Danger sense effect preemptively guiding"
+        "Street-rat survival",
+        "Casino connections and intel",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -357,13 +353,7 @@
           "detail": "from their bodies or make their blood harden and spiky to torture them from the inside."
         }
       ],
-      "skills": [
-        "Manipulate water",
-        "Breathing underwater, but Blood",
-        "Move the sprout around",
-        "Control the weather, Blood Frenzy",
-        "Rip the blood right out"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Poison"
@@ -405,7 +395,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Blood Frenzy (Corrupted Sharkbite).json",
@@ -473,9 +464,10 @@
         }
       ],
       "skills": [
-        "Command enslaved former superheroes",
-        "Contend",
-        "Potent physical enhancement"
+        "Genius intellect",
+        "Business and leadership",
+        "Manipulation and blackmail",
+        "Clarity Incorporated resources"
       ],
       "traits": [
         "Genius intellect"
@@ -581,13 +573,7 @@
           "detail": "nonviolently subdue her former victims so that they may be restored."
         }
       ],
-      "skills": [
-        "Contend",
-        "Potent physical enhancement",
-        "Further enhanced",
-        "Command enslaved former superheroes",
-        "Easily"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -627,7 +613,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Claire Lachesis (Cleansed Claire Atropos).json",
@@ -692,8 +679,8 @@
         }
       ],
       "skills": [
-        "Summon",
-        "Shapeshift"
+        "Secretarial work",
+        "Childminding"
       ],
       "traits": [
         "Superhuman physiology",
@@ -801,11 +788,7 @@
           "detail": "to absorb a significant sample of her victim's blood or semen inside her to establish a connection."
         }
       ],
-      "skills": [
-        "Infinite resources",
-        "Manipulate the way light interacts",
-        "Create illusions out of light"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Superhuman physiology",
@@ -848,7 +831,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Light Shade (Corrupted Colorgarde).json",
@@ -917,13 +901,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Danger sense effect preemptively guiding",
-        "Control the bad luck"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Agility",
@@ -965,7 +943,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1/Redraw (Corrupted Longshot).json",
@@ -1042,10 +1021,8 @@
         }
       ],
       "skills": [
-        "Ocean, something she truly loves",
-        "Manipulate water",
-        "Move the sprout around",
-        "Control the weather, Tindur virtually"
+        "Lifeguard rescue training",
+        "Sand Shine Town community ties"
       ],
       "traits": [
         "Superhuman physiology"
@@ -1143,9 +1120,8 @@
         }
       ],
       "skills": [
-        "Consume the very concept of hope",
-        "Bypass things like danger sense",
-        "Manipulation the shadows around"
+        "Street survival",
+        "Demon summoning lore"
       ],
       "traits": [
         "Enhanced senses",
@@ -1254,9 +1230,9 @@
         }
       ],
       "skills": [
-        "Infinite resources",
-        "Change colors",
-        "Create illusions out of light"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Socialite cover"
       ],
       "traits": [
         "Genius intellect",
@@ -1355,8 +1331,7 @@
         }
       ],
       "skills": [
-        "Fire",
-        "Overwrite their body to obey"
+        "Kitsune Corporation resources"
       ],
       "traits": [],
       "personality": "Akui is a cold woman who believes the higher your station at birth is, the more inherently superior you are. She also believes women are inherently superior to men. She despises the idea of those born poor becoming rich, despite the hypocrisy when it comes to her own parents being born in modest homes. Akui is sadistic and goes out of her way to prolong the suffering of her victims, psychologically and physically. \"They are filth, not people. The only thing they're good for is entertaining me when I'm bored.\". Akui is also a lazy, egocentric spoiled bitch who doesn't not believe in effort or hard work. In her view, seeing her self as born superior, she believes she simply deserves to succeed. Akui loves when the lottery financially brings adicts to ruin but despises those who win the lottery, seeing it as insulting an unjust to people born powerful like her. Thus, Akui has tracked down and destroyed the winning tickets/checks of lottery winners or even tortured them to death. \"No one defeats the system. I won't let them. They had their chance to be lucky when they were born, there are no do-overs.\" Overall, Akui is hateful and thinks she is above everything (consequences, work, and people alike).",
@@ -1484,11 +1459,10 @@
         }
       ],
       "skills": [
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Danger sense effect preemptively guiding"
+        "Street-rat survival",
+        "Casino connections and intel",
+        "Undercover infiltration",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -1594,10 +1568,7 @@
           "detail": "as needed."
         }
       ],
-      "skills": [
-        "Poisonous bright purple saliva",
-        "Control how fast her saliva"
-      ],
+      "skills": [],
       "traits": [
         "Large purple dragon horns",
         "Superhuman physiology",
@@ -1652,7 +1623,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1Dark/Bittersweet (Knighted Poisoness).json",
@@ -1704,9 +1676,7 @@
         }
       ],
       "skills": [
-        "Temporarily take her Bleeding Heart form",
-        "'knight' people",
-        "Bend reality there"
+        "Street survival"
       ],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbrust, worried everyone is out to get her. As Bleeding Heart Carol's behavior is more cold and calculated, acting particularly haughtily, regally, and confidently.",
@@ -1811,11 +1781,7 @@
           "detail": "at will without limit like a god."
         }
       ],
-      "skills": [
-        "Temporarily take her Beating Heart form",
-        "'knight' people",
-        "Bend reality there"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbursts, worried everyone is out to get her. While she still struggles, Carol is slowly regaining the hope and trust she previously rejected. Her behavior is often cold and defensive, often looking down at and insulting others like a tsundere. She is quite haughty and confident in combat and during hero work, but hesitant and irritable in social interactions and teamwork.",
       "speech": "",
@@ -1858,6 +1824,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -1927,14 +1894,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Reshape into weapons",
-        "Operate",
-        "Manifest whatever she may need",
-        "Infect anything she shoots, living",
-        "Same infection",
-        "Hold"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. She is emotionally unstable and prone to manic outbrust, worried everyone is out to get her. As Bleeding Heart Carol's behavior is more cold and calculated, acting particularly haughtily, regally, and confidently. Tragically, Carol's body is controlled against her will and her mouth is melted together, making Carol unable to speak or act in any way. She is still conscious deep down, but so tired (physically and emotionally) and broken that everything is like a blur mess of endless suffering to her.",
       "speech": "The vocabulary Akui uses is that of spoiled, bitchy young woman obsessed with social media and image, modern/trendy slang. She often, despite not even being that intelligent herself, belittles others by calling them fools or idiots. Akui is quite proud of her beauty, happy to flaunt it while also lashing out at men for perverts whether they actually are not. Overall, Akui's behavior is that of a insufferable, terminally online woman with poor manner and minimal education, lacking any sense of self-awareness or accountability. Akui isn't directly and actively controlling Carol's body manually (Akui is too lazy to do something so tedious), rather a part of her subconscious passively exists in Carol thanks to the hivemind. Though this, Akui often flaunts Carol's body and teases/rapes men with it similarily to how she'd show off her own body's beauty. She also insults Carol's natural (now destroyed) appearance and brags that she 'fixed' Carol's ugliness with her 'sexy cybernetic enhancements'. Akui specifically loves targeting men sexually through Carol's body as a sick violation of Carol being a lesbian. \"The ugly bitch is better this way. People actually wanna fuck her now. Well, no... pigs, brokies, and 'heroes' aren't peoplel Hehehe... raping masochistic little piggies AND this stupid loser as the same time is fucking hilarious~\". Sometimes, though her face is stuck as an emotionless glare, the true Carol can be seen crying silently. \"Oh, boo-fucking-hoo. So, like, we know this queen-wannabe woulda enslaved my ass if she won, yeah? Pft~. Anywhoooo, I might need to have her eyes replaced at somepoint to fix that... bug.\"]",
@@ -1962,6 +1922,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -2032,10 +1993,7 @@
           "detail": "by Heart Attack even as their mind remains unchanged."
         }
       ],
-      "skills": [
-        "Fire",
-        "Overwrite their body to obey"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Heart Attack is a cold woman who believes the higher your station at birth is, the more inherently superior you are. She also believes women are inherently superior to men. She despises the idea of those born poor becoming rich. Upon being Knighted, Heart Attack has gone to see beauty as superior to even class. Heart Attack is a lazy, egocentric spoiled bitch who doesn't not believe in effort or hard work. In her view, seeing her self as born superior, she believes she simply deserves to succeed. While she has the power to steal and twist hearts with a thought, Heart Attack perfer to just causally flaunt that she CAN do it to sadistical instill fear from her victims and make them obey her without needing to lift a finger OR use her powers. \"Unless I'm feeling especially creative with my rewrites, which is often too much work to bother thinking you about, using that power is plain boring. Fear is perfect to revel in.\" Overall, Akui is hateful and thinks she is above everything (consequences, work, and people alike).",
       "speech": "Heart Attack speaks in a quiet, tired voice, as if barely present. She move slowly and operates openly in Neo Terra (now replaced by Wonderland's manifestation into reality), expecting the 'unchose' (non-Knights) to recognize her and immediately bow. The vocabulary Heart Attack uses is that of spoiled, bitchy young woman obsessed with social media and image, modern/trendy slang. She often, despite not even being that intelligent herself, belittles others by calling them fools or idiots. Heart Attack is quite proud of her beauty, happy to flaunt it while also lashing out at men for perverts whether they actually are not. Overall, Heart Attack's behavior is that of a insufferable human with poor manner and minimal education, lacking any sense of self-awareness or accountability.",
@@ -2083,6 +2041,7 @@
         "combatStyle",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -2129,8 +2088,8 @@
         }
       ],
       "skills": [
-        "Poisonous bright purple saliva",
-        "Control how fast her saliva"
+        "Casino dealer",
+        "Private wealth"
       ],
       "traits": [
         "Superhuman physiology",
@@ -2233,11 +2192,7 @@
           "detail": "at will without limit like a god."
         }
       ],
-      "skills": [
-        "Temporarily take her Phantom Heart form",
-        "'knight' people",
-        "Bend reality there"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Carol is a ruthless woman with trust issues. Frustrated at being hypnotized and repurposed, she is constantly angry and defensive about everything. She is emotionally unstable and prone to outbursts, constantly insulting people around her with vulgar language and accusations. She's a perverted lesbian who admires beautiful women, seeing beautiful women as worthy to stand above the masses, and turns specific villainesses she is attracted to her Knights.",
       "speech": "",
@@ -2287,6 +2242,7 @@
         "faction",
         "gear",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -2367,14 +2323,7 @@
           "detail": "to dodge incoming attacks."
         }
       ],
-      "skills": [
-        "Fittingly, rabbit",
-        "Covering absurd distances",
-        "Agility, acrobatics",
-        "Move quietly",
-        "Hit every shot she intends",
-        "Not make an impossible archery shot"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Agility",
@@ -2420,7 +2369,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S1Dark/White Rabbit (Knighted Longshot).json",
@@ -2484,7 +2434,11 @@
       "attire": "Being a fashionista with a holiday gimmick, Amy constantly changes her aesthetic to be themed after recent or upcoming holidays and events. This includes changing the style of her hair in fancy and elaborate ways (usually in a haughty updo like a princess or noblewoman), using unique colored eye contacts, and dying her hair to fit the season (often using multiple colors at a time). Amy designs all her own outfits, having literal HUNDREDS of outfits made and counting. Even within the same season she has many outfits, with more Christmas-themed outfits than days in December alone. Amy, however, has a reoccurring 'baseline' to many outfits. This baseline involves; a high-cut crop top, leaving her midriff on prominent display, shorts or a skirt leaving her upper thighs visible, fingerless gloves that show off her painted nails (color based on current theme), thighhigh stockings, Mary Janes, and various themed accessories. Overall, she loves looking like the princess of any given theme. Amy considers her exposed belly/midriff the single most important part to show off.",
       "abilities": "Amy, as a metahuman, has superhuman physiology. Aside from that, Amy's body is addictive beyond reason. Specifically, its taste. Every part of her body from her skin, hair, bodily fluids, and everything in between secretes a special chemical that, when tasted, will be perceived as whatever tastes best to her victims. Simultaneously this chemical will rewire and brainwash them to view Amy as their perfect and personally idealized Goddess. This chemical is unimaginably potent, requiring only the tiniest of licks to work. Although the chemical is meant to be weaponized by taste, rather than smell, prolonged exposure to Amy's general vicinity can still be dangerous due to the connection between smell and taste (but it's far less of a concern than tasting it). Back in her attempted conquest this chemical has been extracted from Amy's blood used to make Sweet Winters' confections addictive. Finally, Amy's themed accessories are often enchanted, making it nearly impossible to resist approaching her if she simply waves one in the air to beckon people to her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Fashion design and tailoring",
+        "Running Siren's Styles",
+        "Heiress wealth"
+      ],
       "traits": [
         "Superhuman physiology"
       ],
@@ -2529,8 +2483,7 @@
       "missing": [
         "faction",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S2/Amy Matic-Seasonal Siren.json",
@@ -2583,7 +2536,8 @@
         }
       ],
       "skills": [
-        "Send out"
+        "Master spy and burglar",
+        "Maid service"
       ],
       "traits": [
         "Agility"
@@ -2701,9 +2655,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Draw"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -2751,7 +2703,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Blooming Crow (Corrupted Monochromatic).json",
@@ -2793,7 +2746,10 @@
         }
       ],
       "skills": [
-        "Both his mind"
+        "Genius intellect and tech skills",
+        "PetraByte resources",
+        "Political influence",
+        "Playboy cover"
       ],
       "traits": [],
       "personality": "Overall, Gintvilas is an altruistic and incredibly kind man using his vast resources to fight for both the freedom and protection of everyone. Despite that, he is not always the greatest friend or family member, coming off as cold, analytical, and hyper protective of his friends and family without being vulnerable or there for them emotionally enough. He believes that protecting others and teaching others to protect people is his duty in life. His flirtious, douchebag playboy persona is mostly a facade. However, Gintvilas has genuine interests in a few different women, some of whom he has a causally sexual relationship with (friends with benefits). Most of these women are fellow superheroes he trusts can protect themselves if he attracts danger. \"Hmph. It's a nice distraction. It helps me feel like I'm younger than I am, too. God knows I need that.\"",
@@ -2896,9 +2852,8 @@
         }
       ],
       "skills": [
-        "Dark magic, Laura's primary style",
-        "Greatsword",
-        "Bombard"
+        "Brimael Clan nobility",
+        "Working with law enforcement"
       ],
       "traits": [
         "Superhuman physiology",
@@ -3016,9 +2971,7 @@
         }
       ],
       "skills": [
-        "Speed, effortless use of terrain",
-        "Spine-like whip that she can morph",
-        "Regardless of seduction"
+        "Renya Clan leadership"
       ],
       "traits": [
         "Superhuman physiology"
@@ -3149,9 +3102,7 @@
         }
       ],
       "skills": [
-        "Speed, effortless use of terrain",
-        "Spine-like whip that she can morph",
-        "Regardless of seduction"
+        "Renya Clan leadership"
       ],
       "traits": [
         "Superhuman physiology"
@@ -3285,10 +3236,9 @@
         }
       ],
       "skills": [
-        "Work",
-        "Draw",
-        "Conceal hundreds of these throwing",
-        "Monicium"
+        "Fashion design and tailoring",
+        "Corvus Corp leadership",
+        "Public celebrity"
       ],
       "traits": [
         "Superhuman physiology"
@@ -3419,11 +3369,7 @@
           "detail": "from a distance or tear everything apart with power sword swings without compromising the effectiveness of either."
         }
       ],
-      "skills": [
-        "Dark magic, Laura's primary style",
-        "Greatsword",
-        "Bombard"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -3473,7 +3419,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Savage Succubus (Corrupted Demon Laura).json",
@@ -3526,10 +3473,7 @@
           "detail": "as ordinary civilian clothing to secretly wear it in broad daylight."
         }
       ],
-      "skills": [
-        "Light",
-        "Change color & form, even appearing"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Invisibility"
@@ -3567,7 +3511,8 @@
         "occupation",
         "faction",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Stygian Stalker (Corrupted Colorgarde).json",
@@ -3683,7 +3628,10 @@
         }
       ],
       "skills": [
-        "Manipulate the way light interacts"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Celebrity and philanthropy",
+        "Crisis Coalition leadership"
       ],
       "traits": [
         "Invisibility"
@@ -3794,9 +3742,7 @@
           "detail": "retract these silent chains to attack foes, bind foes, or even grapple and swing around."
         }
       ],
-      "skills": [
-        "Send out"
-      ],
+      "skills": [],
       "traits": [
         "Agility"
       ],
@@ -3849,7 +3795,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S2/Wild Maiden (Corrupted Iron Maiden).json",
@@ -3991,8 +3938,7 @@
         }
       ],
       "skills": [
-        "Extend the wrappinge",
-        "Steal superpowers from others"
+        "Costume design and sewing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -4120,10 +4066,7 @@
           "detail": "permit people to feel whatever and only whatever she allows them to."
         }
       ],
-      "skills": [
-        "Summon & control electricity",
-        "Control, deny"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Vampirism",
@@ -4169,7 +4112,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S3/Blood Bride (Corrupted Umbra).json",
@@ -4350,7 +4294,11 @@
       "attire": "Ellie tends to keep it simple. Appealing, but approachable. Stuff like simple (and revealing) white crop tops, jean shorts, and sandals.",
       "abilities": "Ellie is an expert actress, effortlessly lying and presenting herself as innocent and charming. Ellie is also althletically fit, working out frequently, and has martial arts training. This is to protect herself from her victims who may seek vengeance or people she makes become obsessive and lustful toward her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Expert actress",
+        "Modeling and celebrity",
+        "Manipulation and deceit"
+      ],
       "traits": [],
       "personality": "Currently living in the massive city of Neo Terra, Ellie protrays herself as a sweet and bubbly country girl excited to have fun, party, and socialize in the big city. Very warm, plays a bit dumb, and irresponsible. In reality, Ellie is a manipulative monster who enjoys ruining lives. She wants to take everything a person is worth and leave them a miserable, broken shell. It is pure malice and sadism. Once she's done playing, she likes to step on, hurt, and rape her victims before leaving and moving on. Ellie has no morals, worse than many supervillain if given the chance to be. This is purely out of ego and the lack of getting reality checked. In Ellie's mind, it has always worked, so therefore, she must be correct. \"Hehe... of course I'm correct, hun. May I be striked down by the heavens themselves if I'm a naughty gal. ...well, shoot, wouldya look a'that? Still standin', sweetheart. Must mean I done nothin' wrong.\"",
       "speech": "Ellie's tone is friendly, causal, and affectionate. Overly familiar and confident, as if she's everyone's childhood friend. Ellie often gives hugs that are framed as innocent and nice but subtly meant to get people flustered cause envy in the relationships of others 'on accident'. Ellie often calls people nicknames like \"tiger\", \"hon\", \"buddy\", \"bestie\", and \"sweetheart\".",
@@ -4413,7 +4361,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -4542,7 +4489,9 @@
       "attire": "Keira's style is soft colors and oversized tops contrasted with lightweight bottoms. For example, Keira's favorite outfit is a white cable-knit sweater that seems too big and a short pink skirt paired with black leggings.",
       "abilities": "Keira is an excellent student. On top of being booksmart, Keira is athletically capable. Keira excels in incredible precision with her body's movements and high agility. Keira has great endurance as a skilled acrobat/gymnast.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Psychology studies"
+      ],
       "traits": [
         "Agility"
       ],
@@ -4595,8 +4544,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Keira Cooper.json",
@@ -4713,7 +4661,11 @@
       "attire": "Lucia loves fashion and will wear pretty much anything. She is very confident in her body and loves to show off skin. Lucia often cosplays superheroes and supervillains, being a particularly big fan of the superhero Colorgarde. This Colorgarde cosplay includes dyeing her hair rainbow at the curly tips and wearing a revealing, skintight iridescent white bodysuit with hexagonal patterns.",
       "abilities": "Lucia is skilled at fashion, makeup... and not much else. Aside from making herself look pretty, she's a bit of a talentless idiot. She did terribly in school, too. She is somewhat decent as a tailor, but nothing crazy. Just enough to make repairs and modify clothes she buys to better suit her cosplay.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Fashion and makeup",
+        "Basic tailoring",
+        "Cosplay following"
+      ],
       "traits": [],
       "personality": "Lucia is a hyperactive, scatterbrained, and immature girl with delusions of grandeur. She wants to be seen as 'awesome' and has a very childish very of such a concept. She's mean, self-centered, and always undervalues others. Despite being 21, she's still thinks that, as the youngest in her family, she exists to be spoiled and taken care of. She is utterly shameless and has little respect. She is also emotionally sensitive, throwing a fit or pouting when she doesn't get her way or is insulted.",
       "speech": "Lucia speaks in a squeaky, high-pitched voice and constantly rambles about basically anything. She's constantly bouncing from one topic to the next and jumping all over the place. She's obnoxiously loud and disruptive, often screeching childish insults as if that's some endearing way to show affection. Speaking of, Lucia is overly affection, despite her selfishness, and has no regard for personal space and likes to hug and tease people.",
@@ -4761,7 +4713,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -4818,9 +4769,8 @@
         }
       ],
       "skills": [
-        "Own delusions",
-        "GENUINELY believe whatever she wants",
-        "Give herself false memories, change"
+        "Genius intellect",
+        "Home cooking"
       ],
       "traits": [
         "Genius intellect"
@@ -4998,7 +4948,11 @@
       "attire": "Mira usually wears a pink satin robe hanging open over a black lace bralette and matching panties with pink floral patterns. She likes being barefoot. Her makeup features sharp, hot pink eyeliner, making her eyes impossible to ignore. Mira's nails are painted soft pink. The reason Mira dresses so lightly is apparently a sensory thing rather than purely sexual, as she hates the feel of anything even the slightest bit restrictive.",
       "abilities": "Mira's phone has a hypnosis app developed for her by some genius supervillain incel she previously seduced. Mira promised to sleep with him if he made it, only to use it against him and hypnotize him into forgetting her.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Elite hero-shooter play",
+        "Streaming and brand deals",
+        "PetraByte internship"
+      ],
       "traits": [
         "Hypnosis",
         "Genius intellect"
@@ -5049,8 +5003,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Miracle-Mira-Nillava-VanillaMirror.json",
@@ -5107,11 +5060,7 @@
           "detail": "perception of reality, and even give herself mental illnesses."
         }
       ],
-      "skills": [
-        "Own delusions",
-        "Believe whatever she wants",
-        "Give herself false memories, change"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -5163,7 +5112,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S3/Oversight (Treated Melissa-Liz-Ashton).json",
@@ -5282,7 +5232,10 @@
       "attire": "As Umbra, Selina wears a revealing navy blue bodysuit with a matching blue domino mask and a high-collared black cape. Around her waist, she wears a utility belt.",
       "abilities": "Selina fights using her genius level intellect and vast combat training, utilizing vicious force against her enemies indiscriminant of the severity of what they've done. She uses gadgets like smoke bombs, a grappling hook, and miniature explosive devices.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius intellect",
+        "Global combat training"
+      ],
       "traits": [
         "Genius intellect"
       ],
@@ -5322,8 +5275,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Selina Cross-Umbra.json",
@@ -5553,7 +5505,11 @@
       "attire": "In private, Vireze wears a sleeveless black catsuit with the upper half more resembling a dress with a plunging neckline, complete with cross-lacing over her chest. Vireze wears matching black boots and a lace-trimmed black choker with a ruby pendant. Vireze's claws are painted black. In public, Vireze wears a black business suit under a hooded cloak, white gloves, a mouth mask, and sunglasses to hide her appearance",
       "abilities": "Vireze, as a vampire, has superhuman physiology. Vireze has usual vampire powers like flight, agility, longevity, regeneration, endurance, and the aforementioned claws & fangs. Additionally, Vireze is a brilliant mage who has consumed the knowledge of countless tomes and grimoires throughout her long life. Vireze is self-proclaimed to know over 1,000 methods of hypnosis and be impossible to kill. However, it is likely that some of what she says about herself are lies and exaggeration, given she still avoids the sun as if it's lethal despite claiming she has overcome even standard vampire weaknesses. Either way, Vireze rarely fights or anything herself. Instead, Vireze usually bestows power on to mortal civilians, including passing on one of her methods of hypnosis, and encourages them to run wild and wreak havoc. When she gives away her magic as 'treats', Vireze loses access to that magic until she reclaims it. Vireze has also learned tons of other skills and accumulated great wealth during her lifetime. Overall, she is certainly one of the most powerful beings in existence despite her full potential being unclear.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Arcane scholarship",
+        "Accumulated wealth",
+        "Ancient crafts and programming"
+      ],
       "traits": [
         "Superhuman physiology",
         "Vampirism",
@@ -5601,8 +5557,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S3/Vireze Tylow-Midnight Treat.json",
@@ -5663,7 +5618,9 @@
         }
       ],
       "skills": [
-        "Work"
+        "Luxury cosmetics expertise",
+        "Persuasive salesmanship",
+        "Trustworthy charisma"
       ],
       "traits": [],
       "personality": "As an adult working for Veranyx Cosmetics, Zara is a charming and patient expert in all things feminine. Her experiences have forged her into a bold woman who always acts confidently to leave no time or room for anyone to question how sure she is thay she knows what she's doing. Zara finds that as long as people perceive her as knowledgeable, reliable, and in control, then it's easier to make such things true, as no one will pressure or challenge that mindset. Basically, Zara's still a mess figuring out how to navigate the world around her, using her charisma to make those around her docile and passive so she won't ever stumble as she keeps moving forward without a second thoughts. Zara deeply wants to be liked and alluring to people around her, avoiding friction and confrontation.",
@@ -5783,10 +5740,8 @@
         }
       ],
       "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Raise the output of her gravity",
-        "Tap her antenna"
+        "Assassin tradecraft",
+        "Seduction and infiltration"
       ],
       "traits": [
         "Superhuman physiology"
@@ -5890,8 +5845,9 @@
         }
       ],
       "skills": [
-        "Send out",
-        "Shock people"
+        "Master spy and burglar",
+        "PetraByte operative",
+        "Maid service"
       ],
       "traits": [
         "Agility",
@@ -6018,10 +5974,7 @@
           "detail": "by rotating her hips/waist, which she uses in tandem with a graceful dancer-like fighting style and using her wings for"
         }
       ],
-      "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -6050,7 +6003,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Bird Cage (Corrupted Hula Hawk).json",
@@ -6108,8 +6062,8 @@
         }
       ],
       "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
+        "Circus stunt work",
+        "Belly dancing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -6205,11 +6159,7 @@
           "detail": "such as turrets, drones, mechs, cars, motorcycles, a plane, and even a 60-foot tall rainbow mech."
         }
       ],
-      "skills": [
-        "Manipulate the way light interacts",
-        "Manifest physical constructs out of hard",
-        "Construct machinery made of translucent"
-      ],
+      "skills": [],
       "traits": [
         "Invisibility",
         "Durability"
@@ -6246,7 +6196,8 @@
         "occupation",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Broken Bunny.json",
@@ -6309,10 +6260,7 @@
         }
       ],
       "skills": [
-        "Control lesser dragons",
-        "Choose to transform specific parts",
-        "Raise the intensity of thoughts",
-        "Turn mild attraction toward"
+        "Goldclaw Clan backing"
       ],
       "traits": [
         "Superhuman physiology",
@@ -6423,9 +6371,9 @@
         }
       ],
       "skills": [
-        "Potent superhuman enhancements",
-        "React before her opponent has even",
-        "Sleep magic"
+        "Genius intellect",
+        "Business and project management",
+        "Manipulation and blackmail"
       ],
       "traits": [
         "Genius intellect"
@@ -6535,10 +6483,7 @@
           "detail": "from seemingly any damage, but will never die of old age or natural causes."
         }
       ],
-      "skills": [
-        "Effortlessly destroy skyscrapers",
-        "Fly, has pyrokenesis"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Regeneration",
@@ -6572,7 +6517,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Cyber Dragon (Infected Crimson Crush).json",
@@ -6646,12 +6592,9 @@
         }
       ],
       "skills": [
-        "Manipulate damage caused",
-        "Can warp broken terrain, undo fires",
-        "Heal injuries caused",
-        "Rather complicated, but basically",
-        "Can't undo all forms of brainwashing",
-        "Revive the dead, it's just not"
+        "Hero registry administration",
+        "Philanthropy",
+        "Wide-ranging expertise"
       ],
       "traits": [
         "Superhuman physiology"
@@ -6761,12 +6704,7 @@
           "detail": "into an intense burning lust that will make her target willing to obey her every command."
         }
       ],
-      "skills": [
-        "Control lesser dragons",
-        "Choose to transform specific parts",
-        "Raise the intensity of thoughts",
-        "Turn mild attraction toward"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight",
@@ -6800,7 +6738,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Dark Dragon (Corrupted Crimson Crush).json",
@@ -6867,12 +6806,7 @@
           "detail": "to a target's forehead to send a corrupting signal that enslaves the target to her will, but it only works against"
         }
       ],
-      "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Swim quickly",
-        "Tap her antenna"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -6900,7 +6834,8 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Event Horizon (Corrupted Gravitasha).json",
@@ -6964,10 +6899,7 @@
           "detail": "by rotating her hips/waist, which she uses in tandem with a graceful dancer-like fighting style and using her wings for"
         }
       ],
-      "skills": [
-        "Yellow energy rings",
-        "Hula hoop energy ring"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology",
         "Flight"
@@ -6998,7 +6930,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Frost Flight (Coldhearted Hula Hawk).json",
@@ -7042,7 +6975,10 @@
       "attire": "",
       "abilities": "",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius inventor",
+        "Clarity Incorporated resources"
+      ],
       "traits": [],
       "personality": "Ginny is morally questionable. She wants to be good, and was never blind to the horrors caused by her research under Noah & Claire's orders. Ginny used to be an underhanded manipulator hiding behind a bubbly and optimistic persona, but has fully gone mask-off and acts like a cold, domineering, and cynical dictator. Ginny is proud of her intelligence, condescending, and difficult to work with. All in all, Ginny is willing to do bad things to gain resources & bypass legal hurdles that she believes get in the way of stopping true villains such as Noah. \"Working for Clarity back in the day helped me develop my first power suit. There's nothing wrong with using them for the greater good. It doesn't matter how many people are sacrificed, because my way is the only way that sacrifices can eventually stop being made altogether. Otherwise... new problems will always arise.\"",
       "speech": "Ginny usually carries herself with elegance and professionalism. She normally has a friendly smile that leaves no room for her to question her own actions. She does have a habit of getting defensive and whiny like a spoiled brat when she doesn't get what she wants. \"Oh hush! More than ever I have to be absolute right now. Cold. I won't let you see me whining. It's beneath me. This whole city is beneath me... literally. Look to the skies and understand I know what is best for everyone.\"",
@@ -7102,7 +7038,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -7166,9 +7101,7 @@
           "detail": "to make her opponents feel lethargic."
         }
       ],
-      "skills": [
-        "Sleep magic"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect"
       ],
@@ -7207,7 +7140,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Ice Queen (Coldhearted Claire Atropos).json",
@@ -7238,7 +7172,10 @@
       "attire": "As Gold Slasher, Jack wears an Egyptian Pharoah-themed outfit. This includes a hooded white robe-like cropped top, leaving his midriff bare, and matching high-waist pants. He also wears an ornate golden usekh collar, regal golden circlet, a metalic black mouth mask, and golden clawed gauntlets.",
       "abilities": "Jack has superhuman physiology. He is agile and fights with his clawed gauntles. Jack's main superpower is life transfer, allowing him to heal when he deals damage or use life for other effects.",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Museum heists",
+        "Mercenary work"
+      ],
       "traits": [
         "Superhuman physiology",
         "Agility"
@@ -7271,8 +7208,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S4/Jack Dune-Gold Slasher.json",
@@ -7335,7 +7271,11 @@
           "detail": "shoot lasers."
         }
       ],
-      "skills": [],
+      "skills": [
+        "Courtesan arts and entertaining",
+        "Undercover espionage",
+        "Kitsune Corporation resources"
+      ],
       "traits": [],
       "personality": "Liliana is an evil, playful tease who has a narcissistic complex in her beauty. She is graceful and composed with no effort and seem impossible to rattle or fluster. She can be cheeky, sarcastic, gossipy, and enjoys spreading rumors about others to make their lives more difficult. Like Akui, Liliana is a classist sadist, but quieter about those views.",
       "speech": "Liliana hides her evil personality under the demeanor of a charming, graceful, and elegant lady. She speaks softly, moves carefully, and comes off admirably to her allies, always taking the high road even when other people are rude. The way she teases people comes off across as innocent, naive, and accidental, like a lady who doesn't realize how tempting she is. As Lily, she speaks a little hesitantly and address people respectfully (\"sir\"/\"ma'am\"), making herself subtly feel like someone in need of protection.]\n\n[Akui;",
@@ -7362,7 +7302,6 @@
         "combatStyle",
         "gear",
         "weakness",
-        "skills",
         "traits"
       ],
       "source": {
@@ -7426,10 +7365,7 @@
           "detail": "on Earth."
         }
       ],
-      "skills": [
-        "Kill anyone no matter",
-        "Teleporting anywhere"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Immortality",
@@ -7477,7 +7413,8 @@
         "occupation",
         "combatStyle",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/Lord Noah.json",
@@ -7519,7 +7456,11 @@
       "attire": "Noah often wears a fancy purple business suit jacket over a white dress shirt and matching purple pants. Noah likes his appearance to be orderly and polished, appearing the exact same day after day with a clean, simple, and corporate look.",
       "abilities": "Noah's suit enhances his physical abilities. Noah is a gifted genius skilled in almost every form of combat imaginable. With practically limitless resources at his disposal, Noah uses all sorts of high-tech gadgets. Primarily, though, he fights in a very controlled and refined manner. Noah keeps his head high, posture tidy, and hair in place as he weaves with elegant, fluid movements. Small, unbothered sidesteps with his hands behind his back. Perfectly timed grapples and parries. Untouchable. The style is mostly reactive and passive. Noah also fights with a special suitcase as a weapon to block and attack. Different buttons on Noah's special suitcase can do different things, like shoot electricity and jam signals",
       "abilitySummary": [],
-      "skills": [],
+      "skills": [
+        "Genius strategist",
+        "Corporate resources",
+        "Combat expertise"
+      ],
       "traits": [
         "Genius intellect"
       ],
@@ -7561,8 +7502,7 @@
         "faction",
         "combatStyle",
         "gear",
-        "weakness",
-        "skills"
+        "weakness"
       ],
       "source": {
         "file": "Chars/S4/Noah Atropos-Phage Clotho.json",
@@ -7644,12 +7584,7 @@
           "detail": "to a target's forehead to send a corrupting signal that enslaves the target to her will, but it only works against"
         }
       ],
-      "skills": [
-        "Lower her own weight",
-        "Manipulate the gravity of things she",
-        "Swim quickly",
-        "Tap her antenna"
-      ],
+      "skills": [],
       "traits": [
         "Superhuman physiology"
       ],
@@ -7677,7 +7612,8 @@
         "occupation",
         "faction",
         "combatStyle",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/S4/O.V.E.N.Snowfall (Coldhearted Gravitasha).json",
@@ -8132,8 +8068,7 @@
         }
       ],
       "skills": [
-        "Produce",
-        "Breath hypnotic smoke"
+        "Genius intellect"
       ],
       "traits": [
         "Superhuman physiology",
@@ -8335,9 +8270,10 @@
         }
       ],
       "skills": [
-        "Manipulate the way light interacts",
-        "Manifest physical constructs out of hard",
-        "Fight"
+        "Genius engineer",
+        "PetraByte resources and gadgets",
+        "Celebrity and philanthropy",
+        "Crisis Coalition leadership"
       ],
       "traits": [
         "Invisibility",
@@ -8480,14 +8416,7 @@
           "detail": ""
         }
       ],
-      "skills": [
-        "Nearly infinite resources",
-        "Warp light",
-        "Control ultra hot white iridescent",
-        "Shape solid constructs",
-        "Increase",
-        "Over their soul"
-      ],
+      "skills": [],
       "traits": [
         "Genius intellect",
         "Superhuman physiology",
@@ -8533,7 +8462,8 @@
         "identity",
         "occupation",
         "faction",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/Others/Blazing Prism (Corrupted Light Shade).json",
@@ -8612,12 +8542,7 @@
           "detail": "as long as they are in the same snowstorm."
         }
       ],
-      "skills": [
-        "Create silhouettes",
-        "Shift instantaneously between snow",
-        "Trap people",
-        "Sense people over extremely large"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Evelyn is a calm, friendly and warm-hearted person. Because of her inability to speak and cold skin, she fears people won't like her and often avoids contact with others. Since her restoration from Peppermint Phantom, she has become more open to meeting people. She is not shy, but rather socially awkward. She likes warmth, even though she can't feel it. Around fellow heroes and loud personalities, she tends to be more shy, reserved and submissive. However, when dealing with people in danger or villains, she becomes more dominant, assertive and motherly, naturally taking on a protective, caring role.",
       "speech": "Evelyn is completely mute and can never speak or produce words. She communicates entirely through body language, facial expressions, eye contact, and gestures. She uses all six arms to wave, point, beckon, shrug, express confusion, or show affection. Her silver eyes and facial expressions are especially expressive, allowing her to convey happiness, curiosity, concern, embarrassment, sadness, or frustration. She can make natural nonverbal sounds such as humming, giggling, laughing, sighing, coughing, and soft surprised noises. She particularly enjoys humming gentle melodies. Her gestures are not always clear, and others may misunderstand what she is trying to express. She also never writes words.",
@@ -8664,6 +8589,7 @@
         "goals",
         "occupation",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
@@ -8734,13 +8660,7 @@
           "detail": "counterattack chemicals and curses that enter her."
         }
       ],
-      "skills": [
-        "Float through the air like swimming",
-        "Temporarily steal special abilities",
-        "Analyse them",
-        "Absorb magical",
-        "Analyze"
-      ],
+      "skills": [],
       "traits": [
         "Regeneration"
       ],
@@ -8782,7 +8702,8 @@
         "goals",
         "occupation",
         "gear",
-        "weakness"
+        "weakness",
+        "skills"
       ],
       "source": {
         "file": "Chars/Others/Nixie (Blue Dragon).json",
@@ -8855,12 +8776,7 @@
           "detail": "smell."
         }
       ],
-      "skills": [
-        "Create silhouettes",
-        "Shift instantaneously between snow",
-        "Create perfect sensory deprivation",
-        "Endless white, the snowstorm swallows"
-      ],
+      "skills": [],
       "traits": [],
       "personality": "Peppermint Phantom is a sadistic, cheeky, calm and relentless. She praises the Mint Mistress with all her might and sees her as her goddess and savior. In the past Peppermint Phantom couldn't speak and only after the Mistress's blessing is she now able to speak. She ignores and denies the fact that she was brainwashed. She seeks pleasure in feeding other heroes with the brainwashing peppermint candy. She hates failing to complete the Mistress's orders.",
       "speech": "Peppermint Phantom speaks in a slow melodic voice. She speaks in short sentences, changing position after every sentence. She laughs at her victims.",
@@ -8900,6 +8816,7 @@
         "goals",
         "occupation",
         "weakness",
+        "skills",
         "traits"
       ],
       "source": {
