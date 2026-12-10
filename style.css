@@ -713,6 +713,162 @@
     color: var(--nt-accent);
 }
 
+/*
+ * Label tiers. The adapter sets neoterra-show-* on the map container from the
+ * zoom level: district names at the default fit, region names when zoomed in,
+ * location names from a middle zoom. Tooltips still name everything on hover.
+ */
+.neoterra-map-canvas:not(.neoterra-show-districts) .neoterra-map-label-district,
+.neoterra-map-canvas:not(.neoterra-show-regions) .neoterra-map-label-region,
+.neoterra-map-canvas:not(.neoterra-show-locations) .neoterra-map-label-key {
+    display: none;
+}
+
+.neoterra-map-label-district span {
+    padding: 0.1rem 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+/* "You are here": a fixed-pixel pulsing ring, readable at any zoom. */
+.neoterra-map-here {
+    background: none;
+    border: none;
+    pointer-events: none;
+}
+
+.neoterra-map-here-dot,
+.neoterra-map-here-pulse,
+.neoterra-map-here-tag {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.neoterra-map-here-dot {
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: var(--nt-accent, #38bdf8);
+    border: 2px solid #f8fafc;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+}
+
+.neoterra-map-here-pulse {
+    width: 36px;
+    height: 36px;
+    margin: -18px 0 0 -18px;
+    border-radius: 50%;
+    border: 2px solid var(--nt-accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.2);
+    animation: neoterra-here-pulse 1.8s ease-out infinite;
+}
+
+.neoterra-map-here-tag {
+    transform: translate(-50%, -34px);
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: var(--nt-accent, #38bdf8);
+    color: #04121f;
+    font-size: 0.65rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@keyframes neoterra-here-pulse {
+    0% { transform: scale(0.55); opacity: 1; }
+    100% { transform: scale(1.3); opacity: 0.15; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neoterra-map-here-pulse {
+        animation: none;
+    }
+}
+
+.neoterra-map-route {
+    filter: drop-shadow(0 0 3px rgba(244, 114, 182, 0.7));
+}
+
+/* Location popup: name, route and cost, and a Travel button. */
+.neoterra-map-popup .leaflet-popup-content-wrapper {
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    color: var(--nt-text);
+    border: 1px solid var(--nt-border);
+}
+
+.neoterra-map-popup .leaflet-popup-tip {
+    background: #0b1118;
+}
+
+.neoterra-map-popup .leaflet-popup-content {
+    margin: 0.6rem 0.75rem;
+}
+
+.neoterra-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+}
+
+.neoterra-popup-title {
+    font-size: 0.95rem;
+}
+
+.neoterra-popup-meta,
+.neoterra-popup-status,
+.neoterra-popup-hint {
+    color: var(--nt-text-muted);
+}
+
+.neoterra-popup-here {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.neoterra-popup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-popup .menu_button {
+    margin: 0;
+}
+
+.neoterra-route {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+    margin: 0.2rem 0;
+    font-size: 0.8rem;
+}
+
+.neoterra-route-time {
+    font-weight: 700;
+    color: var(--nt-accent);
+}
+
+.neoterra-route.is-blocked {
+    color: var(--nt-text-muted);
+}
+
+.neoterra-route-risk.is-elevated {
+    color: #fbbf24;
+}
+
+.neoterra-route-risk.is-high {
+    color: #fb7185;
+}
+
 .neoterra-map-tooltip {
     background: var(--nt-bg-elevated);
     color: var(--nt-text);

@@ -206,6 +206,43 @@ export function featureLabelVisible(feature) {
         && (feature?.visibility ?? 'discovered') !== 'unknown';
 }
 
+/**
+ * Which label tiers are readable at a zoom level. The default fit sits around
+ * zoom -1.5, where ~36 region labels and every location label overlap; there a
+ * handful of district names read cleanly, and the finer tiers fade in as the
+ * player zooms (regions, then location names).
+ */
+export const LABEL_ZOOM = Object.freeze({
+    /** District labels show below this zoom; region labels take over from it. */
+    districtsBelow: 0.25,
+    /** Named-location labels show from this zoom. */
+    locationsFrom: -0.5,
+});
+
+export function labelTiersForZoom(zoom) {
+    const value = Number.isFinite(Number(zoom)) ? Number(zoom) : 0;
+    return {
+        districts: value < LABEL_ZOOM.districtsBelow,
+        regions: value >= LABEL_ZOOM.districtsBelow,
+        locations: value >= LABEL_ZOOM.locationsFrom,
+    };
+}
+
+/** The canonical point of the player's current location, or null. */
+export function playerMarkerPoint(viewModel) {
+    const id = viewModel?.playerLocationId ?? null;
+    if (!id) {
+        return null;
+    }
+    const named = (viewModel.namedLocations ?? []).find((location) => location.id === id);
+    const key = named ? null : (viewModel.keyLocations ?? []).find((entry) => entry.locationId === id);
+    const feature = named ?? key ?? null;
+    if (!feature || !Number.isFinite(Number(feature.x)) || !Number.isFinite(Number(feature.y))) {
+        return null;
+    }
+    return { x: Number(feature.x), y: Number(feature.y) };
+}
+
 function markerOpacity(feature) {
     const visibility = feature?.visibility ?? 'discovered';
     if (visibility === 'unknown') {
@@ -228,6 +265,10 @@ export function createCityMap({
     onSelect = () => {},
     settings = {},
     imageUrl = null,
+    /** `(selection) => html|null`: popup body, rebuilt each time it opens. */
+    getPopupHtml = null,
+    /** `(locationId) => void`: the popup's Travel button. */
+    onTravelRequest = () => {},
 } = {}) {
     if (!L || !container) {
         throw new TypeError('createCityMap requires Leaflet and a container element');
@@ -269,6 +310,43 @@ export function createCityMap({
 
     const layersById = new Map();
     const labelsById = new Map();
+
+    /**
+     * A location popup is built from live state every time it opens (name,
+     * route, cost, Travel). Without a builder the layer gets no popup: the
+     * sidebar is the only surface.
+     */
+    const popupBound = new Set();
+    function bindLocationPopup(layer, selection) {
+        if (typeof getPopupHtml !== 'function' || typeof layer?.bindPopup !== 'function') {
+            return;
+        }
+        popupBound.add(layer);
+        layer.bindPopup(() => getPopupHtml(selection) ?? '', {
+            className: 'neoterra-map-popup',
+            closeButton: true,
+            minWidth: 190,
+            maxWidth: 280,
+        });
+    }
+
+    // Districts: one label per district at low zoom (see `labelTiersForZoom`).
+    for (const district of viewModel?.districts ?? []) {
+        if (!district.centroid) {
+            continue;
+        }
+        const label = L.marker(toLatLng(district.centroid, L), {
+            interactive: false,
+            keyboard: false,
+            icon: L.divIcon({
+                className: 'neoterra-map-label neoterra-map-label-district',
+                html: featureLabelVisible(district) ? `<span>${escapeLabel(district.name)}</span>` : '',
+                iconSize: [0, 0],
+            }),
+        });
+        label.addTo(layers.labels);
+        labelsById.set(`district:${district.id}`, label);
+    }
 
     for (const region of viewModel?.regions ?? []) {
         const baseStyle = regionLeafletStyle(region);
@@ -349,6 +427,9 @@ export function createCityMap({
         marker.on('click', () => onSelect({ kind: 'keyLocation', id: key.id }));
         if (featureLabelVisible(key)) {
             marker.bindTooltip(escapeLabel(key.name), { direction: 'top', className: 'neoterra-map-tooltip' });
+            if (key.named) {
+                bindLocationPopup(marker, { kind: 'keyLocation', id: key.id });
+            }
         }
         marker.addTo(layers.keyLocations);
         layersById.set(key.id, marker);
@@ -380,10 +461,14 @@ export function createCityMap({
         marker.on('click', () => onSelect({ kind: 'namedLocation', id: location.id }));
         if (featureLabelVisible(location)) {
             marker.bindTooltip(escapeLabel(location.name), { direction: 'top', className: 'neoterra-map-tooltip' });
-            marker.bindPopup(
-                `<strong>${escapeLabel(location.name)}</strong><br>${escapeLabel(location.status ?? '')}`,
-                { className: 'neoterra-map-popup', closeButton: true },
-            );
+            if (typeof getPopupHtml === 'function') {
+                bindLocationPopup(marker, { kind: 'namedLocation', id: location.id });
+            } else {
+                marker.bindPopup(
+                    `<strong>${escapeLabel(location.name)}</strong><br>${escapeLabel(location.status ?? '')}`,
+                    { className: 'neoterra-map-popup', closeButton: true },
+                );
+            }
         }
         marker.addTo(layers.namedLocations);
         layersById.set(location.id, marker);
@@ -426,7 +511,9 @@ export function createCityMap({
         const visible = featureLabelVisible(feature);
         const className = kind === 'region'
             ? 'neoterra-map-label neoterra-map-label-region'
-            : 'neoterra-map-label neoterra-map-label-key';
+            : kind === 'district'
+                ? 'neoterra-map-label neoterra-map-label-district'
+                : 'neoterra-map-label neoterra-map-label-key';
         return L.divIcon({
             className,
             html: visible ? `<span>${escapeLabel(feature.name)}</span>` : '',
@@ -435,7 +522,7 @@ export function createCityMap({
     }
 
     function syncFeatureLabel(feature, kind) {
-        const label = labelsById.get(feature.id);
+        const label = labelsById.get(kind === 'district' ? `district:${feature.id}` : feature.id);
         if (!label) {
             return;
         }
@@ -457,9 +544,22 @@ export function createCityMap({
                 className: 'neoterra-map-tooltip',
             });
         }
-        if (kind === 'named' && typeof layer?.unbindPopup === 'function') {
+        const popupKind = kind === 'named' ? 'namedLocation' : (kind === 'key' && feature.named ? 'keyLocation' : null);
+        if (popupKind && typeof layer?.unbindPopup === 'function') {
+            const wanted = featureLabelVisible(feature) && typeof layer?.bindPopup === 'function';
+            if (typeof getPopupHtml === 'function') {
+                // The body is rebuilt on open, so a refresh must not rebind
+                // (that would close a popup the player is reading).
+                if (wanted && !popupBound.has(layer)) {
+                    bindLocationPopup(layer, { kind: popupKind, id: feature.id });
+                } else if (!wanted && popupBound.has(layer)) {
+                    layer.unbindPopup();
+                    popupBound.delete(layer);
+                }
+                return;
+            }
             layer.unbindPopup();
-            if (featureLabelVisible(feature) && typeof layer?.bindPopup === 'function') {
+            if (wanted && kind === 'named') {
                 layer.bindPopup(
                     `<strong>${escapeLabel(feature.name)}</strong><br>${escapeLabel(feature.status ?? '')}`,
                     { className: 'neoterra-map-popup', closeButton: true },
@@ -475,6 +575,9 @@ export function createCityMap({
             ...(nextViewModel?.keyLocations ?? []).map((entry) => ['key', entry]),
             ...(nextViewModel?.namedLocations ?? []).map((entry) => ['named', entry]),
         ];
+        for (const district of nextViewModel?.districts ?? []) {
+            syncFeatureLabel(district, 'district');
+        }
         for (const [kind, feature] of models) {
             featureState.set(feature.id, feature);
             const layer = layersById.get(feature.id);
@@ -544,6 +647,99 @@ export function createCityMap({
 
     applyFog(viewModel, { fogEnabled: (settings.fog ?? settings.showFogOfWar) === true });
 
+    /* -------- "You are here" marker ---------------------------------- */
+
+    let hereMarker = null;
+    /** Place (or move, or remove) the player's marker; `point` is canonical. */
+    function setPlayerLocation(point) {
+        if (!point || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y))) {
+            if (hereMarker) {
+                map.removeLayer?.(hereMarker);
+                hereMarker = null;
+            }
+            return;
+        }
+        const latlng = toLatLng(point, L);
+        if (hereMarker) {
+            hereMarker.setLatLng?.(latlng);
+            return;
+        }
+        // Non-interactive: it never swallows a click meant for the location
+        // under it. The ring is a fixed pixel size, so it reads at any zoom.
+        hereMarker = L.marker(latlng, {
+            interactive: false,
+            keyboard: false,
+            zIndexOffset: 1000,
+            icon: L.divIcon({
+                className: 'neoterra-map-here',
+                html: '<span class="neoterra-map-here-pulse"></span>'
+                    + '<span class="neoterra-map-here-dot"></span>'
+                    + '<span class="neoterra-map-here-tag">You are here</span>',
+                iconSize: [0, 0],
+            }),
+        });
+        hereMarker.addTo(map);
+    }
+    setPlayerLocation(playerMarkerPoint(viewModel));
+
+    /* -------- Route highlight ---------------------------------------- */
+
+    let routeLine = null;
+    /** Draw the previewed route through `points` (canonical), or clear it. */
+    function showRoute(points) {
+        if (routeLine) {
+            map.removeLayer?.(routeLine);
+            routeLine = null;
+        }
+        const usable = (points ?? []).filter((point) => (
+            Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y))
+        ));
+        if (usable.length < 2) {
+            return;
+        }
+        routeLine = L.polyline(usable.map((point) => toLatLng(point, L)), {
+            color: '#f472b6',
+            weight: 4,
+            opacity: 0.95,
+            dashArray: '9 6',
+            className: 'neoterra-map-route',
+            interactive: false,
+        });
+        routeLine.addTo(map);
+    }
+
+    /* -------- Label tiers and popup actions -------------------------- */
+
+    function syncLabelTiers() {
+        const element = map.getContainer?.();
+        if (!element?.classList) {
+            return;
+        }
+        const tiers = labelTiersForZoom(map.getZoom?.());
+        element.classList.toggle('neoterra-show-districts', tiers.districts);
+        element.classList.toggle('neoterra-show-regions', tiers.regions);
+        element.classList.toggle('neoterra-show-locations', tiers.locations);
+    }
+    map.on('zoomend', syncLabelTiers);
+    syncLabelTiers();
+
+    map.on('popupopen', (event) => {
+        const root = event?.popup?.getElement?.();
+        const button = root?.querySelector?.('[data-neoterra-popup-travel]');
+        if (!button) {
+            return;
+        }
+        button.addEventListener('click', (click) => {
+            click.preventDefault?.();
+            if (button.disabled) {
+                return;
+            }
+            const locationId = button.getAttribute('data-neoterra-popup-travel');
+            map.closePopup?.();
+            onTravelRequest(locationId);
+        });
+    });
+
     return {
         map,
         layers,
@@ -552,6 +748,9 @@ export function createCityMap({
         setLayerVisible,
         highlight,
         applyFog,
+        setPlayerLocation,
+        showRoute,
+        syncLabelTiers,
         focus,
         fitBounds: () => map.fitBounds(bounds),
         dispose() {
