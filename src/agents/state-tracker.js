@@ -257,7 +257,7 @@ function buildOpReference(state, knightForms = null) {
     lines.push(`Characters: ${people.join('; ') || '(none)'}`);
     const factions = Object.entries(state?.factions ?? {}).map(([id, faction]) => `${id} (${faction?.name ?? id})`);
     lines.push(`Factions: ${factions.join('; ') || '(none)'}`);
-    const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title})`);
+    const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title}${lead.destinationId && state?.locations?.[lead.destinationId] ? `, points to ${lead.destinationId}` : ''}${lead.reward?.kind && lead.reward.kind !== 'none' ? `, promises ${lead.reward.kind}` : ''})`);
     lines.push(`Open leads: ${leads.join('; ') || '(none)'}`);
     const items = asArray(state?.flags?.inventory).map(normalizeItem).filter(Boolean)
         .map((item) => (item.status === 'damaged' ? `${item.name} (damaged)` : item.name));
@@ -363,7 +363,12 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- present: a character `characterId` entered (`action` "enter") or left ("leave") the scene.');
     lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
     lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
-    lines.push('  lead was settled (`action` "resolve", `leadId`).');
+    lines.push('  lead was settled (`action` "resolve", `leadId`). A new lead may also carry: `destinationId` (the');
+    lines.push('  known location it POINTS to, not where the player stands now), `setup` (the scene waiting there, one');
+    lines.push('  or two sentences), `risk` ("low", "real" or "grave"), and `reward` {`kind`: "intel", "item", "ally",');
+    lines.push('  "lead" or "none", `text`, and `characterId` / `weaknessId` / `itemName` where they apply} for what');
+    lines.push('  it promises. When settling a lead, give a `reward` only if the message paid out what the lead');
+    lines.push('  promised, with the same kind.');
     lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`. For a gain,');
     lines.push('  add `description` and `enables` (what it lets the carrier do) when the prose shows what it does.');
     lines.push('  Gaining a carried item again only updates its text. `action` "repair" when a damaged item is fixed.');
@@ -716,7 +721,7 @@ export function applyTrackerOps(store, result, { settings = {}, context = {}, lo
             failed: applied.failed,
             pending: readPendingOps(next).filter((entry) => plan.pending.includes(entry.op)),
             lapsed: expired.lapsed,
-            ignored: plan.ignored,
+            ignored: [...plan.ignored, ...(applied.dropped ?? []).map((entry) => ({ op: entry.op, reason: `reward-dropped:${entry.reason}` }))],
             rejected: plan.rejected,
             minMinutes,
         };

@@ -82,6 +82,7 @@ import { describeAgentProfiles } from '../agents/availability.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
+import { buildFollowDirective, followActionLabel, planFollow } from '../flows/leads.js';
 import { createInitiative } from '../flows/initiative.js';
 import { createWorldTick } from '../flows/world-tick.js';
 import { createPacingFlow } from '../flows/pacing.js';
@@ -2178,7 +2179,7 @@ function resolveSceneDescriber(runtime, live) {
     }
 }
 
-async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch = false } = {}) {
+async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch = false, actionLabel = null, viaLead = false } = {}) {
     const travel = runtime?.travel ?? null;
     if (!travel || typeof to !== 'string' || to.length === 0) {
         return { ok: false, reason: travel ? 'no-destination' : 'no-travel' };
@@ -2206,9 +2207,9 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     const destination = runtime.store.get()?.locations?.[to]?.name ?? to;
     const actionContext = refreshContext() ?? context;
     if (runtime.store.get()?.scene?.locationId !== to) {
-        await beginSceneAction(actionContext, { kind: 'travel', label: `Travel → ${destination}` });
+        await beginSceneAction(actionContext, { kind: 'travel', label: actionLabel ?? `Travel → ${destination}` });
     }
-    const result = await trackWorldWork(travel.travel({ to }));
+    const result = await trackWorldWork(travel.travel({ to, ...(viaLead ? { viaLead: true } : {}) }));
     if (!result.ok || result.alreadyThere === true) {
         await abandonSceneAction(refreshContext() ?? context);
     }
@@ -2329,6 +2330,60 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         return { ok: true, result, posted };
 }
 
+/**
+ * Follow a lead: travel to where it points (the normal trip, anchored on a
+ * `Follow: <title>` action line), then post the lead's setup as the scene.
+ * Already there: only the scene. The setup is a hidden directive on the action
+ * line, so a swipe re-narrates it and deleting the line undoes it. Following
+ * never resolves the lead; the story does.
+ */
+async function followLead(leadId) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime) {
+        return { ok: false, reason: 'no-runtime' };
+    }
+    const before = runtime.store.get();
+    const lead = (Array.isArray(before?.flags?.leads) ? before.flags.leads : []).find((entry) => entry?.id === leadId);
+    const plan = planFollow(before, lead);
+    if (plan.action === 'none') {
+        showChoiceRouteStatus(plan.reason === 'in-combat'
+            ? 'You are still in a fight. End combat first.'
+            : 'That lead does not point anywhere you can go right now.');
+        return { ok: false, reason: plan.reason };
+    }
+    const label = followActionLabel(plan.lead);
+    const key = buildSceneKey('follow', runtime.chatId, plan.lead.id, before.meta?.turn ?? 0);
+    if (plan.action === 'travel') {
+        const map = ensureMapRuntimeForChoices(live, runtime);
+        if (!map?.travel) {
+            showChoiceRouteStatus('Travel is unavailable in this chat.');
+            return { ok: false, reason: 'no-travel' };
+        }
+        const panelRef = map.panelRef
+            && (typeof map.panelRef.refresh === 'function' || typeof map.panelRef.getSources === 'function')
+            ? map.panelRef
+            : null;
+        const outcome = await runTravelTo(live, map, panelRef, plan.to, { actionLabel: label, viaLead: true });
+        if (outcome.ok === false) {
+            return { ok: false, reason: outcome.reason ?? 'rejected' };
+        }
+    }
+    const now = refreshContext() ?? live;
+    const message = buildSceneChatMessage({
+        kind: SCENE_KINDS.ENCOUNTER,
+        text: buildFollowDirective(runtime.store.get(), plan.lead),
+        key,
+    });
+    const posted = await postSceneMessage(now, message, { dedupeKey: key, actionLabel: label });
+    if (!posted?.posted && !posted?.deduped) {
+        showChoiceRouteStatus('The scene could not be recorded in the chat.');
+        return { ok: false, reason: posted?.reason ?? 'post-failed' };
+    }
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'follow' });
+    return { ok: true, leadId, traveled: plan.action === 'travel' };
+}
+
 function buildMapTravelHandler(context, runtime, panelRef) {
     if (!runtime?.travel) {
         return null;
@@ -2424,6 +2479,7 @@ async function mountMapPanelComponent(context, host = document.querySelector('[d
                 }
             },
             onTravel,
+            onFollow: (leadId) => followLead(leadId),
             // The toolbar X used to only send CLOSE to the panel's own state
             // machine, so nothing visible happened. The host closes the map
             // window (or the shell in the legacy tab layout).
@@ -2729,6 +2785,7 @@ async function mountJournalPanelComponent(context, host = null, { opening = fals
             initialView: resolveJournalOpenView({ requested: requestedView, opening: true }),
             getState: () => liveWorldState(),
             getSeason: () => currentSeasonDefinition(),
+            onFollow: (leadId) => followLead(leadId),
             onClose: () => {
                 if (windowManager?.isOpen('journal')) {
                     windowManager.close('journal');
@@ -5082,6 +5139,7 @@ function buildDebugTools() {
         getChat: liveChat,
         getState: liveState,
         send: (text) => sendChoiceText(text),
+        follow: (leadId) => followLead(leadId),
         travel: async (to) => {
             const live = refreshContext();
             const runtime = buildInteractionRuntime(live);

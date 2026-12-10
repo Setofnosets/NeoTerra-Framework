@@ -6139,3 +6139,97 @@ body.neoterra-settings-open {
     width: auto;
     white-space: nowrap;
 }
+
+/* Phase 5: leads */
+.neoterra-map-lead {
+    background: none;
+    border: none;
+}
+
+.neoterra-map-lead-pin {
+    position: absolute;
+    left: 6px;
+    top: -26px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transform: rotate(45deg);
+    background: #fbbf24;
+    border: 2px solid #1f2937;
+    color: #1f2937;
+    font-size: 0.7rem;
+    font-weight: 800;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+    cursor: pointer;
+}
+
+.neoterra-map-lead-pin[data-risk='grave'] {
+    background: var(--nt-danger, #fb7185);
+}
+
+.neoterra-map-lead-pin[data-risk='low'] {
+    background: #a7f3d0;
+}
+
+.neoterra-map-lead-list {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-map-lead-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
+.neoterra-map-lead-title {
+    flex: 1 1 100%;
+    font-size: 0.8rem;
+}
+
+.neoterra-map-lead-risk {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--nt-warning, #fbbf24);
+}
+
+.neoterra-map-lead-risk[data-risk='grave'] {
+    color: var(--nt-danger, #fb7185);
+}
+
+.neoterra-journal-lead-where,
+.neoterra-journal-lead-stakes {
+    color: var(--nt-text-faint);
+    font-size: 0.76rem;
+}
+
+.neoterra-journal-follow,
+.neoterra-map-lead-follow {
+    margin-top: 0.35rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.7rem;
+}
+
+@media (max-width: 480px) {
+    .neoterra-journal-follow,
+    .neoterra-map-lead-follow {
+        width: 100%;
+        min-height: 2.4rem;
+    }
+
+    .neoterra-map-lead-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}

@@ -36,6 +36,13 @@ import {
     withDiscoveredWeakness,
 } from '../core/attempt-contract.js';
 import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
+import { resolveLeadReward } from '../flows/leads.js';
+import {
+    LEAD_REWARD_KINDS,
+    LEAD_RISKS,
+    appendLead,
+    normalizeLeadReward,
+} from '../core/phase5-contract.js';
 import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 export const OP_KINDS = Object.freeze([
@@ -54,7 +61,6 @@ export const DEFAULT_PENDING_TURNS = 3;
 const MAX_OPS = 12;
 const MAX_TEXT = 240;
 const MAX_PENDING = 6;
-const MAX_LEADS = 24;
 const MAX_ITEMS = 24;
 const MAX_INFLUENCE_STEP = 10;
 /** New leads need more certainty than other ops; one per reply at most. */
@@ -100,6 +106,21 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         leadId: { type: 'string' },
         title: { type: 'string', maxLength: 120 },
         detail: { type: 'string', maxLength: MAX_TEXT },
+        destinationId: { type: 'string' },
+        setup: { type: 'string', maxLength: 280 },
+        risk: { type: 'string', enum: [...LEAD_RISKS] },
+        reward: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['kind'],
+            properties: {
+                kind: { type: 'string', enum: [...LEAD_REWARD_KINDS] },
+                text: { type: 'string', maxLength: 160 },
+                characterId: { type: 'string' },
+                weaknessId: { type: 'string' },
+                itemName: { type: 'string', maxLength: 60 },
+            },
+        },
         name: { type: 'string', maxLength: 80 },
         description: { type: 'string', maxLength: 160 },
         enables: { type: 'string', maxLength: 160 },
@@ -126,6 +147,25 @@ function asArray(value) {
 
 function slug(value) {
     return text(value, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lead';
+}
+
+/**
+ * The phase 5 fields of a new lead: where it points (an unknown place is
+ * dropped, not a rejection), the scene waiting there, the risk and the
+ * reward it promises.
+ */
+function leadFields(raw, state) {
+    const fields = {};
+    const destinationId = text(raw.destinationId, 120);
+    if (destinationId && state?.locations?.[destinationId]) fields.destinationId = destinationId;
+    const setup = text(raw.setup, 280);
+    if (setup) fields.setup = setup;
+    if (LEAD_RISKS.includes(raw.risk)) fields.risk = raw.risk;
+    if (isObject(raw.reward)) {
+        const reward = normalizeLeadReward(raw.reward);
+        if (reward.kind !== 'none') fields.reward = reward;
+    }
+    return fields;
 }
 
 function playerCharacterId(state) {
@@ -249,6 +289,10 @@ export function normalizeOp(raw, state) {
                 if (!lead) return { ok: false, reason: `unknown-lead:${leadId}` };
                 // A resolve may reveal a weakness; a bad pair is dropped, not the resolve.
                 const weakness = checkWeakness(state, text(raw.characterId, 160), text(raw.weaknessId, 80));
+                // A promised reward may come with the resolve; the engine checks
+                // it against the lead when it applies (flows/leads.js).
+                const reward = isObject(raw.reward) ? normalizeLeadReward(raw.reward) : null;
+                const followUp = reward?.kind === 'lead' ? leadFields(raw, state) : {};
                 return {
                     ok: true,
                     op: {
@@ -257,6 +301,8 @@ export function normalizeOp(raw, state) {
                         leadId,
                         detail: text(raw.detail),
                         ...(weakness.ok ? { characterId: weakness.characterId, weaknessId: weakness.weaknessId } : {}),
+                        ...(reward && reward.kind !== 'none' ? { reward } : {}),
+                        ...(reward?.kind === 'lead' ? { title: text(raw.title, 120), ...followUp } : {}),
                     },
                 };
             }
@@ -267,7 +313,7 @@ export function normalizeOp(raw, state) {
             if (leads.some((entry) => entry.status === 'open' && titleOverlap(entry.title, title) >= LEAD_OVERLAP)) {
                 return { ok: false, reason: 'similar-lead' };
             }
-            return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail) } };
+            return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail), ...leadFields(raw, state) } };
         }
         case 'item': {
             const action = raw.action === 'lose' ? 'lose' : raw.action === 'repair' ? 'repair' : 'gain';
@@ -480,6 +526,10 @@ export function planOps({ ops = [], state, settings = {}, playerMessage = '' } =
             delete op.characterId;
             delete op.weaknessId;
         }
+        if (op.kind === 'lead' && op.action === 'resolve' && op.reward && op.confidence < LEAD_CONFIDENCE) {
+            // Rewards need the same certainty as a new lead: still settle it.
+            delete op.reward;
+        }
         if (op.kind === 'lead' && op.action === 'add') {
             if (op.confidence < LEAD_CONFIDENCE) {
                 plan.ignored.push({ op, reason: 'low-confidence' });
@@ -644,30 +694,28 @@ function opEffect(op, state, context = {}) {
                 if (op.detail) lead.resolution = op.detail;
                 const events = [{ type: 'ADD_EVENT', summary: `Lead resolved: ${lead.title}.`, tags: ['lead'] }];
                 const flags = { leads };
-                // The weakness may have been learned since the op was checked.
-                if (op.weaknessId && op.characterId && checkWeakness(state, op.characterId, op.weaknessId).ok) {
-                    flags.intel = withDiscoveredWeakness(state, op.characterId, op.weaknessId);
-                    events.push(intelEvent(state, op));
-                }
-                return { events, flags };
+                // The reward is applied by kind, only when it matches what the
+                // lead promised (a mismatch is dropped; the resolve stands).
+                const paid = resolveLeadReward(state, lead, op, { leads, turn });
+                events.push(...paid.events);
+                Object.assign(flags, paid.flags);
+                return { events, flags, ...(paid.dropped ? { dropped: [{ op, reason: paid.dropped }] } : {}) };
             }
-            leads.push({
+            // appendLead keeps the open-lead cap and the newest leads.
+            const added = appendLead(leads, {
                 id: op.leadId,
                 title: op.title,
                 detail: op.detail ?? '',
-                status: 'open',
-                createdTurn: turn,
                 locationId: state?.scene?.locationId ?? null,
-            });
-            // Too many open threads: the oldest goes cold.
-            const open = leads.filter((entry) => entry.status === 'open');
-            for (const stale of open.slice(0, Math.max(0, open.length - MAX_OPEN_LEADS))) {
-                stale.status = 'stale';
-                stale.staleTurn = turn;
-            }
+                destinationId: op.destinationId ?? null,
+                setup: op.setup,
+                risk: op.risk,
+                reward: op.reward,
+                source: 'tracker',
+            }, turn);
             return {
                 events: [{ type: 'ADD_EVENT', summary: `New lead: ${op.title}.`, tags: ['lead'] }],
-                flags: { leads: leads.slice(-MAX_LEADS) },
+                flags: { leads: added.leads },
             };
         }
         case 'item': {
@@ -796,6 +844,7 @@ export function applyOps(state, ops, { context = {} } = {}) {
     const applied = [];
     const failed = [];
     const followUps = [];
+    const dropped = [];
     for (const op of asArray(ops)) {
         if (op.kind === 'condition') {
             continue;
@@ -818,6 +867,10 @@ export function applyOps(state, ops, { context = {} } = {}) {
             working = next;
             applied.push(op);
             followUps.push(...asArray(effect.followUps));
+            for (const entry of asArray(effect.dropped)) {
+                dropped.push(entry);
+
+            }
         } catch (error) {
             const retried = op.kind === 'fate' && op.outcome === 'knighted'
                 ? applyKnightingWithoutForm(working, op, context, error)
@@ -830,7 +883,7 @@ export function applyOps(state, ops, { context = {} } = {}) {
             }
         }
     }
-    return { state: working, applied, failed, followUps };
+    return { state: working, applied, failed, followUps, dropped };
 }
 
 /* ------------------------------------------------------------------ */

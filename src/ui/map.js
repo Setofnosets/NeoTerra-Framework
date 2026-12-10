@@ -73,6 +73,8 @@ export async function mountCityMap({
     onSelect = () => {},
     getPopupHtml = null,
     onTravelRequest = () => {},
+    leadMarkers = [],
+    onFollowRequest = () => {},
     leaflet = null,
     imageUrl = null,
 } = {}) {
@@ -92,6 +94,8 @@ export async function mountCityMap({
         onSelect,
         getPopupHtml,
         onTravelRequest,
+        leadMarkers,
+        onFollowRequest,
     });
     return {
         ...cityMap,
@@ -112,6 +116,8 @@ export async function mountFallbackMap({
     onSelect = () => {},
     getPopupHtml = null,
     onTravelRequest = () => {},
+    leadMarkers = [],
+    onFollowRequest = () => {},
     leaflet = null,
     imageUrl = null,
 } = {}) {
@@ -142,6 +148,8 @@ export async function mountFallbackMap({
         onSelect,
         getPopupHtml,
         onTravelRequest,
+        leadMarkers,
+        onFollowRequest,
     });
     return {
         ...cityMap,
