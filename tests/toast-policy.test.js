@@ -288,3 +288,22 @@ test('the shell routes every toast through the policy', () => {
 test('phones hide the top-bar clock chip; the HUD carries the time', () => {
     assert.match(css, /@media \(max-width: 720px\) \{\s*\.neoterra-clock-chip \{\s*display: none !important;/);
 });
+
+test("the player's own character never joins or leaves the scene", () => {
+    const before = world({ scene: { locationId: 'loc.bar', present: ['b'] } });
+    const after = world({ scene: { locationId: 'loc.bar', present: ['a', 'b', 'c'] } });
+    const arrivals = diffWorldState(before, after).filter((toast) => toast.type === 'cast-arrival');
+    assert.deepEqual(arrivals.map((toast) => toast.id), ['arrival:c']);
+    const gone = diffWorldState(after, before).filter((toast) => toast.type === 'cast-departure');
+    assert.deepEqual(gone.map((toast) => toast.id), ['departure:c']);
+});
+
+test('a POV switch skips the player in each snapshot', () => {
+    const before = world({ scene: { locationId: 'loc.bar', present: ['a', 'b'] } });
+    const after = world({
+        player: { identity: 'canon', characterId: 'b' },
+        scene: { locationId: 'loc.bar', present: ['a', 'b'] },
+    });
+    const casts = diffWorldState(before, after).filter((toast) => toast.type.startsWith('cast-'));
+    assert.deepEqual(casts, []);
+});

@@ -29,6 +29,11 @@ function playerView(state) {
     return { player, character, role: character ?? player ?? null };
 }
 
+function playerCharacterId(state) {
+    const player = state?.player ?? null;
+    return player?.identity === 'canon' && player.characterId ? player.characterId : null;
+}
+
 function characterName(state, id) {
     return state?.characters?.[id]?.displayName ?? state?.characters?.[id]?.name ?? id;
 }
@@ -153,8 +158,11 @@ export function diffWorldState(before, after) {
 
     const beforePresent = new Set(asArray(before?.scene?.present));
     const afterPresent = new Set(asArray(after?.scene?.present));
+    // The player's own character is never "a cast change" (also across a POV switch).
+    const afterPlayerId = playerCharacterId(after);
+    const beforePlayerId = playerCharacterId(before);
     for (const id of afterPresent) {
-        if (!beforePresent.has(id)) {
+        if (id !== afterPlayerId && !beforePresent.has(id)) {
             toasts.push({
                 id: `arrival:${id}`,
                 type: 'cast-arrival',
@@ -165,7 +173,7 @@ export function diffWorldState(before, after) {
         }
     }
     for (const id of beforePresent) {
-        if (!afterPresent.has(id)) {
+        if (id !== beforePlayerId && !afterPresent.has(id)) {
             toasts.push({
                 id: `departure:${id}`,
                 type: 'cast-departure',
