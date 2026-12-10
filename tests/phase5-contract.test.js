@@ -89,3 +89,15 @@ test('orders need a target where their kind does; converts come from conversions
     assert.equal(strategyActive(state, [{ ownerId: 'carol' }]), true);
     assert.equal(strategyActive(state, [{ ownerId: 'claire' }]), false);
 });
+
+test('appendLead dedupes open ids and stales the oldest past the cap', async () => {
+    const { appendLead, MAX_OPEN_LEADS } = await import('../src/core/phase5-contract.js');
+    let leads = [];
+    for (let i = 0; i < MAX_OPEN_LEADS + 2; i += 1) {
+        leads = appendLead(leads, { title: `Lead ${i}` }, i).leads;
+    }
+    assert.equal(leads.filter((lead) => lead.status === 'open').length, MAX_OPEN_LEADS);
+    assert.equal(leads[0].status, 'stale');
+    const again = appendLead(leads, { title: `Lead ${MAX_OPEN_LEADS + 1}` }, 99);
+    assert.equal(again.added, false);
+});

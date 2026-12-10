@@ -254,6 +254,32 @@ export function normalizeLead(raw) {
     return lead;
 }
 
+export const MAX_OPEN_LEADS = 8;
+export const MAX_KEPT_LEADS = 24;
+
+/**
+ * Add a lead to a leads list (pure): normalizes it, stamps `createdTurn`,
+ * ignores a lead whose id is already open, stales the oldest open leads past
+ * MAX_OPEN_LEADS, and keeps the newest MAX_KEPT_LEADS. Every writer of leads
+ * (tracker, thresholds, orders, downtime) goes through this.
+ *
+ *   appendLead(leads, raw, turn) -> { leads, lead, added }
+ */
+export function appendLead(leads, raw, turn = 0) {
+    const list = asArray(leads).map(normalizeLead).filter(Boolean);
+    const lead = normalizeLead({ ...(isObject(raw) ? raw : {}), status: 'open', createdTurn: turn });
+    if (!lead) return { leads: list, lead: null, added: false };
+    const existing = list.find((entry) => entry.id === lead.id && entry.status === 'open');
+    if (existing) return { leads: list, lead: existing, added: false };
+    const next = [...list.filter((entry) => entry.id !== lead.id), lead];
+    const open = next.filter((entry) => entry.status === 'open');
+    for (const stale of open.slice(0, Math.max(0, open.length - MAX_OPEN_LEADS))) {
+        stale.status = 'stale';
+        stale.staleTurn = turn;
+    }
+    return { leads: next.slice(-MAX_KEPT_LEADS), lead, added: true };
+}
+
 /** Open leads with a destination: the map markers. */
 export function mappableLeads(state) {
     return asArray(state?.flags?.leads)
