@@ -14,6 +14,7 @@
  * Browser-safe: no IO.
  */
 
+import { normalizeWeakness } from '../core/attempt-contract.js';
 import { MAX_SKILL_CHARS, MAX_SKILL_ITEMS } from './card-facets.js';
 
 export const POWER_TYPES = Object.freeze([
@@ -29,6 +30,7 @@ export const POWER_TYPES = Object.freeze([
 export const POWER_COSTS = Object.freeze(['none', 'stamina', 'willpower', 'corruption']);
 
 export const MAX_POWERS = 6;
+export const MAX_WEAKNESSES = 3;
 const MAX_NAME = 48;
 const MAX_DESCRIPTION = 200;
 
@@ -141,22 +143,24 @@ export function resolvePowers(profile, override = undefined) {
  * Normalize one `powers.json` entry. Two shapes are accepted: a bare array of
  * powers (the original form), or `{ powers?, skills? }`. A missing `powers`
  * keeps the derived list; a missing `skills` keeps the derived skills, while
- * `skills: []` means the character has none. Returns `{ powers, skills, errors }`
+ * `skills: []` means the character has none. `weaknesses` (hidden canon, see the
+ * attempt contract) is validated by `resolveWeaknesses`. Returns `{ powers, skills, weaknesses, errors }`
  * with `undefined` for whatever the entry does not override.
  */
 export function normalizeOverrideEntry(raw) {
     if (raw === undefined || raw === null) {
-        return { powers: undefined, skills: undefined, errors: [] };
+        return { powers: undefined, skills: undefined, weaknesses: undefined, errors: [] };
     }
     if (Array.isArray(raw)) {
-        return { powers: raw, skills: undefined, errors: [] };
+        return { powers: raw, skills: undefined, weaknesses: undefined, errors: [] };
     }
     if (typeof raw !== 'object') {
-        return { powers: undefined, skills: undefined, errors: ['entry must be an array of powers or { powers, skills }'] };
+        return { powers: undefined, skills: undefined, weaknesses: undefined, errors: ['entry must be an array of powers or { powers, skills, weaknesses }'] };
     }
     const errors = [];
     let powers;
     let skills;
+    let weaknesses;
     if (raw.powers !== undefined) {
         if (Array.isArray(raw.powers)) {
             powers = raw.powers;
@@ -183,12 +187,47 @@ export function normalizeOverrideEntry(raw) {
             errors.push('skills must be an array');
         }
     }
+    if (raw.weaknesses !== undefined) {
+        if (Array.isArray(raw.weaknesses)) {
+            weaknesses = raw.weaknesses;
+        } else {
+            errors.push('weaknesses must be an array');
+        }
+    }
     for (const key of Object.keys(raw)) {
-        if (key !== 'powers' && key !== 'skills') {
+        if (key !== 'powers' && key !== 'skills' && key !== 'weaknesses') {
             errors.push(`unknown field "${key}"`);
         }
     }
-    return { powers, skills, errors };
+    return { powers, skills, weaknesses, errors };
+}
+
+/**
+ * Validate a hand-written weakness list with the contract's `normalizeWeakness`.
+ * Invalid entries, duplicate ids and anything past MAX_WEAKNESSES are dropped
+ * and reported. Returns `{ weaknesses, errors }`.
+ */
+export function resolveWeaknesses(override) {
+    const weaknesses = [];
+    const errors = [];
+    if (!Array.isArray(override)) {
+        return { weaknesses, errors };
+    }
+    override.forEach((raw, index) => {
+        const weakness = normalizeWeakness(raw);
+        if (!weakness) {
+            errors.push(`weakness ${index + 1}: needs a kebab-case id and a name`);
+        } else if (!weakness.description || !weakness.hint) {
+            errors.push(`weakness ${index + 1} (${weakness.id}): description and hint are required`);
+        } else if (weaknesses.some((kept) => kept.id === weakness.id)) {
+            errors.push(`weakness ${index + 1}: duplicate id "${weakness.id}"`);
+        } else if (weaknesses.length >= MAX_WEAKNESSES) {
+            errors.push(`weakness ${index + 1} (${weakness.id}): at most ${MAX_WEAKNESSES} weaknesses`);
+        } else {
+            weaknesses.push(weakness);
+        }
+    });
+    return { weaknesses, errors };
 }
 
 function skillStem(word) {

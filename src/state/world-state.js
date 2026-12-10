@@ -179,11 +179,13 @@ function cardProfileFor(member, profiles) {
 
 function cardFacets(card) {
     if (!card) {
-        return { skills: [], traits: [], abilities: [], powers: [] };
+        return { skills: [], traits: [], abilities: [], powers: [], weaknesses: [] };
     }
     const powers = Array.isArray(card.powers) ? card.powers.map((power) => ({ ...power })) : [];
     return {
         powers,
+        // Hidden canon: never rendered into prompts or the UI until discovered.
+        weaknesses: Array.isArray(card.weaknesses) ? card.weaknesses.map((weakness) => ({ ...weakness })) : [],
         skills: Array.isArray(card.skills) ? card.skills.slice() : [],
         traits: Array.isArray(card.traits) && card.traits.length > 0
             ? card.traits.slice()
@@ -278,6 +280,7 @@ function seedCharacter(member, { isPlayer, season, profiles = null, formGroups =
         abilities: activeOverlay?.abilities ?? facets.abilities,
         powers: activeOverlay?.powers ?? facets.powers,
         skills: activeOverlay?.skills ?? facets.skills,
+        weaknesses: activeOverlay?.weaknesses ?? facets.weaknesses,
         traits: activeOverlay?.traits ?? facets.traits,
         aliases: activeOverlay?.aliases ?? asArray(activeEntry?.aliases),
         tags: activeOverlay?.tags ?? asArray(activeEntry?.tags),

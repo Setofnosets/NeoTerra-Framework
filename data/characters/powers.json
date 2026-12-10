@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "Hand-written powers and skills for every character in a season roster. Keys are registry ids; each value is { powers, skills }. A powers list replaces the powers the build derives from the card; a skills list replaces the derived skills (an empty list means none), and the build drops any skill that repeats a power name. A bare array is still accepted and means powers only. Power fields: name, description, type (attack, defense, movement, control, transformation, sense, utility), cost (none, stamina, willpower, corruption). Skills are short strings for non-power strengths: wealth, contacts, profession, training.",
+  "notes": "Hand-written powers and skills for every character in a season roster. Keys are registry ids; each value is { powers, skills, weaknesses }. A powers list replaces the powers the build derives from the card; a skills list replaces the derived skills (an empty list means none), and the build drops any skill that repeats a power name. A bare array is still accepted and means powers only. Power fields: name, description, type (attack, defense, movement, control, transformation, sense, utility), cost (none, stamina, willpower, corruption). Skills are short strings for non-power strengths: wealth, contacts, profession, training. Weaknesses are hidden: 1-3 per character, each { id (kebab-case, unique per character), name, description (what it is and how to exploit it), hint (what an investigation could turn up) }; they reach the Adjudicator only once discovered.",
   "powers": {
     "s1.vaiva.colorgarde": {
       "powers": [
@@ -33,6 +33,26 @@
         "Genius engineer",
         "PetraByte resources and gadgets",
         "Socialite cover"
+      ],
+      "weaknesses": [
+        {
+          "id": "short-reach",
+          "name": "Five-foot reach",
+          "description": "Her cloak, constructs and illusions all work within about five feet of her. Fighting from range, or pulling her away from what she is guarding, leaves her playing catch-up.",
+          "hint": "Footage of her fights: she always has to close the distance first. Hero-forum breakdowns, gadget logs or a witness who saw her struggle against a ranged attacker would point to it."
+        },
+        {
+          "id": "no-lethal-force",
+          "name": "Refuses lethal force",
+          "description": "She will not kill, shoot or let anyone die in her arms. Hostages, a foe who dares her to cross the line, or a bystander in danger split her attention and make her hesitate.",
+          "hint": "Interviews, her public stance on guns and lethal force, or an incident where she let an enemy escape rather than finish them."
+        },
+        {
+          "id": "suit-dependence",
+          "name": "Suit dependence",
+          "description": "Every power runs through the suit. Jamming its tech, shorting it out, or forcing a fight before she can suit up leaves a capable but ordinary fighter.",
+          "hint": "PetraByte schematics, a technician who services the suit, or a fight where a signal jammer made her light flicker."
+        }
       ]
     },
     "s1.aurelia.longshot": {
@@ -72,6 +92,26 @@
         "Street-rat survival",
         "Casino connections and intel",
         "Private wealth"
+      ],
+      "weaknesses": [
+        {
+          "id": "luck-has-limits",
+          "name": "Luck cannot fix everything",
+          "description": "Her luck bends the odds but cannot make the impossible happen. Overwhelming area effects and traps with no gap to dodge through still hit her.",
+          "hint": "A veteran who has watched her fight, or a recording where she took a hit she plainly could not avoid."
+        },
+        {
+          "id": "greedy-distraction",
+          "name": "Greedy streak",
+          "description": "Cash, jewels and a good deal can pull her focus or buy her cooperation. A tempting prize left in the open makes her sloppy.",
+          "hint": "Her casino contacts, a fence who deals with her, or a story of her grabbing a score before finishing a rescue."
+        },
+        {
+          "id": "lives-above-all",
+          "name": "Cannot abandon civilians",
+          "description": "She puts other people's safety above her own, so a threat to bystanders pulls her out of position and into the open.",
+          "hint": "Hero-community gossip, a rescued civilian, or an incident report where she took a hit shielding someone."
+        }
       ]
     },
     "s1.tindur.sharkbite": {
@@ -104,6 +144,20 @@
       "skills": [
         "Lifeguard rescue training",
         "Sand Shine Town community ties"
+      ],
+      "weaknesses": [
+        {
+          "id": "needs-water",
+          "name": "Needs water nearby",
+          "description": "Her control, flight and strength depend on water within reach. Far from rain, puddles and plant moisture, in dry heat or a sealed building, she is a strong brawler and little more.",
+          "hint": "Fishermen and lifeguards of Sand Shine Town, or a scuffle she lost badly somewhere inland and dry."
+        },
+        {
+          "id": "town-before-self",
+          "name": "Sand Shine Town first",
+          "description": "She breaks the law to defend her hometown and drops everything for it. Threatening its people, beach or local businesses makes her reckless and draws her where you want.",
+          "hint": "Neighbours who talk about her, local news about trouble in town, or a dispute between the town and a company like Clarity Incorporated."
+        }
       ]
     },
     "s1.claire.atropos": {
@@ -138,6 +192,26 @@
         "Business and leadership",
         "Manipulation and blackmail",
         "Clarity Incorporated resources"
+      ],
+      "weaknesses": [
+        {
+          "id": "human-without-weave",
+          "name": "Human without the weave",
+          "description": "Her speed and strength come from her alien-material jewellery and clothing. Strip, damage or insulate it and she is a clever, trained but ordinary human.",
+          "hint": "A tailor or fence who handled the material, Clarity research notes, or a moment when she fought noticeably worse without a piece."
+        },
+        {
+          "id": "beasts-need-orders",
+          "name": "Beasts need her orders",
+          "description": "Her beast enforcers act on her commands. Cutting her off from them, jamming her orders or facing her alone strips away most of her force.",
+          "hint": "A Beast Conversion Program file, a former handler, or a captured enforcer who describes how orders arrive."
+        },
+        {
+          "id": "hates-the-inhuman",
+          "name": "Contempt for metahumans",
+          "description": "Her disdain for metahumans and aliens makes her underestimate them. A foe who looks weak or strange gets waved off until too late.",
+          "hint": "Her public remarks, an interview with her staff, or how she treated a past metahuman rival."
+        }
       ]
     },
     "s1.twisting.fate.corrupted.carol.fate": {
@@ -170,6 +244,26 @@
       "skills": [
         "Street survival",
         "Demon summoning lore"
+      ],
+      "weaknesses": [
+        {
+          "id": "hope-is-a-cost",
+          "name": "Hope resists her",
+          "description": "Consuming hope strains her. Where hope is strong, shared and visible, such as a rallying crowd or a hero holding firm, her misfortune grip weakens and her focus slips.",
+          "hint": "A survivor of her encounters, a rumour of a place she could not touch, or notes on how a hopeful crowd held out against her."
+        },
+        {
+          "id": "shadows-need-dark",
+          "name": "Shadow needs dim places",
+          "description": "Her shadow binding draws on the shadows around her. Bright, even light with few dark corners robs her of reach.",
+          "hint": "Footage of her fights set in lit places, or a witness who noticed lights being smashed before she struck."
+        },
+        {
+          "id": "trust-spiral",
+          "name": "Paranoid and unstable",
+          "description": "She is sure everyone is out to get her and spirals when she feels betrayed or cornered. A calm, honest offer unsettles her; a lie sets off a violent outburst.",
+          "hint": "People who knew Carol before, her old friend Aurelia, or a record of her arguments with allies."
+        }
       ]
     },
     "s1.crystal.cat": {
@@ -208,6 +302,26 @@
       "skills": [
         "Secretarial work",
         "Childminding"
+      ],
+      "weaknesses": [
+        {
+          "id": "claires-little-sister",
+          "name": "Barely her own person",
+          "description": "Her loyalty to Claire is near total and she cannot stand being told no. An order she cannot reconcile, or a message she believes comes from Claire, can freeze or redirect her.",
+          "hint": "Claire Atropos files on her creation, a handler, or a time she hesitated when given conflicting orders."
+        },
+        {
+          "id": "crystal-brittle",
+          "name": "Brittle against force",
+          "description": "Her crystal body shatters under concentrated heavy blows, sonic force or sudden temperature swings, and she has to withdraw to regrow pieces.",
+          "hint": "A lab that studied her design, a shard left behind at a scene, or someone who saw her damaged."
+        },
+        {
+          "id": "glimmer-needs-sight",
+          "name": "Glimmer needs sight",
+          "description": "The hypnosis only works on someone watching the light. Dark glasses, mirrors, smoke or a blindfold blunt it entirely.",
+          "hint": "A victim who recalls staring at her crystals before everything went quiet."
+        }
       ]
     },
     "s1dark.carol.bleeding-heart": {
@@ -245,6 +359,26 @@
       ],
       "skills": [
         "Street survival"
+      ],
+      "weaknesses": [
+        {
+          "id": "form-limits",
+          "name": "Brief Wonderland form",
+          "description": "Bleeding Heart form only holds for a short while in reality. Outlasting it, forcing her to spend it early or taking her gun leaves a frail street fighter.",
+          "hint": "Her fights have all been short; a witness might notice she breaks off after a minute, or that her scepter stops working once she changes back."
+        },
+        {
+          "id": "frail-body",
+          "name": "Frail body",
+          "description": "Outside the form she is small and fragile and relies on crippling her opponent first. A foe who survives the opening kicks can outlast her.",
+          "hint": "A street doctor who patched her up, or a fight where she was thrown clear and struggled to rise."
+        },
+        {
+          "id": "no-witnesses",
+          "name": "Cannot leave witnesses",
+          "description": "Her form reveals who she is, so she presses to kill or knight anyone who sees it. Cameras, an audience or an escaped witness limit how freely she can use it.",
+          "hint": "A police file about missing eyewitnesses, or a story of how she cleared a scene."
+        }
       ]
     },
     "s1dark.akui.koden.cyber.sakura": {
@@ -282,6 +416,26 @@
       ],
       "skills": [
         "Kitsune Corporation resources"
+      ],
+      "weaknesses": [
+        {
+          "id": "borrowed-skill",
+          "name": "Fights on borrowed skill",
+          "description": "Her moves come from cybernetic calculation, not her own training. Feints, improvisation and unorthodox tactics throw the calculation and leave a slow, untrained fighter.",
+          "hint": "Kitsune Corporation tech reviews, a rival who noted her stiff, textbook patterns, or fight footage."
+        },
+        {
+          "id": "overwrite-needs-contact",
+          "name": "Overwrite needs the blade",
+          "description": "Her control works only through her katana, and it takes time. Staying out of sword range or breaking the blade interrupts it.",
+          "hint": "A victim who remembers the blade glowing against them before the control began."
+        },
+        {
+          "id": "class-arrogance",
+          "name": "Contempt for the lower class",
+          "description": "She considers people beneath her station unworthy of notice and underestimates them. Someone who looks poor, or flattery aimed at her rank, gets past her guard.",
+          "hint": "Her public remarks, staff gossip at Kitsune Corporation, or a story of her dismissing a street-level foe."
+        }
       ]
     },
     "s1dark.aurelia.season-dark-version": {
@@ -322,6 +476,26 @@
         "Casino connections and intel",
         "Undercover infiltration",
         "Private wealth"
+      ],
+      "weaknesses": [
+        {
+          "id": "luck-has-limits",
+          "name": "Luck cannot fix everything",
+          "description": "Her luck bends the odds but cannot make the impossible happen. Overwhelming area effects and traps with no gap to dodge through still hit her.",
+          "hint": "A veteran who has watched her fight, or a recording where she took a hit she plainly could not avoid."
+        },
+        {
+          "id": "greedy-distraction",
+          "name": "Greedy streak",
+          "description": "Cash, jewels and a good deal can pull her focus or buy her cooperation. A tempting prize left in the open makes her sloppy.",
+          "hint": "Her casino contacts, a fence who deals with her, or a story of her grabbing a score before finishing a rescue."
+        },
+        {
+          "id": "lives-above-all",
+          "name": "Cannot abandon civilians",
+          "description": "She puts other people's safety above her own, so a threat to bystanders pulls her out of position and into the open.",
+          "hint": "Hero-community gossip, a rescued civilian, or an incident report where she took a hit shielding someone."
+        }
       ]
     },
     "s1dark.jacqueline.webb.poisoness": {
@@ -348,6 +522,26 @@
       "skills": [
         "Casino dealer",
         "Private wealth"
+      ],
+      "weaknesses": [
+        {
+          "id": "gloves-delivery",
+          "name": "Poison needs delivery",
+          "description": "Her poison is slung from her gloves. Disarming or ruining the gloves, or sealing the target off with a mask and filtered air, cuts her off.",
+          "hint": "A medic who treated a victim, a lab analysis of the purple residue, or a fight where someone wore a mask."
+        },
+        {
+          "id": "lure-needs-senses",
+          "name": "Lure works through the senses",
+          "description": "The hypnosis relies on the glow, scent and feel of her saliva. A mask, filtered air and averted eyes blunt it.",
+          "hint": "A victim's account of the scent and glow before they obeyed."
+        },
+        {
+          "id": "fun-over-focus",
+          "name": "Plays around",
+          "description": "She is self-obsessed and lives for fun and attention. Flattery, a dare or a chance to show off distracts her from finishing the job.",
+          "hint": "Casino staff who know her, her social posts, or a story of her toying with a victim."
+        }
       ]
     },
     "s2.vaiva.petrauskait.colorgarde.season.2.ver": {
@@ -388,6 +582,26 @@
         "PetraByte resources and gadgets",
         "Celebrity and philanthropy",
         "Crisis Coalition leadership"
+      ],
+      "weaknesses": [
+        {
+          "id": "short-reach",
+          "name": "Five-foot reach",
+          "description": "Her cloak, constructs and illusions all work within about five feet of her. Fighting from range, or pulling her away from what she is guarding, leaves her playing catch-up.",
+          "hint": "Footage of her fights: she always has to close the distance first. Hero-forum breakdowns, gadget logs or a witness who saw her struggle against a ranged attacker would point to it."
+        },
+        {
+          "id": "no-lethal-force",
+          "name": "Refuses lethal force",
+          "description": "She will not kill, shoot or let anyone die in her arms. Hostages, a foe who dares her to cross the line, or a bystander in danger split her attention and make her hesitate.",
+          "hint": "Interviews, her public stance on guns and lethal force, or an incident where she let an enemy escape rather than finish them."
+        },
+        {
+          "id": "suit-dependence",
+          "name": "Suit dependence",
+          "description": "Every power runs through the suit. Jamming its tech, shorting it out, or forcing a fight before she can suit up leaves a capable but ordinary fighter.",
+          "hint": "PetraByte schematics, a technician who services the suit, or a fight where a signal jammer made her light flicker."
+        }
       ]
     },
     "s2.amy.matic.seasonal.siren": {
@@ -415,6 +629,26 @@
         "Fashion design and tailoring",
         "Running Siren's Styles",
         "Heiress wealth"
+      ],
+      "weaknesses": [
+        {
+          "id": "contact-delivery",
+          "name": "Needs close contact",
+          "description": "The chemical works by taste, so she has to grapple the target close. Staying at range, a sealed mask or breaking away before the grapple lands stops her.",
+          "hint": "A rescued villain, a police report on her non-violent arrests, or footage of her pulling opponents in."
+        },
+        {
+          "id": "no-enslavement",
+          "name": "Forbidden from enslaving",
+          "description": "She is not allowed to enslave and keeps to it, using the chemical only to make foes cooperate. A foe who knows this can gamble that she will not push harder.",
+          "hint": "Her public statements, an arrangement with the authorities, or an ally who mentions the rule."
+        },
+        {
+          "id": "refuses-sweat",
+          "name": "Avoids exertion",
+          "description": "She hates getting sweaty and tires of long fights. Drawn-out exchanges and rough terrain wear her down.",
+          "hint": "Her friends, or a stylist who talks about her complaints."
+        }
       ]
     },
     "s2.monika.matic.monochromatic": {
@@ -454,6 +688,26 @@
         "Fashion design and tailoring",
         "Corvus Corp leadership",
         "Public celebrity"
+      ],
+      "weaknesses": [
+        {
+          "id": "pride-and-praise",
+          "name": "Craves praise",
+          "description": "She is driven by praise and attention. Flattery, a crowd of fans or a challenge to her image can pull her out of position.",
+          "hint": "Social media, or friends who know how she reacts to being ignored."
+        },
+        {
+          "id": "monicium-dependence",
+          "name": "Depends on Monicium",
+          "description": "Her strength comes from her bond with the Monicium hivemind. Cutting her off from it, or having its wearers take it off, drains her borrowed strength.",
+          "hint": "Corvus Corp staff, a lab tracking Monicium, or a fight where a crowd removed its clothing."
+        },
+        {
+          "id": "old-shame",
+          "name": "Old shame",
+          "description": "Her past of lying about wealth, and being exposed in high school, still stings. Reminders of it rattle her confidence.",
+          "hint": "Her old high school, a social-media rumour, or a former friend."
+        }
       ]
     },
     "s2.annabelle.verd.iron.maiden": {
@@ -486,6 +740,26 @@
       "skills": [
         "Master spy and burglar",
         "Maid service"
+      ],
+      "weaknesses": [
+        {
+          "id": "devotion-to-vaiva",
+          "name": "Devoted to Vaiva",
+          "description": "She serves Vaiva above all and acts rashly when her young master is threatened. Threaten or imitate Vaiva and she can be drawn out of position.",
+          "hint": "Colleagues at the Petrauskas mansion, or a time she dropped a task to run to Vaiva."
+        },
+        {
+          "id": "chains-can-be-grounded",
+          "name": "Chains can be grounded",
+          "description": "Her chains follow fixed arcs and carry charge. Insulated footing, metal that grounds them, or cutting the cuffs leaves her much less dangerous.",
+          "hint": "A PetraByte repair log, or a fight where an opponent grounded the chains."
+        },
+        {
+          "id": "thief-past",
+          "name": "Thief's past",
+          "description": "Her history as a thief is still on record somewhere. Exposing it, or playing on her debt to Gintvilas, unsettles her.",
+          "hint": "Old police files, Darkgarde's case notes, or a former partner in crime."
+        }
       ]
     },
     "s2.laura.brimael.demon.laura": {
@@ -524,6 +798,26 @@
       "skills": [
         "Brimael Clan nobility",
         "Working with law enforcement"
+      ],
+      "weaknesses": [
+        {
+          "id": "easily-ridiculed",
+          "name": "Easily ridiculed",
+          "description": "She hates being ridiculed and takes the bait when mocked, charging in. Taunts make her reckless.",
+          "hint": "Her record of brawls, or a bar witness who saw her lose her temper."
+        },
+        {
+          "id": "tail-and-hands",
+          "name": "Tail is her second weapon",
+          "description": "Her tail wields the greatsword and her hands cast. Catching or binding the tail, or pinning her hands, cripples sword and spells together.",
+          "hint": "An earlier fight where her tail was caught, or demonology notes on hellspawn tails."
+        },
+        {
+          "id": "clan-name",
+          "name": "The Brimael name",
+          "description": "Her family's violent history gives her something to prove. Raising the clan's crimes, or threatening her father, makes her emotional.",
+          "hint": "Brimael Clan archives, her police liaison, or her own remarks about her family."
+        }
       ]
     },
     "s2.leila.renya.femme.feral": {
@@ -561,6 +855,26 @@
       ],
       "skills": [
         "Renya Clan leadership"
+      ],
+      "weaknesses": [
+        {
+          "id": "technology-aversion",
+          "name": "Disdains technology",
+          "description": "She distrusts and fumbles with technology. Gadgets, drones, sensors and electronic traps catch her off guard.",
+          "hint": "Her own tirades, a failed encounter with a camera trap, or someone in the Renya Clan who mentions it."
+        },
+        {
+          "id": "honour-bound",
+          "name": "Honour trap",
+          "description": "She cannot back down from a fight or abide dishonour. Challenging her honour or calling her a coward pulls her into bad terms.",
+          "hint": "Renya Clan stories, her duels with Colorgarde, or an elder who knows her habits."
+        },
+        {
+          "id": "curses-take-time",
+          "name": "Thrall curse takes time",
+          "description": "Corrupting someone into a thrall takes time and usually a seduced surrender first. Speed, interruptions and a target who sees through the charm blunt it.",
+          "hint": "A thrall's account of the days before they changed, or cult records on the ritual."
+        }
       ]
     },
     "s2.leila.renya": {
@@ -598,6 +912,26 @@
       ],
       "skills": [
         "Renya Clan leadership"
+      ],
+      "weaknesses": [
+        {
+          "id": "technology-aversion",
+          "name": "Disdains technology",
+          "description": "She distrusts and fumbles with technology. Gadgets, drones, sensors and electronic traps catch her off guard.",
+          "hint": "Her own tirades, a failed encounter with a camera trap, or someone in the Renya Clan who mentions it."
+        },
+        {
+          "id": "honour-bound",
+          "name": "Honour trap",
+          "description": "She cannot back down from a fight or abide dishonour. Challenging her honour or calling her a coward pulls her into bad terms.",
+          "hint": "Renya Clan stories, her duels with Colorgarde, or an elder who knows her habits."
+        },
+        {
+          "id": "hates-losing",
+          "name": "Hates losing",
+          "description": "Losing, and being shown up by Vaiva especially, makes her reckless. A rival's success pushes her to overreach.",
+          "hint": "Colorgarde's watchers, or a past duel where she overextended."
+        }
       ]
     },
     "s2.gintvilas.petrauskas.darkgarde": {
@@ -626,6 +960,26 @@
         "PetraByte resources",
         "Political influence",
         "Playboy cover"
+      ],
+      "weaknesses": [
+        {
+          "id": "age-slows-him",
+          "name": "Age is catching up",
+          "description": "He is older and now works behind the scenes. Prolonged hand-to-hand fights tire him and he leans on suits that need time to deploy.",
+          "hint": "PetraByte staff, a medical-visit rumour, or a recent fight that he cut short."
+        },
+        {
+          "id": "suits-in-storage",
+          "name": "Strong suits stay in storage",
+          "description": "He uses his stronger suits only when absolutely needed, and they sit in storage. Catching him away from them, or cutting off access, leaves him with the basic armor.",
+          "hint": "Facility schematics, a technician, or an observation of where he keeps them."
+        },
+        {
+          "id": "daughters-safety",
+          "name": "His daughter",
+          "description": "Vaiva is his heart. Threats to her pull him away from a plan and make him take risks.",
+          "hint": "Gossip columns, security staff, or a time he abandoned a gala for her."
+        }
       ]
     },
     "s3.vireze.tylow.midnight.treat": {
@@ -665,6 +1019,26 @@
         "Arcane scholarship",
         "Accumulated wealth",
         "Ancient crafts and programming"
+      ],
+      "weaknesses": [
+        {
+          "id": "sunlight",
+          "name": "Sunlight",
+          "description": "She regenerates and endures almost anything but still avoids the sun. Daylight and sunlit rooms force her to retreat.",
+          "hint": "Her night-only habits, vampire lore in an old library, or a witness who watched her cover up outdoors."
+        },
+        {
+          "id": "treats-are-leashes",
+          "name": "Treats can be reclaimed",
+          "description": "The magic she grants returns to her when she reclaims it. Cutting a treat holder off from her, or breaking the link, weakens her network.",
+          "hint": "A treat recipient who described the magic fading, or a note on how she gathers the power back."
+        },
+        {
+          "id": "curious-not-careful",
+          "name": "Plays, never plans",
+          "description": "She treats the world as a sandbox and acts on curiosity. A fascinating puzzle, a game or a new toy can derail her focus.",
+          "hint": "An account of her letting a hero escape just to see what would happen."
+        }
       ]
     },
     "s3.selina.cross.umbra": {
@@ -697,6 +1071,26 @@
       "skills": [
         "Genius intellect",
         "Global combat training"
+      ],
+      "weaknesses": [
+        {
+          "id": "self-loathing",
+          "name": "Self-hatred and rage",
+          "description": "Her anger and low self-regard make her reckless. Forcing her to watch people get hurt, or making her feel helpless, throws off her calculation.",
+          "hint": "People who know her uncle Evan, or fight logs where she lost control."
+        },
+        {
+          "id": "does-not-kill",
+          "name": "Does not kill",
+          "description": "Despite her brutality she will not kill. A foe who gambles on her restraint, or uses hostages, gets leeway.",
+          "hint": "Rescued criminals, police reports, or her refusal to finish an enemy."
+        },
+        {
+          "id": "finite-gadgets",
+          "name": "Finite gadgets",
+          "description": "Her smoke bombs and explosives are limited and run out in a long fight. Drag it out or deny her supplies.",
+          "hint": "An armourer, or a long fight where she ran out of tricks."
+        }
       ]
     },
     "s3.zara.embarr": {
@@ -730,6 +1124,26 @@
         "Luxury cosmetics expertise",
         "Persuasive salesmanship",
         "Trustworthy charisma"
+      ],
+      "weaknesses": [
+        {
+          "id": "loud-sounds",
+          "name": "Sensitive to loud sound",
+          "description": "She dislikes loud noise, which breaks her composure and focus. Sudden noise or a crowded, clamorous space cuts her patience.",
+          "hint": "Her coworkers at Veranyx Cosmetics, or a time she left a loud party."
+        },
+        {
+          "id": "product-needs-contact",
+          "name": "Products need to reach the target",
+          "description": "The polish, gloss, shadow and perfume only work when applied or perceived. Masks, dark glasses, a closed space or distance cut them off.",
+          "hint": "A victim who remembers the first touch, or Veranyx product notes."
+        },
+        {
+          "id": "overlooked",
+          "name": "Hates being overlooked",
+          "description": "Being ignored stings. Treating her as minor, or brushing off her pitch, irritates her into acting rashly.",
+          "hint": "Her old classmates, or a coworker who knows how she reacts to being passed over."
+        }
       ]
     },
     "s3.elizabeth.ellie.addison": {
@@ -757,6 +1171,26 @@
         "Expert actress",
         "Modeling and celebrity",
         "Manipulation and deceit"
+      ],
+      "weaknesses": [
+        {
+          "id": "words-need-ears",
+          "name": "Words need ears",
+          "description": "The hypnotic effect rides on her voice. Ear protection, loud noise, deafness or a gag blunts it entirely.",
+          "hint": "A victim's story of sweet talk before they changed, or a friend with a hearing impairment who was unaffected."
+        },
+        {
+          "id": "strength-uncontrolled",
+          "name": "Strength she cannot control",
+          "description": "Her ten-man strength is hard for her to handle; she overshoots, breaks things and wastes effort. Making her swing wildly gives an opening.",
+          "hint": "A broken object she left behind, or a bar-fight account."
+        },
+        {
+          "id": "fear-of-rejection",
+          "name": "Fear of rejection",
+          "description": "Rejection, quiet and losing control rattle her. A target who calmly refuses her charm or sees through the act can make her slip.",
+          "hint": "Her pageant history, family dispute records, or a tell in her act."
+        }
       ]
     },
     "s3.keira.cooper": {
@@ -782,6 +1216,26 @@
       ],
       "skills": [
         "Psychology studies"
+      ],
+      "weaknesses": [
+        {
+          "id": "needs-the-hug",
+          "name": "Needs the hug",
+          "description": "The hypnosis only works if she gets her arms around the target. Staying out of reach, or a barrier, stops it.",
+          "hint": "A victim's story of a hug, or footage of her approaching with open arms."
+        },
+        {
+          "id": "interruptions",
+          "name": "Hates interruption and being watched",
+          "description": "She daydreams, and being interrupted or watched breaks her concentration. Sudden noise or a staring audience unnerves her.",
+          "hint": "Her college friends, or a time she lost her place in a routine."
+        },
+        {
+          "id": "meek-core",
+          "name": "Meek at heart",
+          "description": "Beneath the confidence she is still the bullied, shy girl. Aggressive, bullying tones can send her backwards.",
+          "hint": "Her high school records, or her family."
+        }
       ]
     },
     "s3.lucia.lulu.illusi.chamisulli": {
@@ -809,6 +1263,26 @@
         "Fashion and makeup",
         "Basic tailoring",
         "Cosplay following"
+      ],
+      "weaknesses": [
+        {
+          "id": "unstable-light",
+          "name": "Constructs slip under pressure",
+          "description": "Her light illusions slip out of control under pressure and her constructs are only simple shapes. Pressing hard makes them fail.",
+          "hint": "Her cosplay fans, or footage of a stream where an illusion collapsed."
+        },
+        {
+          "id": "wants-to-be-awesome",
+          "name": "Wants to be awesome",
+          "description": "She wants to be seen as cool, and attention or praise from an idol-like figure derails her. A fan-style approach gets past her guard.",
+          "hint": "Her social posts, or her brother Nicholas."
+        },
+        {
+          "id": "scatterbrained",
+          "name": "Scatterbrained",
+          "description": "She is hyperactive and loses track of what she is doing. A multi-step plan or a distraction makes her drop the strings.",
+          "hint": "Her brother, or a witness who watched her wander off mid-fight."
+        }
       ]
     },
     "s3.melissa.liz.ashton": {
@@ -835,6 +1309,26 @@
       "skills": [
         "Genius intellect",
         "Home cooking"
+      ],
+      "weaknesses": [
+        {
+          "id": "false-memories",
+          "name": "Self-edited mind",
+          "description": "Her rewritten memories have gaps and contradictions. Pointing them out can unravel her, and what she walled off can break through at the wrong time.",
+          "hint": "Records that do not exist, a school friend's account, or a note she wrote to herself."
+        },
+        {
+          "id": "walled-off-gift",
+          "name": "Walled-off gift",
+          "description": "Her hypnotic gift is walled off. Pushing her to use it, through eye contact or fear of arrest, costs her dearly and risks corruption.",
+          "hint": "Midnight Treat records, or a witness to a strange moment in her eyes."
+        },
+        {
+          "id": "fear-of-exposure",
+          "name": "Terror of being caught",
+          "description": "She wants to stay quiet and alone to avoid arrest. Threatening to expose her past, or a witness, makes her mask slip into manic rage.",
+          "hint": "Cold-case files on those boys, or a person who noticed something off."
+        }
       ]
     },
     "s3.miracle.mira.nillava.vanillamirror": {
@@ -862,6 +1356,26 @@
         "Elite hero-shooter play",
         "Streaming and brand deals",
         "PetraByte internship"
+      ],
+      "weaknesses": [
+        {
+          "id": "app-needs-device",
+          "name": "Phone dependence",
+          "description": "The hypnosis and tech hijack run on her phone and streams. Destroying, jamming or isolating the device and its connection leaves her without her tools.",
+          "hint": "App listings, her PetraByte internship colleagues, or a stream where the signal dropped."
+        },
+        {
+          "id": "hates-criticism",
+          "name": "Cannot take criticism",
+          "description": "She refuses authority, criticism and arguments. A pointed jab, a negative comment storm or being told what to do tips her into an angry mistake.",
+          "hint": "Her comment sections, or her sponsors."
+        },
+        {
+          "id": "self-defence-reflex",
+          "name": "Used only in self-defence",
+          "description": "She keeps the app for self-defence against stronger people, so she delays using it until she feels threatened. A non-threatening approach delays her response.",
+          "hint": "Her streams, or a friend who knows her backstory."
+        }
       ]
     },
     "s3.blood.bound.corrupted.emeral.allure": {
@@ -905,6 +1419,26 @@
       ],
       "skills": [
         "Costume design and sewing"
+      ],
+      "weaknesses": [
+        {
+          "id": "blood-craving",
+          "name": "Hunger for her own blood",
+          "description": "Her insanity and urge to drink her own blood distract her constantly. Under pressure she can freeze up or stumble around.",
+          "hint": "Her teammates, or a scene where she stopped to drink mid-fight."
+        },
+        {
+          "id": "too-many-options",
+          "name": "Too many stolen powers",
+          "description": "She has too many options and not enough focus, often picking badly. Forcing quick decisions, or overwhelming her with threats, makes her lock up.",
+          "hint": "Sirens incident reports, or footage where she kept switching powers."
+        },
+        {
+          "id": "psychic-link-tether",
+          "name": "Bandages run on the link",
+          "description": "Her bandage wrappings run on a psychic link. Cutting or burning the bandages, or breaking her concentration, takes away that reach.",
+          "hint": "A costume designer's workbook, or a fight where the bandages fell limp."
+        }
       ]
     },
     "s3.adrian.tylow.shacklaw": {
@@ -940,7 +1474,27 @@
           "cost": "none"
         }
       ],
-      "skills": []
+      "skills": [],
+      "weaknesses": [
+        {
+          "id": "pain-trap",
+          "name": "Pain feeds him",
+          "description": "Pain and excitement make him stronger, so hurting him can backfire. Beating him down only gives him power; patience, restraint or ignoring him works better.",
+          "hint": "Mercenaries who fought him, or a note on his masochism."
+        },
+        {
+          "id": "thrall-to-vireze",
+          "name": "Thrall of Vireze",
+          "description": "He has been loyal to Vireze for centuries and follows her orders over his own interest. Her commands, or threats to her, redirect him.",
+          "hint": "Vampire lore, or his own talk about his mistress."
+        },
+        {
+          "id": "sunlight",
+          "name": "Sunlight",
+          "description": "Like any vampire he avoids the sun. Daylight and sunlit places weaken him and force a retreat.",
+          "hint": "Where he lives and sleeps, or lore about vampires in the library."
+        }
+      ]
     },
     "s4.vaiva.petrauskaite.colorgarde.season.4.ver": {
       "powers": [
@@ -986,6 +1540,26 @@
         "PetraByte resources and gadgets",
         "Celebrity and philanthropy",
         "Crisis Coalition leadership"
+      ],
+      "weaknesses": [
+        {
+          "id": "short-reach",
+          "name": "Five-foot reach",
+          "description": "Her cloak, constructs and illusions all work within about five feet of her. Fighting from range, or pulling her away from what she is guarding, leaves her playing catch-up.",
+          "hint": "Footage of her fights: she always has to close the distance first. Hero-forum breakdowns, gadget logs or a witness who saw her struggle against a ranged attacker would point to it."
+        },
+        {
+          "id": "no-lethal-force",
+          "name": "Refuses lethal force",
+          "description": "She will not kill, shoot or let anyone die in her arms. Hostages, a foe who dares her to cross the line, or a bystander in danger split her attention and make her hesitate.",
+          "hint": "Interviews, her public stance on guns and lethal force, or an incident where she let an enemy escape rather than finish them."
+        },
+        {
+          "id": "suit-dependence",
+          "name": "Suit dependence",
+          "description": "Every power runs through the suit. Jamming its tech, shorting it out, or forcing a fight before she can suit up leaves a capable but ordinary fighter.",
+          "hint": "PetraByte schematics, a technician who services the suit, or a fight where a signal jammer made her light flicker."
+        }
       ]
     },
     "s4.anastasia.carnaz.gravitasha": {
@@ -1024,6 +1598,26 @@
       "skills": [
         "Assassin tradecraft",
         "Seduction and infiltration"
+      ],
+      "weaknesses": [
+        {
+          "id": "enthrallment-needs-love",
+          "name": "Enthrallment needs love",
+          "description": "Her antenna only enslaves someone who has fallen completely in love with her. A target who is guarded, indifferent or in love with someone else cannot be enslaved.",
+          "hint": "Program files on her kind, or a handler who notes the condition."
+        },
+        {
+          "id": "gravity-needs-touch",
+          "name": "Gravity needs touch",
+          "description": "Her gravity changes work on things she touches, even indirectly. Staying out of reach, or catching thrown objects before they land, limits it.",
+          "hint": "Footage of her fight in a gym, or her handler's training report."
+        },
+        {
+          "id": "shy-agent",
+          "name": "Loyal and shy",
+          "description": "She is soft-spoken and loyal to Russia. Appeals to her country and kind words can disarm her, as can a threat to her handler.",
+          "hint": "Russian program files, or an embassy contact."
+        }
       ]
     },
     "s4.annabelle.verd.iron.maiden": {
@@ -1063,6 +1657,26 @@
         "Master spy and burglar",
         "PetraByte operative",
         "Maid service"
+      ],
+      "weaknesses": [
+        {
+          "id": "devotion-to-vaiva",
+          "name": "Devoted to Vaiva",
+          "description": "She serves Vaiva above all and acts rashly when her young master is threatened. Threaten or imitate Vaiva and she can be drawn out of position.",
+          "hint": "Colleagues at the Petrauskas mansion, or a time she dropped a task to run to Vaiva."
+        },
+        {
+          "id": "armor-overload",
+          "name": "Absorption has a limit",
+          "description": "Her chain armor absorbs magic and energy only up to what it can hold. Sustained heavy attacks overload it and the stored charge discharges at the wrong moment.",
+          "hint": "PetraByte maintenance records, or a fight where she vented stored energy and slowed."
+        },
+        {
+          "id": "hidden-feelings",
+          "name": "Hidden feelings",
+          "description": "Deep feelings for Vaiva make her stoic mask crack when Vaiva is hurt, teased or praised.",
+          "hint": "Staff who have seen the mask slip, or a letter she never sent."
+        }
       ]
     },
     "s4.brie.anderson.hula.hawk": {
@@ -1095,6 +1709,26 @@
       "skills": [
         "Circus stunt work",
         "Belly dancing"
+      ],
+      "weaknesses": [
+        {
+          "id": "short-sighted",
+          "name": "Short-sighted",
+          "description": "She is eager and short-sighted, rushing into a fight without a plan. A prepared trap or ambush works well.",
+          "hint": "Her travel record, or a friend who notes she rarely scouts ahead."
+        },
+        {
+          "id": "dance-rhythm",
+          "name": "Rhythm of the dance",
+          "description": "Her combat is a dance that steers her opponent. Breaking the rhythm with off-beat attacks or noise ruins it and exposes her.",
+          "hint": "Dance instructors, or a fight where someone changed pace and she lost step."
+        },
+        {
+          "id": "wings-grounded",
+          "name": "Wings can be pinned",
+          "description": "Her flight depends on her hawk wings. Pinning, clipping or netting them grounds her.",
+          "hint": "Neston lore, or a time she was forced to land."
+        }
       ]
     },
     "s4.christina.chris.goldclaw.crimson.crush": {
@@ -1138,6 +1772,26 @@
       ],
       "skills": [
         "Goldclaw Clan backing"
+      ],
+      "weaknesses": [
+        {
+          "id": "prideful-tsundere",
+          "name": "Prideful and stubborn",
+          "description": "She takes challenges to her pride. Taunts, or praise she feels is false, make her rush and overextend.",
+          "hint": "Her siblings, or Goldclaw staff gossip."
+        },
+        {
+          "id": "touch-for-emotion",
+          "name": "Charm needs touch",
+          "description": "Her heightened emotions need touch, most strongly a kiss. Avoiding contact, and breaking out of her grapples, stops it.",
+          "hint": "A thrall's account, or the story of a kiss."
+        },
+        {
+          "id": "clan-expectations",
+          "name": "Family expectations",
+          "description": "She grew up with high expectations and rivalry among siblings. Mentioning her failures, or her father's disappointment, shakes her.",
+          "hint": "Goldclaw Clan records, or a sibling."
+        }
       ]
     },
     "s4.claire.atropos.recorrupted": {
@@ -1177,6 +1831,26 @@
         "Genius intellect",
         "Business and project management",
         "Manipulation and blackmail"
+      ],
+      "weaknesses": [
+        {
+          "id": "guilt-and-failure",
+          "name": "Haunted by failure",
+          "description": "She blames herself for her defeat and loathes using her sleep magic because it reminds her of it. Pushing on the failure distracts and weakens her.",
+          "hint": "People in her new circle, or her own muttering."
+        },
+        {
+          "id": "human-without-weave",
+          "name": "Human without the weave",
+          "description": "Her speed and strength come from her alien-weave clothes. Strip, damage or insulate them and she is a trained but ordinary human.",
+          "hint": "A tailor or fence who handled the material, or Clarity research notes."
+        },
+        {
+          "id": "hates-the-inhuman",
+          "name": "Contempt for metahumans",
+          "description": "Her contempt for aliens and metahumans makes her underestimate them. A foe who plays weak gets waved off.",
+          "hint": "Her public remarks, or a staff interview."
+        }
       ]
     },
     "s4.damage.control": {
@@ -1216,6 +1890,26 @@
         "Hero registry administration",
         "Philanthropy",
         "Wide-ranging expertise"
+      ],
+      "weaknesses": [
+        {
+          "id": "limits-of-repair",
+          "name": "Limits of her repair",
+          "description": "She cannot undo harm with no intent behind it, cannot fix every kind of brainwashing, and revival is unreliable. A harm she cannot reverse strains her.",
+          "hint": "Her committee case files, or an incident with an unfixable result."
+        },
+        {
+          "id": "willpower-drain",
+          "name": "Drains her willpower",
+          "description": "Each large repair costs willpower. Making her fix a lot at once wears her down.",
+          "hint": "A fellow hero who saw her slump after a major restoration."
+        },
+        {
+          "id": "registry-secrets",
+          "name": "Keeper of secrets",
+          "description": "She holds every registered hero's identity. Threatening those secrets, or forcing her to choose whom to protect, strains her.",
+          "hint": "Committee staff, or a news piece on the registry."
+        }
       ]
     },
     "s4.ginny.aylesworth.avalanche": {
@@ -1254,6 +1948,26 @@
       "skills": [
         "Genius inventor",
         "Clarity Incorporated resources"
+      ],
+      "weaknesses": [
+        {
+          "id": "mech-last-resort",
+          "name": "Mech is a last resort",
+          "description": "She keeps the Avalanche mech for the worst emergencies. Outside one, she relies on the suit, which is vulnerable to hacking and focus fire.",
+          "hint": "Clarity engineers, or a fight where she held back the mech."
+        },
+        {
+          "id": "oven-needs-time",
+          "name": "O.V.E.N. needs time",
+          "description": "The tactical AI learns enemy weaknesses as it scans. Novel, rapidly shifting tactics beat its model, and jamming blinds it.",
+          "hint": "Clarity engineering notes, or a fight where the AI misread someone."
+        },
+        {
+          "id": "hates-being-argued",
+          "name": "Hates being argued with",
+          "description": "She dislikes being argued with, taking orders and laws that impede her research. A challenge to her authority gets her heated.",
+          "hint": "Clarity staff, or board-meeting gossip."
+        }
       ]
     },
     "s4.jack.dune.gold.slasher": {
@@ -1292,6 +2006,26 @@
       "skills": [
         "Museum heists",
         "Mercenary work"
+      ],
+      "weaknesses": [
+        {
+          "id": "only-moves-life",
+          "name": "Moves life, never creates it",
+          "description": "He heals by taking life from others. Without victims or a stored reserve he depends on his healing factor. Denying contact and draining his reserve leaves him ordinary.",
+          "hint": "Mercenary talk, or a hospital that treated his victims."
+        },
+        {
+          "id": "reserve-runs-dry",
+          "name": "Reserve runs dry",
+          "description": "Golden blasts and life surge spend stored life. A prolonged fight drains it.",
+          "hint": "A museum heist report, or a fight where his output faded."
+        },
+        {
+          "id": "sister-cleo",
+          "name": "His sister Cleo",
+          "description": "His vendetta over his sister, taken by the Beast Conversion Program, is his driver. Information about her can pull him aside.",
+          "hint": "Old vigilante records, or a source who knows Cleo Dune."
+        }
       ]
     },
     "s4.lilliana.shroud.cyber.courtesan": {
@@ -1325,6 +2059,26 @@
         "Courtesan arts and entertaining",
         "Undercover espionage",
         "Kitsune Corporation resources"
+      ],
+      "weaknesses": [
+        {
+          "id": "affection-needed",
+          "name": "Siphon needs affection",
+          "description": "Her suit siphons comfort, attraction and desire felt toward her. A foe who feels only cold contempt gives it nothing to drain.",
+          "hint": "Kitsune Corporation tech notes, or a fight where someone felt only anger."
+        },
+        {
+          "id": "beauty-vanity",
+          "name": "Vain about her looks",
+          "description": "Her narcissism about her beauty makes her sensitive about her appearance. Damage to her looks or her kimono rattles her composure.",
+          "hint": "Her entourage, or a gossip column."
+        },
+        {
+          "id": "suit-dependence",
+          "name": "Suit dependence",
+          "description": "Her powers come from the kimono suit. Jam, cut or soak it and the intoxicating lasers and flight fail.",
+          "hint": "Kitsune tech reviews, or a fight where the suit went dark."
+        }
       ]
     },
     "s4.noah.atropos.phage.clotho": {
@@ -1370,6 +2124,26 @@
         "Genius strategist",
         "Corporate resources",
         "Combat expertise"
+      ],
+      "weaknesses": [
+        {
+          "id": "clone-hosts",
+          "name": "Hosts must exist",
+          "description": "He jumps between clone bodies hidden around the city. Locating and destroying those clones, or cutting the link, leaves him mortal.",
+          "hint": "A clone facility lead, a drone log, or a thrall who remembers the move."
+        },
+        {
+          "id": "control-obsession",
+          "name": "Obsessed with control",
+          "description": "He hates chaos and randomness aside from Claire's whims. Unpredictable moves and sudden disorder unsettle his plans.",
+          "hint": "His long game against the Regime, or Clarity memos."
+        },
+        {
+          "id": "suitcase-tech",
+          "name": "Suitcase gadgets",
+          "description": "His electrical and jamming effects come from the suitcase. Disarming or hacking it removes his best tool.",
+          "hint": "Clarity arms logs, or a duel where he lost the case."
+        }
       ]
     },
     "s4.roseline.rosy.bellington.pink.power": {
@@ -1393,7 +2167,27 @@
           "cost": "none"
         }
       ],
-      "skills": []
+      "skills": [],
+      "weaknesses": [
+        {
+          "id": "fist-first",
+          "name": "Fist-first charges",
+          "description": "She flies fist-first straight into enemies. Predictable straight lines make her easy to sidestep, redirect into walls or bait.",
+          "hint": "Her fights, or friends who have watched her charge."
+        },
+        {
+          "id": "shard-of-bellington",
+          "name": "Shard of a living world",
+          "description": "She is a shard of a living planet and her cohesion matters. A sharp resonant impact, or isolation from crystal and her kind, can crack her.",
+          "hint": "Alien biology notes, or a Bellington visitor."
+        },
+        {
+          "id": "prideful-flirt",
+          "name": "Prideful flirt",
+          "description": "She is prideful and carefree. Flattery and flirtation draw her off task, and she does not plan.",
+          "hint": "Her social circle."
+        }
+      ]
     },
     "s4.selina.cross.umbra.vampire": {
       "powers": [
@@ -1436,6 +2230,26 @@
       ],
       "skills": [
         "Genius intellect"
+      ],
+      "weaknesses": [
+        {
+          "id": "sunlight",
+          "name": "Sunlight",
+          "description": "As a vampire she avoids the sun. Daylight and sunlit rooms weaken her and push her to retreat or use smoke form.",
+          "hint": "Her habits and where she sleeps, or vampire lore."
+        },
+        {
+          "id": "guarded-heart",
+          "name": "Guilt and helplessness",
+          "description": "She still carries guilt and hates seeing people hurt or feeling helpless. Threatening a bystander or someone she cares about, like Amy, pulls her into a bad position.",
+          "hint": "Amy Matic, or her uncle Evan."
+        },
+        {
+          "id": "smoke-needs-focus",
+          "name": "Smoke form takes focus",
+          "description": "Smoke form costs willpower and is disrupted by strong wind, fans and fire. Dispersing the smoke leaves her exposed.",
+          "hint": "A witness who saw smoke blown away, or a fight on a windy rooftop."
+        }
       ]
     }
   }
