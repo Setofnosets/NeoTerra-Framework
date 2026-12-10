@@ -6,6 +6,8 @@
  * Each function takes the raw value and returns a word or a short phrase.
  */
 
+import { DEFEAT_FAIL_STREAK, playerRole } from '../core/attempt-contract.js';
+
 function num(value) {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
@@ -103,4 +105,151 @@ export function describeAffinity(value) {
         [-50, 'resentful'],
         [-100, 'hostile'],
     ]);
+}
+
+/**
+ * A resource as a plain condition: `fresh` (half or more left), `strained`
+ * (down to a fifth) or `spent`. The cutoffs the Adjudicator and the action
+ * check share, so the player, the narrator and the odds agree on "spent".
+ */
+export function conditionLevel(resource) {
+    const current = num(resource?.current);
+    const max = num(resource?.max);
+    if (current === null || max === null || max <= 0) {
+        return 'fresh';
+    }
+    const ratio = current / max;
+    if (ratio >= 0.5) return 'fresh';
+    if (ratio >= 0.2) return 'strained';
+    return 'spent';
+}
+
+const SERIOUS_SUFFIX = ' (serious)';
+
+function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function plain(text) {
+    return String(text ?? '').replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '');
+}
+
+function lowerFirst(text) {
+    return text ? `${text[0].toLowerCase()}${text.slice(1)}` : text;
+}
+
+/** How each line is voiced: to the player (HUD) or about "the player" (narrator). */
+const FIGHT_VOICE = Object.freeze({
+    you: {
+        upper: 'You have the upper hand',
+        theirUpper: 'They have the upper hand',
+        even: 'Neither side has the upper hand yet',
+        hurt: (list) => `You are hurt${list}`,
+        badly: (list) => `You are badly hurt${list}`,
+        body: (word) => `You are ${word}`,
+        will: (word) => `Your will is ${word}`,
+        finish: 'One more slip could finish you',
+        pressed: 'You are losing ground',
+    },
+    player: {
+        upper: 'The player has the upper hand',
+        theirUpper: 'The opposition has the upper hand',
+        even: 'Neither side has the upper hand yet',
+        hurt: (list) => `The player is hurt${list}`,
+        badly: (list) => `The player is badly hurt${list}`,
+        body: (word) => `The player is ${word}`,
+        will: (word) => `The player's will is ${word}`,
+        finish: 'One more slip could finish the player',
+        pressed: 'The player is losing ground',
+    },
+});
+
+function edgeTexts(list) {
+    return (Array.isArray(list) ? list : [])
+        .map((edge) => plain(edge?.text))
+        .filter(Boolean);
+}
+
+/**
+ * The active fight in words, never numbers: who holds the upper hand (the
+ * edges, both sides), how hurt and worn the player is, and whether one more
+ * failure could end it. Shared by the HUD (`perspective: 'you'`) and the
+ * narrator's context (`perspective: 'player'`).
+ *
+ * @returns {{
+ *   active: boolean,
+ *   edges: { player: string[], opponents: string[] },
+ *   injuries: Array<{ text: string, serious: boolean }>,
+ *   hurt: 'none'|'hurt'|'badly',
+ *   danger: 'none'|'pressed'|'critical',
+ *   lines: string[],
+ *   text: string,
+ * }}
+ */
+export function describeFight(state, { perspective = 'you' } = {}) {
+    const combat = state?.scene?.combat;
+    if (!isObject(combat)) {
+        return {
+            active: false,
+            edges: { player: [], opponents: [] },
+            injuries: [],
+            hurt: 'none',
+            danger: 'none',
+            lines: [],
+            text: '',
+        };
+    }
+    const voice = FIGHT_VOICE[perspective] ?? FIGHT_VOICE.you;
+    const role = playerRole(state);
+    const edges = {
+        player: edgeTexts(combat.edges?.player),
+        opponents: edgeTexts(combat.edges?.opponents),
+    };
+    const failStreak = Number.isInteger(combat.failStreak) && combat.failStreak > 0 ? combat.failStreak : 0;
+    const taken = (Array.isArray(combat.injuries) ? combat.injuries : [])
+        .filter((injury) => isObject(injury) && typeof injury.text === 'string' && injury.text.trim())
+        .map((injury) => ({ text: plain(injury.text), serious: injury.serious === true }));
+    const carried = (Array.isArray(role?.injuries) ? role.injuries : [])
+        .filter((entry) => typeof entry === 'string' && entry.endsWith(SERIOUS_SUFFIX))
+        .map((entry) => ({ text: plain(entry.slice(0, -SERIOUS_SUFFIX.length)), serious: true }));
+    const serious = taken.filter((injury) => injury.serious).length + carried.length;
+    const hurt = serious > 0 ? 'badly' : (taken.length > 0 ? 'hurt' : 'none');
+
+    // One more failure ends it: a third failure in a row, or a serious injury
+    // while the opposition already holds the upper hand.
+    const critical = failStreak >= DEFEAT_FAIL_STREAK - 1
+        || (serious > 0 && edges.opponents.length > 0);
+    const danger = critical
+        ? 'critical'
+        : (failStreak > 0 || edges.opponents.length > 0 ? 'pressed' : 'none');
+
+    const lines = [];
+    if (edges.player.length > 0) {
+        lines.push(`${voice.upper}: ${edges.player.map(lowerFirst).join('; ')}.`);
+    }
+    if (edges.opponents.length > 0) {
+        lines.push(`${voice.theirUpper}: ${edges.opponents.map(lowerFirst).join('; ')}.`);
+    }
+    if (edges.player.length === 0 && edges.opponents.length === 0) {
+        lines.push(`${voice.even}.`);
+    }
+    if (hurt !== 'none') {
+        const names = [...new Set([...carried, ...taken].map((injury) => lowerFirst(injury.text)).filter(Boolean))];
+        const list = names.length > 0 ? `: ${names.join('; ')}` : '';
+        lines.push(`${hurt === 'badly' ? voice.badly(list) : voice.hurt(list)}.`);
+    }
+    const bodyWord = describeResource(role?.stamina, 'stamina');
+    if (bodyWord && bodyWord !== 'fresh') {
+        lines.push(`${voice.body(bodyWord)}.`);
+    }
+    const willWord = describeResource(role?.willpower, 'willpower');
+    if (willWord && willWord !== 'steady') {
+        lines.push(`${voice.will(willWord)}.`);
+    }
+    if (danger === 'critical') {
+        lines.push(`${voice.finish}.`);
+    } else if (danger === 'pressed') {
+        lines.push(`${voice.pressed}.`);
+    }
+    return { active: true, edges, injuries: taken, hurt, danger, lines, text: lines.join(' ') };
 }

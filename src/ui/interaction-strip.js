@@ -3,11 +3,11 @@
  * everything the player can act on right now, in a fixed order:
  *
  *   1. confirm    changes waiting for the player (Keep / Set aside)
- *   2. encounter  encounter or combat actions with their odds
+ *   2. attempt    the attempt card: chips, a free-text box, the odds preview
  *   3. choices    suggested actions (collapsible behind a toggle on phones)
  *
  * Each section is a host that its own module paints (confirm-bar.js,
- * encounter-bar.js, choices.js); the strip only owns the order, the empty
+ * attempt-card.js, choices.js); the strip only owns the order, the empty
  * collapse, the height cap (CSS) and the phone toggle for the choices.
  * Phase 4 adds sections by appending to `STRIP_SECTIONS`.
  *
@@ -19,7 +19,7 @@ export const STRIP_ID = 'neoterra-strip';
 /** Fixed order, top to bottom. `hostId` keeps the ids the painters use. */
 export const STRIP_SECTIONS = Object.freeze([
     Object.freeze({ id: 'confirm', hostId: 'neoterra-confirm-host', hostClass: 'neoterra-confirm-host', label: 'Waiting for you' }),
-    Object.freeze({ id: 'encounter', hostId: 'neoterra-encounter-host', hostClass: 'neoterra-encounter-host', label: 'Encounter' }),
+    Object.freeze({ id: 'attempt', hostId: 'neoterra-attempt-host', hostClass: 'neoterra-attempt-host', label: 'Attempt' }),
     Object.freeze({ id: 'choices', hostId: 'neoterra-choices-host', hostClass: 'neoterra-choices-host', label: 'Choices' }),
 ]);
 

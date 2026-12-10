@@ -13,8 +13,10 @@
  *   travel(to): Promise<{ok}>            the map's travel path
  *   neighbours(): Promise<string[]>      locations reachable from here
  *   swipe(): void                        swipe the last reply (new generation)
- *   encounter(): model                   the encounter bar model (optional)
- *   encounterAction(id): Promise         click an encounter action (optional)
+ *   encounter(): model                   the attempt card model: context, chips,
+ *                                        and the encounter key (optional)
+ *   encounterAction(id): Promise         click a chip: Talk / Avoid / Engage weigh
+ *                                        and commit an attempt (optional)
  *   edit(index, text): Promise<void>     edit a message and emit MESSAGE_EDITED
  *   deleteLast(count): Promise<void>     delete the last N messages
  *   isSettled(): boolean                 no generation running, no world work,
@@ -236,8 +238,9 @@ async function runSteps(hooks, wait, record, finish, startInfo) {
         return finish();
     }
 
-    // 6. Encounter: one Talk / Avoid check rolls on its own action line, the
-    //    Director narrates the outcome, and deleting the line undoes it.
+    // 6. Encounter: one Talk / Avoid attempt (weighed, then committed) rolls on
+    //    its own action line, the Director narrates the outcome, and deleting
+    //    the line undoes it.
     await runEncounterStep(hooks, wait, record);
     return finish();
 }
@@ -245,22 +248,22 @@ async function runSteps(hooks, wait, record, finish, startInfo) {
 const CHECK_OUTCOMES = new Set(['success', 'cost', 'failure']);
 
 /**
- * Which check the smoke run tries on the scene's encounter: Avoid first, then
- * Talk, whichever is still open. Pure.
+ * Which attempt the smoke run tries on the scene's encounter: the Talk chip
+ * first, then Avoid, whichever is still open. Reads the attempt card model. Pure.
  *
- * @returns {{ approach: 'avoid'|'talk'|null, reason?: string }}
+ * @returns {{ approach: 'talk'|'avoid'|null, reason?: string }}
  */
 export function pickEncounterApproach(model) {
-    if (!model?.visible) {
+    if (!model?.visible || model.context === 'scene') {
         return { approach: null, reason: 'no encounter in the scene' };
     }
-    if (model.mode === 'combat') {
-        return { approach: null, reason: 'a fight is running; checks are only offered before one' };
+    if (model.context === 'fight') {
+        return { approach: null, reason: 'a fight is running; the smoke run only tries an encounter before one' };
     }
-    const actions = Array.isArray(model.actions) ? model.actions : [];
-    for (const id of ['avoid', 'talk']) {
-        const action = actions.find((entry) => entry?.id === id);
-        if (action && action.enabled !== false) {
+    const chips = Array.isArray(model.chips) ? model.chips : [];
+    for (const id of ['talk', 'avoid']) {
+        const chip = chips.find((entry) => entry?.id === id);
+        if (chip && chip.enabled !== false) {
             return { approach: id };
         }
     }

@@ -308,15 +308,14 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('');
     if (isCombatActive(state)) {
         const combat = isObject(state?.scene?.combat) ? state.scene.combat : {};
-        const actions = Array.isArray(combat.actions) ? combat.actions : [];
-        const last = actions.length > 0 ? actions[actions.length - 1] : null;
+        const log = Array.isArray(combat.log) ? combat.log : [];
+        const last = log.length > 0 ? log[log.length - 1] : null;
         lines.push('## Combat');
-        lines.push(`Round: ${Number.isInteger(combat.round) ? combat.round : 0}/${Number.isInteger(combat.maxRounds) ? combat.maxRounds : 8}`);
         if (typeof combat.stakes === 'string' && combat.stakes.length > 0) {
             lines.push(`Stakes: ${combat.stakes}`);
         }
-        if (last) {
-            lines.push(`Last outcome: ${last.tier ?? 'unknown'}${last.contract ? ` — ${last.contract}` : ''}`);
+        if (isObject(last)) {
+            lines.push(`Last attempt: ${String(last.attempt ?? last.kind ?? 'unknown').slice(0, 120)} — ${last.outcome ?? 'unknown'}`);
         }
         lines.push('The engine\'s action checks own stamina, willpower, and corruption during a fight. Do not report those resources.');
         lines.push('');
