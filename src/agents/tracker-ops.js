@@ -21,7 +21,9 @@
  *
  * Engine-made kind (never in `OP_KINDS`, so the tracker cannot propose it and
  * `normalizeOp` rejects it): `technique`, a finished training goal the player
- * keeps or sets aside (see flows/training.js).
+ * keeps or sets aside (see flows/training.js); `conversion` and `cure`, an
+ * offer to convert someone by a corruption method or to cure them of it (see
+ * flows/corruption.js and `queueConversionOffer` below).
  *
  * Pure: no IO, no store. Callers apply the returned state.
  */
@@ -36,6 +38,16 @@ import {
     withDiscoveredWeakness,
 } from '../core/attempt-contract.js';
 import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
+import { allMethods, methodById, methodsInPlay } from '../data/methods.js';
+import { methodAgents, playerOwnerId } from '../core/phase5-contract.js';
+import {
+    canOfferConversion,
+    canOfferCure,
+    conversionEvents,
+    convertedBy,
+    cureEvents,
+    isPlayerTarget,
+} from '../flows/corruption.js';
 import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 export const OP_KINDS = Object.freeze([
@@ -43,10 +55,11 @@ export const OP_KINDS = Object.freeze([
 ]);
 
 /** Ops the engine makes itself; they never come from the tracker model. */
-export const ENGINE_OP_KINDS = Object.freeze(['technique']);
+export const ENGINE_OP_KINDS = Object.freeze(['technique', 'conversion', 'cure']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
+    'converted', 'cured',
 ]);
 
 export const DEFAULT_OP_CONFIDENCE = 0.6;
@@ -109,6 +122,7 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         allegiance: { type: 'string' },
         outcome: { type: 'string', enum: [...FATE_OUTCOMES] },
         formId: { type: 'string' },
+        methodId: { type: 'string', maxLength: 120 },
     },
 });
 
@@ -328,11 +342,116 @@ export function normalizeOp(raw, state) {
                 return { ok: false, reason: `unknown-character:${characterId}` };
             }
             const formId = text(raw.formId, 160);
+            const methodFate = methodFateOp(state, outcome, text(raw.methodId, 120), characterId, target);
+            if (methodFate) {
+                if (!methodFate.ok) return methodFate;
+                return { ok: true, op: { ...base, characterId: target ?? 'player', outcome: methodFate.outcome, methodId: methodFate.methodId } };
+            }
             return { ok: true, op: { ...base, characterId: target ?? 'player', outcome, ...(formId ? { formId } : {}) } };
         }
         default:
             return { ok: false, reason: 'unknown-kind' };
     }
+}
+
+/**
+ * The method that knights people: a method in play whose victims become
+ * "knighted", the player's own first (villain seasons), skipping any whose
+ * agents include `victimId`. Null when none is loaded (knighting then falls
+ * back to the plain knighting rules).
+ */
+export function knightingMethod(state, victimId = null) {
+    const me = playerOwnerId(state);
+    const candidates = methodsInPlay(state)
+        .filter((method) => method.becomes.formKind === 'knighted' && !methodAgents(method).includes(victimId))
+        .sort((a, b) => Number(b.ownerId === me) - Number(a.ownerId === me));
+    return candidates[0] ?? null;
+}
+
+/**
+ * Validate the method behind a `converted` / `cured` fate (or a `knighted` one
+ * that maps to `converted`). Returns null when the outcome has nothing to do
+ * with methods, else `{ ok, outcome, methodId }` or `{ ok: false, reason }`.
+ */
+function methodFateOp(state, outcome, methodId, characterId, target) {
+    const player = characterId === 'player' || (target && isPlayerTarget(state, target));
+    if (outcome === 'knighted') {
+        // Knighting is a conversion by the knighting method; with none loaded
+        // (or for the player) it keeps its own rules.
+        if (player) return null;
+        const method = knightingMethod(state, characterId);
+        if (!method) return null;
+        if (convertedBy(state, characterId) === method.id) return { ok: false, reason: 'already-converted' };
+        return { ok: true, outcome: 'converted', methodId: method.id };
+    }
+    if (outcome !== 'converted' && outcome !== 'cured') return null;
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, reason: `unknown-method:${methodId || 'none'}` };
+    const key = player ? playerOwnerId(state) : characterId;
+    if (outcome === 'converted') {
+        if (methodAgents(method).includes(key)) return { ok: false, reason: 'method-owner' };
+        if (convertedBy(state, player ? 'player' : characterId) === method.id && !player) return { ok: false, reason: 'already-converted' };
+        return { ok: true, outcome, methodId: method.id };
+    }
+    if (!method.cure) return { ok: false, reason: 'no-cure' };
+    if (convertedBy(state, player ? 'player' : characterId) !== method.id) return { ok: false, reason: 'not-converted' };
+    return { ok: true, outcome, methodId: method.id };
+}
+
+/**
+ * Validate an engine-made `conversion` or `cure` op: `{ kind, characterId,
+ * methodId }`. `characterId` is a character, the canon player, or "player".
+ * Returns `{ ok, op }` or `{ ok: false, reason }`. Whether the offer is
+ * allowed right now is `canOfferConversion` / `canOfferCure`'s question.
+ */
+export function normalizeConversionOp(raw, state) {
+    if (!isObject(raw) || (raw.kind !== 'conversion' && raw.kind !== 'cure')) {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const characterId = text(raw.characterId, 160);
+    if (!characterId || (!isPlayerTarget(state, characterId) && !isObject(state?.characters?.[characterId]))) {
+        return { ok: false, reason: `unknown-character:${characterId}` };
+    }
+    const methodId = text(raw.methodId, 120);
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, reason: `unknown-method:${methodId || 'none'}` };
+    return {
+        ok: true,
+        op: {
+            kind: raw.kind,
+            confidence: 1,
+            evidence: text(raw.evidence) || `${method.name}`,
+            characterId,
+            methodId: method.id,
+        },
+    };
+}
+
+function queueMethodOffer(state, kind, { characterId, methodId, evidence = '' } = {}) {
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, state, reason: `unknown-method:${methodId}` };
+    const allowed = kind === 'cure' ? canOfferCure(state, method, characterId) : canOfferConversion(state, method, characterId);
+    if (!allowed) return { ok: false, state, reason: kind === 'cure' ? 'cure-not-offerable' : 'conversion-not-offerable' };
+    const waiting = readPendingOps(state).some((entry) => entry.op?.kind === kind
+        && entry.op.characterId === characterId && entry.op.methodId === methodId);
+    if (waiting) return { ok: false, state, reason: 'already-offered' };
+    const normalized = normalizeConversionOp({ kind, characterId, methodId, evidence }, state);
+    if (!normalized.ok) return { ok: false, state, reason: normalized.reason };
+    return { ok: true, state: addPendingOps(state, [normalized.op]), op: normalized.op };
+}
+
+/**
+ * Offer a conversion (Keep / Set aside). Respects `canOfferConversion`.
+ * Returns `{ ok: true, state, op }` or `{ ok: false, state, reason }`.
+ * The conversion records the turn it is kept, not the turn it was offered.
+ */
+export function queueConversionOffer(state, { characterId, methodId, evidence = '' } = {}) {
+    return queueMethodOffer(state, 'conversion', { characterId, methodId, evidence });
+}
+
+/** Offer a cure (Keep / Set aside). Respects `canOfferCure`; same result shape. */
+export function queueCureOffer(state, { characterId, methodId, evidence = '' } = {}) {
+    return queueMethodOffer(state, 'cure', { characterId, methodId, evidence });
 }
 
 /** The record a learned technique is stored as (`learnedPowers[]`). */
@@ -398,6 +517,10 @@ export function isMajorOp(op, state) {
     return false;
 }
 
+function methodNameOf(state, methodId) {
+    return methodById(allMethods(state), methodId)?.name ?? methodId;
+}
+
 /** One line a person reads on a chip or in the Journal. */
 export function describeOp(op, state) {
     switch (op.kind) {
@@ -427,6 +550,15 @@ export function describeOp(op, state) {
             const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).find((entry) => entry?.id === op.weaknessId);
             return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
         }
+        case 'conversion':
+        case 'cure': {
+            const name = methodNameOf(state, op.methodId);
+            const player = isPlayerTarget(state, op.characterId);
+            if (op.kind === 'cure') {
+                return player ? `You are freed of ${name}` : `${nameOf(state, op.characterId)} is cured of ${name}`;
+            }
+            return player ? `You fall under ${name}` : `${nameOf(state, op.characterId)} is converted by ${name}`;
+        }
         case 'faction':
             return op.allegiance
                 ? `You side with ${state?.factions?.[op.factionId]?.name ?? op.factionId}`
@@ -438,12 +570,15 @@ export function describeOp(op, state) {
             const verbs = {
                 dead: 'die', captured: 'are captured', missing: 'go missing', corrupted: 'are corrupted',
                 transformed: 'transform', knighted: 'are knighted', freed: 'are freed', recovered: 'recover',
+                converted: 'are converted', cured: 'are cured',
             };
             const third = {
                 dead: 'dies', captured: 'is captured', missing: 'goes missing', corrupted: 'is corrupted',
                 transformed: 'transforms', knighted: 'is knighted', freed: 'is freed', recovered: 'recovers',
+                converted: 'is converted', cured: 'is cured',
             };
-            return `${who} ${who === 'You' ? verbs[op.outcome] : third[op.outcome]}`;
+            const by = op.methodId ? ` (${methodNameOf(state, op.methodId)})` : '';
+            return `${who} ${who === 'You' ? verbs[op.outcome] : third[op.outcome]}${by}`;
         }
         default:
             return op.kind;
@@ -569,6 +704,28 @@ function knightEffect(op, state, targetId, context) {
         followUps.push({ type: 'generate-knight-form', characterId: targetId, formKind: knightKind });
     }
     return { events, followUps };
+}
+
+/** True for a fate or engine op that converts or cures by a method. */
+function isMethodOp(op) {
+    return op?.kind === 'conversion' || op?.kind === 'cure'
+        || (op?.kind === 'fate' && (op.outcome === 'converted' || op.outcome === 'cured'));
+}
+
+/** Events for a conversion or cure by a method; throws when the method is unknown. */
+function methodEffect(op, state, context, { withForm = true } = {}) {
+    const methods = Array.isArray(context?.methods) ? context.methods : allMethods(state);
+    const method = methodById(methods, op.methodId);
+    if (!method) throw new Error(`unknown method ${op.methodId}`);
+    const characterId = op.characterId;
+    if (!isPlayerTarget(state, characterId) && !state?.characters?.[characterId]) {
+        throw new Error(`unknown character ${characterId}`);
+    }
+    const cure = op.kind === 'cure' || op.outcome === 'cured';
+    const result = cure
+        ? cureEvents(state, { characterId, method, withForm }, context)
+        : conversionEvents(state, { characterId, method, withForm }, context);
+    return { events: result.events, flags: {}, followUps: result.followUps };
 }
 
 function intelEvent(state, op) {
@@ -726,7 +883,11 @@ function opEffect(op, state, context = {}) {
             }
             return { events, flags: {} };
         }
+        case 'conversion':
+        case 'cure':
+            return methodEffect(op, state, context);
         case 'fate': {
+            if (isMethodOp(op)) return methodEffect(op, state, context);
             const targetId = op.characterId === 'player' ? playerId : op.characterId;
             const events = [];
             let followUps = [];
@@ -782,6 +943,27 @@ function applyKnightingWithoutForm(state, op, context, cause) {
 }
 
 /**
+ * A conversion or cure whose card change was refused still counts: the
+ * conversion is recorded (or cleared) and the Journal says why the character
+ * keeps their form.
+ */
+function applyMethodOpWithoutForm(state, op, context, cause) {
+    try {
+        const effect = methodEffect(op, state, context, { withForm: false });
+        return applyWorldEvents(state, [
+            ...effect.events,
+            {
+                type: 'ADD_EVENT',
+                summary: `${nameOf(state, op.characterId)} keeps their current form (${cause?.message ?? 'the change was refused'}).`,
+                tags: ['fate', 'conversion'],
+            },
+        ], context);
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Apply ops one by one: a failing op is reported and skipped, never sinks
  * the batch. `condition` ops are not handled here (they go through the
  * tracker's player-path normalizer). Returns `{ state, applied, failed,
@@ -821,7 +1003,7 @@ export function applyOps(state, ops, { context = {} } = {}) {
         } catch (error) {
             const retried = op.kind === 'fate' && op.outcome === 'knighted'
                 ? applyKnightingWithoutForm(working, op, context, error)
-                : null;
+                : (isMethodOp(op) ? applyMethodOpWithoutForm(working, op, context, error) : null);
             if (retried) {
                 working = retried;
                 applied.push(op);

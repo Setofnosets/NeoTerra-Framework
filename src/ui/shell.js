@@ -64,7 +64,8 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
-import { closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { adoptCorruptedConversions, closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { loadShippedMethods } from '../data/methods.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -3010,6 +3011,38 @@ async function refreshStoredPowers(store, chatId) {
     }
 }
 
+/**
+ * Older chats marked converted characters `corrupted` and nothing else; give
+ * each the conversion of the method that matches their card (decision O1).
+ * Needs the shipped methods, so it waits for them and runs once per chat
+ * (a chat with nothing to adopt, or no methods in play yet, tries again on
+ * the next load).
+ */
+const conversionsAdopted = new Set();
+async function adoptStoredConversions(store, chatId) {
+    if (!store?.get || conversionsAdopted.has(chatId)) {
+        return;
+    }
+    try {
+        await loadShippedMethods();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const registry = await loadRegistry();
+        const result = adoptCorruptedConversions(store.get(), { registry });
+        if (result.pending) {
+            return;
+        }
+        conversionsAdopted.add(chatId);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug(`Recorded conversions for ${result.adopted.join(', ')}`);
+        }
+    } catch (error) {
+        logger.debug('Could not record old conversions', error);
+    }
+}
+
 /** A fight left open by an older version is closed on load, with a Journal note. */
 function closeOldFight(store) {
     try {
@@ -3480,6 +3513,7 @@ function buildInteractionRuntime(context) {
     });
     closeOldFight(store);
     void refreshStoredPowers(store, chatId);
+    void adoptStoredConversions(store, chatId);
     interactionRuntime = {
         chatId,
         store,
@@ -3951,12 +3985,13 @@ async function loadKnightContext(context) {
         return knightContextCache.data;
     }
     const season = currentSeasonDefinition(context);
-    const [registry, formGroups, formRules] = await Promise.all([
+    const [registry, formGroups, formRules, profiles] = await Promise.all([
         loadRegistry(),
         loadFormGroups(),
         loadFormRules(),
+        loadProfiles().catch(() => null),
     ]);
-    const data = { registry, formGroups, formRules, knightFormKind: knightKindOf(season), season };
+    const data = { registry, formGroups, formRules, profiles, knightFormKind: knightKindOf(season), season };
     knightContextCache = { chatId, data };
     return data;
 }
@@ -3972,6 +4007,7 @@ function formContextOf(data) {
             registry: data.registry,
             formGroups: data.formGroups,
             formRules: data.formRules,
+            profiles: data.profiles,
             knightFormKind: data.knightFormKind,
         }
         : {};
@@ -4020,8 +4056,10 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
     notify([{
         id: `knight-form-${followUp.characterId}`,
         type: 'notice',
-        title: 'Knighted',
-        message: `${name} is a knight now; the Form Architect is writing their form.`,
+        title: followUp.methodId ? 'Converted' : 'Knighted',
+        message: followUp.methodId
+            ? `${name} has been converted; the Form Architect is writing their form.`
+            : `${name} is a knight now; the Form Architect is writing their form.`,
         tone: 'info',
         ttlMs: 8000,
     }]);
@@ -4054,10 +4092,10 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
         notify([{
             id: `knight-form-done-${followUp.characterId}`,
             type: 'notice',
-            title: 'Knighted',
+            title: followUp.methodId ? 'Converted' : 'Knighted',
             message: outcome.ok
-                ? `${name} has taken their knight form (see the Domain tab).`
-                : `${name} could not get a knight form; they stay as they are.`,
+                ? `${name} has taken their new form (see the Domain tab).`
+                : `${name} could not get a new form; they stay as they are.`,
             tone: outcome.ok ? 'info' : 'warning',
             ttlMs: 10000,
         }]);
@@ -4087,7 +4125,7 @@ function paintConfirmations(runtime, live) {
                 runtime.store.replace(result.state);
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'tracker-confirm' });
                 for (const followUp of result.followUps ?? []) {
-                    if (followUp?.type === 'generate-knight-form') {
+                    if (followUp?.type === 'generate-knight-form' || followUp?.type === 'generate-conversion-form') {
                         startKnightFormGeneration(runtime, refreshContext() ?? live, followUp, data);
                     }
                 }
@@ -5255,6 +5293,9 @@ export async function initialize(options = {}) {
         abort?.abort();
         abort = new AbortController();
 
+        // The corruption methods feed the tracker prompt and the offers: have
+        // them cached before the first turn (a missing file resolves to none).
+        void loadShippedMethods().catch((error) => logger.debug('Corruption methods unavailable', error));
         mountTopButton();
         mountClockChipForShell();
         mountShell();

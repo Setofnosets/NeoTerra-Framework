@@ -17,6 +17,7 @@ import {
 } from '../core/world-clock.js';
 import { discoveredWeaknessIds, normalizeItem, normalizeWeakness } from '../core/attempt-contract.js';
 import { applyWorldEvents } from '../state/reducer.js';
+import { methodsInPlay } from '../data/methods.js';
 import { validateWorldState } from '../state/world-state.js';
 import { analyzePacing, recordPacing } from '../flows/pacing.js';
 import { shouldRunCastDirector } from '../flows/initiative.js';
@@ -238,6 +239,29 @@ function buildIntelReference(state) {
     ];
 }
 
+/** One line, cut at a word boundary. */
+function oneLine(value, max) {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/**
+ * The corruption methods in play (id, name, owner, how, requirements), so a
+ * `fate` op can say `converted` / `cured` with a `methodId`. Words only.
+ */
+function buildMethodReference(state) {
+    const methods = methodsInPlay(state).slice(0, 8);
+    if (methods.length === 0) return [];
+    const lines = ['Corruption methods in play (for `converted` / `cured` fate ops; `methodId` is the id):'];
+    for (const method of methods) {
+        const owner = state?.characters?.[method.ownerId]?.displayName ?? (method.ownerId === 'player' ? 'the player' : method.ownerId);
+        const requires = method.requirements ? `; requires: ${oneLine(method.requirements, 120)}` : '';
+        const cure = method.cure ? `; cure: ${oneLine(method.cure.how, 100)}` : '; no cure';
+        lines.push(`- ${method.id} (${method.name}, by ${owner}): ${oneLine(method.how, 160)}${requires}${cure}`);
+    }
+    return lines;
+}
+
 /** Ids the tracker may use in ops: places, people, factions, leads, items. */
 function buildOpReference(state, knightForms = null) {
     const lines = ['## Reference (ids for ops)'];
@@ -263,6 +287,7 @@ function buildOpReference(state, knightForms = null) {
         .map((item) => (item.status === 'damaged' ? `${item.name} (damaged)` : item.name));
     lines.push(`Carried items: ${items.join(', ') || '(none)'}`);
     lines.push(...buildIntelReference(state));
+    lines.push(...buildMethodReference(state));
     const knights = Object.entries(isObject(knightForms) ? knightForms : {})
         .filter(([id, formId]) => state?.characters?.[id] && typeof formId === 'string')
         .map(([id, formId]) => `${id} -> ${formId}`);
@@ -373,8 +398,11 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- faction: a faction `factionId` gained or lost ground (influenceDelta -10..10), or the player');
     lines.push('  openly joined it (`allegiance` "join").');
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
-    lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
+    lines.push('  corrupted, transformed, knighted, converted, cured, freed, or recovered (`outcome`). Only when it is final in the prose.');
     lines.push('  For a knighting, give `formId` only when the reference lists a knight form for that character.');
+    lines.push('  `converted`: someone was changed by one of the corruption methods listed in the reference (give its');
+    lines.push('  `methodId`; the method\'s requirements must have been met in the prose). `cured`: a converted');
+    lines.push('  character was freed of that method by its cure (give the same `methodId`). Never for threats.');
     lines.push('Leads: only a concrete, new thread worth a trip (a name, a place, a time). At most one per message;');
     lines.push('never a variant of an open lead.');
     lines.push('Return JSON only. No prose.');

@@ -6,12 +6,18 @@
  * module is the pure core of that flow plus one async runner with its seams
  * (store, agent, commit) injected, so it never touches the page and a failed
  * model call can only leave a note: play continues either way.
+ *
+ * It also writes the card for any corruption-method conversion (phase 5): a
+ * follow-up that names a `methodId` uses that method's text, how, owner and
+ * reference cards of other victims, and pins the owner's side.
  */
 
 import { applyWorldEvents } from '../state/reducer.js';
 import { AgentAbortedError } from './client.js';
 import { generateFormProfile } from './form-architect.js';
 import { findKnightForm } from '../data/knights.js';
+import { allMethods, methodById } from '../data/methods.js';
+import { methodOwnerSide, ownerName, referenceCards } from '../flows/corruption.js';
 
 function titleCase(value) {
     const text = String(value ?? '').trim();
@@ -32,29 +38,51 @@ export function knightFormLabel(character, formKind) {
  * The Form Architect request for one knight form, or null when the character
  * is unknown. Pure: this is the part the engine owes after a knighting.
  */
-export function buildKnightFormRequest({ state = null, characterId = null, formKind = null, season = null } = {}) {
+export function buildKnightFormRequest({
+    state = null,
+    characterId = null,
+    formKind = null,
+    season = null,
+    method = null,
+    references = [],
+} = {}) {
     const character = state?.characters?.[characterId] ?? null;
     if (!character || typeof formKind !== 'string' || formKind.length === 0) {
         return null;
     }
     const domain = season?.domain ?? null;
+    const name = character.displayName ?? character.charId;
     return {
         character,
         targetFormId: knightFormId(character.charId, formKind),
         formLabel: knightFormLabel(character, formKind),
         trigger: {
             kind: formKind,
-            note: `${character.displayName ?? character.charId} has been ${formKind} into the villain's domain. `
-                + 'Write the form they take: the same person, remade to serve it.',
+            note: method
+                ? `${name} has been changed by ${method.name}, the work of ${ownerName(state, method.ownerId)}. `
+                    + `${method.becomes?.text ?? ''} Write the form they take: the same person, remade by it.`.trim()
+                : `${name} has been ${formKind} into the villain's domain. `
+                    + 'Write the form they take: the same person, remade to serve it.',
             ...(domain?.name ? { domain: domain.name } : {}),
             ...(domain?.description ? { domainDescription: String(domain.description).slice(0, 400) } : {}),
         },
+        ...(method
+            ? {
+                method: {
+                    name: method.name,
+                    owner: ownerName(state, method.ownerId),
+                    how: method.how,
+                    becomes: method.becomes?.text ?? '',
+                },
+                references,
+            }
+            : {}),
     };
 }
 
 /** Pin the pieces the engine owns: the kind, the label, and the side. */
-function pinKnightValue(value, { formKind, formLabel }) {
-    return { ...value, formKind, displayName: formLabel, side: 'villain' };
+function pinKnightValue(value, { formKind, formLabel, side = 'villain' }) {
+    return { ...value, formKind, displayName: formLabel, side };
 }
 
 /** Events that move a character into a generated knight form. */
@@ -127,10 +155,29 @@ export async function generateKnightForm({
         }
     };
 
-    const request = buildKnightFormRequest({ state: store.get(), characterId, formKind, season });
+    let method = null;
+    if (followUp?.methodId) {
+        const methods = Array.isArray(context?.methods) ? context.methods : allMethods(store.get());
+        method = methodById(methods, followUp.methodId);
+        if (!method) {
+            note('the conversion method is gone');
+            return { ok: false, reason: 'unknown-method' };
+        }
+    }
+    const request = buildKnightFormRequest({
+        state: store.get(),
+        characterId,
+        formKind,
+        season,
+        method,
+        references: method
+            ? referenceCards(store.get(), characterId, method, { registry: context?.registry, profiles: context?.profiles })
+            : [],
+    });
     if (!request) {
         return { ok: false, reason: 'unknown-character' };
     }
+    const side = (method ? methodOwnerSide(store.get(), method) : null) ?? 'villain';
     let generated;
     try {
         generated = await generateFormProfile({
@@ -139,7 +186,7 @@ export async function generateKnightForm({
             season,
             signal,
             ...request,
-            adjust: (value) => pinKnightValue(value, { formKind, formLabel: request.formLabel }),
+            adjust: (value) => pinKnightValue(value, { formKind, formLabel: request.formLabel, side }),
         });
     } catch (error) {
         if (error instanceof AgentAbortedError || error?.name === 'AgentAbortedError' || error?.code === 'AGENT_ABORTED') {

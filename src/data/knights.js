@@ -52,7 +52,17 @@ export function findGeneratedKnightForm(state, characterId, formKind) {
  * `registry` must be the full registry: a chat's roster slice leaves the
  * alternate forms out.
  */
-export function findKnightForm({
+export function findKnightForm(options = {}) {
+    return findFormOfKind(options);
+}
+
+/**
+ * Find a character's card of any conversion kind (knighted, corrupted,
+ * infected, ...). `findKnightForm` is this with the season's knight kind;
+ * corruption methods use it with their own `becomes.formKind`. Same result
+ * shapes as `findKnightForm`.
+ */
+export function findFormOfKind({
     state = null,
     characterId = null,
     registry = null,
