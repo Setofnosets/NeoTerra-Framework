@@ -138,6 +138,29 @@ test('season start sets the base; changes anchor to the last message', () => {
     assert.equal(readMessageDelta(context.chat[0]), null);
 });
 
+test('a Director greeting before the season start stays outside the timeline', () => {
+    const { context, store, controller } = harness();
+    // A new Director chat opens with the card's greeting at index 0.
+    context.chat.push(narratorMessage('Neo Terra never really sleeps.'));
+    store.setInitial(makeState());
+    const timeline = readTimeline(context.chatMetadata);
+    assert.equal(timeline.baseIndex, 1, 'the season base sits after the greeting');
+    assert.equal(readMessageDelta(context.chat[0]), null);
+
+    const before = store.get().meta.timeOfDay;
+    context.chat.push({ mes: '*[story begins]*', is_user: true, extra: {}, send_date: 'u0' });
+    context.chat.push(narratorMessage('one'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'night' });
+    assert.equal(readMessageDelta(context.chat[0]), null);
+    assert.ok(readMessageDelta(context.chat[2]).ops.length > 0);
+
+    // Deleting back to the greeting restores the season base, not an error.
+    context.chat.length = 1;
+    controller.rollback('delete');
+    assert.equal(store.get().meta.timeOfDay, before);
+    assert.equal(readMessageDelta(context.chat[0]) === null || readMessageDelta(context.chat[0]).ops.length === 0, true);
+});
+
 test('a new swipe rolls back its message; swiping back restores it', () => {
     const { context, store, controller, rollbacks } = harness();
     store.setInitial(makeState());

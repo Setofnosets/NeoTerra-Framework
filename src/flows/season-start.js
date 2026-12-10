@@ -243,26 +243,70 @@ export async function getSeasonMenuEntries(options = {}) {
     return buildSeasonMenuEntries(seasons, { registry, locations });
 }
 
+function normalizeQuery(value) {
+    return String(value ?? '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
 /**
- * Character-first filter: seasons whose roster contains the character or one
- * of its alternate forms. Sandbox is always available.
+ * Resolve what the player typed into the season search: an exact registry id,
+ * or a name, data name or alias (every word must match). `ids` holds every
+ * match plus the alternate forms that share a form group; `focusId` is set only
+ * when the text points at exactly one character, so the identity step can open
+ * on it.
  */
-export function filterSeasonEntriesByCharacter(entries, characterId, options = {}) {
-    const list = Array.isArray(entries) ? entries : [];
-    if (typeof characterId !== 'string' || characterId.length === 0) {
-        return list.slice();
+export function resolveCharacterQuery(registry, query) {
+    const text = typeof query === 'string' ? query.trim() : '';
+    const empty = { ids: new Set(), focusId: null };
+    if (text.length === 0) {
+        return empty;
     }
-    const { registry = null, seasons = null } = options;
-    const entry = registryEntry(registry, characterId);
-    const group = entry?.formGroup ?? null;
-    const linkedIds = new Set([characterId]);
-    if (group) {
+    const entries = (registry?.entries ?? []).filter((entry) => entry && entry.bundle !== true);
+    const exact = entries.find((entry) => entry.id === text);
+    let matches;
+    if (exact) {
+        matches = [exact];
+    } else {
+        const tokens = normalizeQuery(text).split(/\s+/).filter(Boolean);
+        matches = entries.filter((entry) => {
+            const haystack = [entry.displayName, entry.dataName, ...(entry.aliases ?? [])]
+                .map(normalizeQuery)
+                .join(' | ');
+            return tokens.every((token) => haystack.includes(token));
+        });
+    }
+    if (matches.length === 0) {
+        // Unknown text keeps the old contract: the raw value stays a candidate
+        // id, so only Sandbox is left in the season filter.
+        return { ids: new Set([text]), focusId: null };
+    }
+    const ids = new Set(matches.map((entry) => entry.id));
+    const groups = new Set(matches.map((entry) => entry.formGroup).filter(Boolean));
+    if (groups.size > 0) {
         for (const candidate of registry?.entries ?? []) {
-            if (candidate.formGroup === group) {
-                linkedIds.add(candidate.id);
+            if (groups.has(candidate.formGroup)) {
+                ids.add(candidate.id);
             }
         }
     }
+    return { ids, focusId: matches.length === 1 ? matches[0].id : null };
+}
+
+/**
+ * Character-first filter: seasons whose roster contains the character or one
+ * of its alternate forms. The query may be a registry id, a name, or an alias.
+ * Sandbox is always available.
+ */
+export function filterSeasonEntriesByCharacter(entries, query, options = {}) {
+    const list = Array.isArray(entries) ? entries : [];
+    if (typeof query !== 'string' || query.trim().length === 0) {
+        return list.slice();
+    }
+    const { registry = null, seasons = null } = options;
+    const { ids: linkedIds } = resolveCharacterQuery(registry, query);
     const seasonById = new Map(seasonList(seasons).map((season) => [season.id, season]));
     return list.filter((menuEntry) => {
         if (menuEntry.sandbox) {

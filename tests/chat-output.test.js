@@ -7,6 +7,7 @@ import {
     SCENE_MESSAGE_NAME,
     buildKickoffLines,
     buildCutFrameText,
+    buildOpeningDirective,
     buildOpeningFrameText,
     buildOpeningSceneKey,
     buildSceneChatMessage,
@@ -248,6 +249,28 @@ test('the kickoff card names the player, role, location, goals, and situation', 
     assert.equal(lines[3], 'Current situation: Rain hammers the shutters.');
     assert.match(lines[4], /Current action: none yet/);
     assert.match(lines[5], /Your move:/);
+});
+
+test('the kickoff only mentions suggestions when choices are enabled', () => {
+    const state = {
+        player: { identity: 'custom', displayName: 'Ana' },
+        characters: {},
+        locations: { l: { id: 'l', name: 'Hub' } },
+        scene: { locationId: 'l', present: [], combat: null, framing: '' },
+        threats: [],
+    };
+    const off = buildKickoffLines({ state, season: null });
+    assert.equal(off[5], 'Your move: describe your first action.');
+    assert.doesNotMatch(off.join('\n'), /suggestion/i);
+    assert.equal(buildKickoffLines({ state, season: null, choices: false })[5], off[5]);
+
+    const on = buildKickoffLines({ state, season: null, choices: true });
+    assert.match(on[5], /pick a suggestion below/);
+
+    assert.doesNotMatch(buildOpeningFrameText({ state, season: null }), /suggestion/i);
+    assert.match(buildOpeningFrameText({ state, season: null, choices: true }), /pick a suggestion below/);
+    // The hidden directive never carries the UI invitation either way.
+    assert.doesNotMatch(buildOpeningDirective({ state, season: null, choices: true }), /Your move|suggestion/i);
 });
 
 test('a custom persona without goals gets neutral fallbacks', () => {

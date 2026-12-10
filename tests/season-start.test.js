@@ -559,6 +559,8 @@ test('season start hands the opening to the Director as an action line', () => {
     assert.match(shell, /SCENE_KINDS\.OPENING/);
     // The opening facts are a hidden directive; the Director narrates them.
     assert.match(shell, /buildOpeningDirective\(/);
+    // Suggestions are only mentioned when the choices setting is on.
+    assert.match(shell, /choices:\s*getSettings\(live\)\?\.cyoa\?\.enabled === true/);
     assert.match(shell, /story begins/);
     assert.match(shell, /closeShell\(\)/);
     assert.match(shell, /send_textarea'\)\?\.focus/);

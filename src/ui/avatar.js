@@ -30,12 +30,17 @@ export function escapeAvatarHtml(value) {
         .replaceAll("'", '&#39;');
 }
 
+/**
+ * Up to two initials, letters only: "Aurelia (Dark)" is "AD", not "A(".
+ * Punctuation-only words are skipped.
+ */
 export function initialsFor(name) {
     return String(name ?? '')
         .split(/\s+/)
+        .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ''))
         .filter(Boolean)
         .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase() ?? '')
+        .map((part) => part[0].toUpperCase())
         .join('') || '?';
 }
 

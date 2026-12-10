@@ -12,7 +12,14 @@ import { resolveActiveChatId } from '../core/live-context.js';
 import { loadRegistry } from '../data/registry.js';
 import { directorCardStatus, downloadDirectorCard } from './director-card.js';
 import { buildPlayerCardInstruction } from '../data/player-card.js';
-import { avatarMarkup, initAvatars } from './avatar.js';
+import { avatarMarkup, initAvatars, initialsFor } from './avatar.js';
+import {
+    buildIdentityFacets,
+    buildIdentityTiles,
+    describeIdentityCount,
+    filterIdentityTiles,
+    normalizeIdentityFilter,
+} from './identity-grid.js';
 import { applyUiPreset, UI_PRESETS } from '../core/defaults.js';
 import { getSettings, saveSettings } from '../core/settings.js';
 import {
@@ -25,6 +32,7 @@ import {
     filterSeasonEntriesByCharacter,
     getSeasonMenuEntries,
     mergePendingIdentity,
+    resolveCharacterQuery,
 } from '../flows/season-start.js';
 
 const logger = createLogger('season-menu');
@@ -110,40 +118,120 @@ export function readIdentityRadio(radio) {
     };
 }
 
-function identityOptionMarkup(option) {
-    const checked = option.isDefault ? 'checked' : '';
-    const detailParts = [];
-    if (option.identity === 'canon') {
-        detailParts.push(option.side ?? 'neutral');
-        if (option.formKind && option.formKind !== 'base') {
-            detailParts.push(option.formKind);
-        }
-        if (option.guest) {
-            detailParts.push(`guest from ${option.homeSeasonId ?? 'another season'}`);
-        } else if (option.nonCanon) {
-            detailParts.push('non-canon character');
-        }
-    } else {
-        detailParts.push('Write your own persona');
-    }
-    const portrait = option.identity === 'canon'
-        ? avatarMarkup(option.characterId, { size: 'md', name: option.displayName })
-        : `<span class="neoterra-avatar neoterra-avatar-md" data-neoterra-avatar data-avatar-source="initials">
-            <span class="neoterra-avatar-fallback" aria-hidden="true">YOU</span>
-        </span>`;
+function tileMarkup(tile, option, { selected, visible }) {
+    const portrait = tile.custom
+        ? `<span class="neoterra-avatar neoterra-avatar-lg" data-neoterra-avatar data-avatar-source="initials">
+            <span class="neoterra-avatar-fallback" aria-hidden="true">${escapeHtml(initialsFor('You'))}</span>
+        </span>`
+        : avatarMarkup(tile.characterId, { size: 'lg', name: tile.name });
+    const flag = tile.guest
+        ? '<span class="neoterra-identity-flag is-guest">Guest</span>'
+        : tile.nonCanon
+            ? '<span class="neoterra-identity-flag">Non-canon</span>'
+            : tile.isDefault && !tile.custom
+                ? '<span class="neoterra-identity-flag is-default">Default</span>'
+                : '';
     return `
-    <label class="neoterra-identity-option${option.guest ? ' is-guest' : ''}"
-        data-neoterra-identity-option="${escapeHtml(option.characterId ?? 'custom')}"
-        data-guest="${option.guest ? 'true' : 'false'}">
-        <input type="radio" name="neoterra-identity" value="${escapeHtml(option.identity)}"
+    <label class="neoterra-identity-option neoterra-identity-tile${tile.guest ? ' is-guest' : ''}${selected ? ' is-selected' : ''}"
+        data-neoterra-identity-option="${escapeHtml(tile.key)}" data-identity-key="${escapeHtml(tile.key)}"
+        data-guest="${tile.guest ? 'true' : 'false'}" data-side="${escapeHtml(tile.side)}"
+        title="${escapeHtml(`${tile.name} — ${tile.detail}`)}"${visible ? '' : ' hidden'}>
+        <input type="radio" class="neoterra-visually-hidden" name="neoterra-identity" value="${escapeHtml(option.identity)}"
             data-neoterra-identity data-character-id="${escapeHtml(option.characterId ?? '')}"
             ${option.guest ? `data-guest-character-id="${escapeHtml(option.characterId ?? '')}" data-home-season="${escapeHtml(option.homeSeasonId ?? '')}"` : ''}
-            ${checked}>
+            ${selected ? 'checked' : ''}>
         <span class="neoterra-identity-portrait" aria-hidden="true">${portrait}</span>
-        <span class="neoterra-identity-label">${escapeHtml(option.label)}</span>
-        <span class="neoterra-identity-detail">${escapeHtml(detailParts.filter(Boolean).join(' — '))}</span>
-        ${option.guest ? '<span class="neoterra-badge neoterra-badge-warning">Non-canon guest</span>' : ''}
+        <span class="neoterra-identity-label">${escapeHtml(tile.name)}</span>
+        <span class="neoterra-identity-detail">${escapeHtml(tile.custom ? 'Write your own' : tile.side)}</span>
+        ${flag}
     </label>`;
+}
+
+function chipMarkup(attr, id, label, count, pressed) {
+    return `<button type="button" class="neoterra-identity-chip" ${attr}="${escapeHtml(id)}"
+        aria-pressed="${pressed ? 'true' : 'false'}">${escapeHtml(label)}${count === null ? '' : ` <span class="neoterra-identity-chip-count">${count}</span>`}</button>`;
+}
+
+function renderIdentityToolbar(tiles, filter, result) {
+    const facets = buildIdentityFacets(tiles);
+    const groupChips = facets.groups.length > 0
+        ? [chipMarkup('data-neoterra-grid-group', 'all', 'All', result.total, filter.group === 'all'),
+            ...facets.groups.map((group) => chipMarkup('data-neoterra-grid-group', group.id, group.label, group.count, filter.group === group.id))].join('')
+        : '';
+    const sideChips = facets.sides.length > 0
+        ? [chipMarkup('data-neoterra-grid-side', 'all', 'Any side', null, filter.side === 'all'),
+            ...facets.sides.map((side) => chipMarkup('data-neoterra-grid-side', side.id, side.label, side.count, filter.side === side.id))].join('')
+        : '';
+    return `
+    <div class="neoterra-identity-toolbar" data-neoterra-grid-toolbar>
+        <label class="neoterra-field neoterra-identity-search">
+            <span class="neoterra-visually-hidden">Search characters</span>
+            <input type="search" data-neoterra-grid-search value="${escapeHtml(filter.query)}"
+                placeholder="Search by name, alias or form" autocomplete="off" spellcheck="false">
+        </label>
+        ${groupChips || sideChips ? `
+        <div class="neoterra-identity-chips">
+            ${groupChips ? `<div class="neoterra-identity-chip-group" role="group" aria-label="Show">${groupChips}</div>` : ''}
+            ${sideChips ? `<div class="neoterra-identity-chip-group" role="group" aria-label="Side">${sideChips}</div>` : ''}
+        </div>` : ''}
+        <p class="neoterra-hint neoterra-identity-count" data-neoterra-grid-count aria-live="polite">${escapeHtml(describeIdentityCount(result))}</p>
+    </div>`;
+}
+
+function renderGuestWarning(guestWarning, acknowledged) {
+    if (!guestWarning) {
+        return '';
+    }
+    return `
+        <section class="neoterra-guest-warning" data-neoterra-guest-warning role="alert">
+            <h5>Non-canon guest: ${escapeHtml(guestWarning.displayName)}</h5>
+            <p>${escapeHtml(guestWarning.eraMismatch ?? 'This character belongs to another season.')}</p>
+            <p>${escapeHtml(guestWarning.canonBeatPolicy)}</p>
+            <label class="neoterra-field neoterra-guest-ack">
+                <input type="checkbox" data-neoterra-guest-ack ${acknowledged ? 'checked' : ''}>
+                <span>${escapeHtml(guestWarning.acknowledgment)}</span>
+            </label>
+        </section>`;
+}
+
+/** Sticky footer: who you are playing, the guest warning, and Begin. */
+export function renderIdentityFooter({ selected, guestWarning = null, acknowledged = false }) {
+    const name = selected?.identity === 'canon'
+        ? (selected.displayName ?? selected.characterId)
+        : 'a custom persona';
+    const blocked = selected?.guest === true && !acknowledged;
+    return `
+        ${renderGuestWarning(guestWarning, acknowledged)}
+        <div class="neoterra-identity-footer-row">
+            <p class="neoterra-identity-selected" data-neoterra-identity-selected>
+                <span>Playing as</span> <strong>${escapeHtml(name)}</strong>
+                ${blocked ? '<span class="neoterra-hint">Tick the guest notice to begin.</span>' : ''}
+            </p>
+            <div class="neoterra-season-actions">
+                <button type="button" class="menu_button neoterra-cancel" data-neoterra-identity-cancel>Cancel</button>
+                <button type="submit" class="menu_button neoterra-primary" data-neoterra-identity-confirm
+                    ${blocked ? 'disabled' : ''}>Begin season</button>
+            </div>
+        </div>`;
+}
+
+/** A canon selection gets the matching card instruction (text only). */
+export function renderPlayerCardHint(entry, selected) {
+    // There is no world yet, so this is text only: the download/copy actions
+    // live in the Codex.
+    if (selected?.identity !== 'canon' || selected?.guest === true) {
+        return '';
+    }
+    const instruction = buildPlayerCardInstruction({
+        displayName: selected.displayName,
+        seasonTitle: entry.title,
+        locationName: null,
+    });
+    return `
+        <div class="neoterra-identity-card-hint" data-neoterra-identity-card-hint>
+            <p data-neoterra-player-card-instruction>${escapeHtml(instruction)}</p>
+            <button type="button" class="menu_button" data-neoterra-copy-player-card-instruction>Copy</button>
+        </div>`;
 }
 
 export function renderIdentityStep({
@@ -153,44 +241,21 @@ export function renderIdentityStep({
     guestWarning = null,
     acknowledged = false,
     selectedCharacterId = null,
+    registry = null,
+    filter = null,
 }) {
     const options = choices.options ?? [];
-    const custom = options.filter((option) => option.identity === 'custom');
-    const canon = options.filter((option) => option.identity === 'canon' && !option.guest);
-    const guests = options.filter((option) => option.guest === true);
     const selected = selectedCharacterId
         ? options.find((option) => (option.characterId ?? null) === (selectedCharacterId === 'custom' ? null : selectedCharacterId)) ?? null
         : options.find((option) => option.isDefault) ?? null;
-    const markChecked = (option) => ({ ...option, isDefault: option === selected });
-    const checkedOption = selected;
-    const warning = guestWarning
-        ? `
-        <section class="neoterra-guest-warning" data-neoterra-guest-warning role="alert">
-            <h5>Non-canon guest: ${escapeHtml(guestWarning.displayName)}</h5>
-            <p>${escapeHtml(guestWarning.eraMismatch ?? 'This character belongs to another season.')}</p>
-            <p>${escapeHtml(guestWarning.canonBeatPolicy)}</p>
-            <label class="neoterra-field neoterra-guest-ack">
-                <input type="checkbox" data-neoterra-guest-ack ${acknowledged ? 'checked' : ''}>
-                <span>${escapeHtml(guestWarning.acknowledgment)}</span>
-            </label>
-        </section>`
-        : '';
-    // A canon selection gets the matching card instruction. There is no world
-    // yet, so this is text only: the download/copy actions live in the Codex.
-    const playerCardHint = checkedOption?.identity === 'canon' && checkedOption?.guest !== true
-        ? (() => {
-            const instruction = buildPlayerCardInstruction({
-                displayName: checkedOption.displayName,
-                seasonTitle: entry.title,
-                locationName: null,
-            });
-            return `
-        <div class="neoterra-identity-card-hint" data-neoterra-identity-card-hint>
-            <p data-neoterra-player-card-instruction>${escapeHtml(instruction)}</p>
-            <button type="button" class="menu_button" data-neoterra-copy-player-card-instruction>Copy</button>
-        </div>`;
-        })()
-        : '';
+    const tiles = buildIdentityTiles(options, registry);
+    const normalizedFilter = normalizeIdentityFilter(filter ?? {});
+    const result = filterIdentityTiles(tiles, normalizedFilter);
+    const tileHtml = options.map((option, index) => tileMarkup(tiles[index], option, {
+        selected: option === selected,
+        visible: result.visibleKeys.has(tiles[index].key),
+    })).join('');
+    const customSelected = selected?.identity === 'custom';
 
     return `
     <section class="neoterra-season-identity" data-neoterra-identity-step
@@ -200,42 +265,27 @@ export function renderIdentityStep({
         <p class="neoterra-season-era">${escapeHtml(entry.era)} · ${escapeHtml(entry.playerRoleLabel)}</p>
         ${error ? `<p class="neoterra-error" role="alert">${escapeHtml(error)}</p>` : ''}
         <form data-neoterra-identity-form>
-            <fieldset class="neoterra-identity-options">
+            ${renderIdentityToolbar(tiles, normalizedFilter, result)}
+            <fieldset class="neoterra-identity-options neoterra-identity-grid" data-neoterra-identity-grid>
                 <legend class="neoterra-visually-hidden">Player identity</legend>
-                ${custom.map((option) => identityOptionMarkup(markChecked(option))).join('')}
+                ${tileHtml}
             </fieldset>
-            ${canon.length > 0 ? `
-            <section class="neoterra-identity-group" data-neoterra-identity-group="roster">
-                <h5>Canon roster</h5>
-                <fieldset class="neoterra-identity-options">
-                    <legend class="neoterra-visually-hidden">Canon roster</legend>
-                    ${canon.map((option) => identityOptionMarkup(markChecked(option))).join('')}
-                </fieldset>
-            </section>` : ''}
-            ${guests.length > 0 ? `
-            <section class="neoterra-identity-group" data-neoterra-identity-group="guests">
-                <h5>Other seasons <span class="neoterra-hint">(guests — warning required)</span></h5>
-                <fieldset class="neoterra-identity-options">
-                    <legend class="neoterra-visually-hidden">Other seasons</legend>
-                    ${guests.map((option) => identityOptionMarkup(markChecked(option))).join('')}
-                </fieldset>
-            </section>` : ''}
-            ${warning}
-            <label class="neoterra-field">
-                <span>Display name (custom persona)</span>
-                <input type="text" data-neoterra-persona-name placeholder="The Player">
-            </label>
-            <label class="neoterra-field">
-                <span>Persona notes (optional)</span>
-                <textarea rows="2" data-neoterra-persona-notes placeholder="Who are you in Neo Terra?"></textarea>
-            </label>
-            <div class="neoterra-season-actions">
-                <button type="button" class="menu_button neoterra-cancel" data-neoterra-identity-cancel>Cancel</button>
-                <button type="submit" class="menu_button neoterra-primary" data-neoterra-identity-confirm
-                    ${checkedOption?.guest && !acknowledged ? 'disabled' : ''}>Begin season</button>
+            <p class="neoterra-empty" data-neoterra-grid-empty${result.shown === 0 && result.total > 0 ? '' : ' hidden'}>No character matches. Clear the search or a filter chip.</p>
+            <div class="neoterra-identity-persona" data-neoterra-persona-fields${customSelected ? '' : ' hidden'}>
+                <label class="neoterra-field">
+                    <span>Display name (custom persona)</span>
+                    <input type="text" data-neoterra-persona-name placeholder="The Player">
+                </label>
+                <label class="neoterra-field">
+                    <span>Persona notes (optional)</span>
+                    <textarea rows="2" data-neoterra-persona-notes placeholder="Who are you in Neo Terra?"></textarea>
+                </label>
+            </div>
+            <div class="neoterra-identity-hint-host" data-neoterra-identity-hint-host>${renderPlayerCardHint(entry, selected)}</div>
+            <div class="neoterra-identity-footer" data-neoterra-identity-footer>
+                ${renderIdentityFooter({ selected, guestWarning, acknowledged })}
             </div>
         </form>
-        ${playerCardHint}
     </section>`;
 }
 
@@ -347,6 +397,8 @@ export function renderSeasonMenuMarkup(entries, options = {}) {
         guestWarning = null,
         guestAcknowledged = false,
         selectedCharacterId = null,
+        registry = null,
+        identityFilter = null,
     } = options;
 
     if (view === VIEW.IDENTITY && selectedEntry && identityChoices) {
@@ -357,6 +409,8 @@ export function renderSeasonMenuMarkup(entries, options = {}) {
             guestWarning,
             acknowledged: guestAcknowledged,
             selectedCharacterId,
+            registry,
+            filter: identityFilter,
         });
     }
     if (view === VIEW.CONFIRM && selectedEntry && identity) {
@@ -369,18 +423,22 @@ export function renderSeasonMenuMarkup(entries, options = {}) {
         ${renderSetupStrip(setup)}
         <div class="neoterra-season-toolbar">
             <label class="neoterra-field neoterra-character-first">
-                <span>Character-first</span>
+                <span>Find a season by character</span>
                 <input type="search" data-neoterra-character-filter
                     value="${escapeHtml(characterFilter)}"
-                    placeholder="Filter seasons by character id">
+                    placeholder="Find a season by character (name or alias)"
+                    title="Type a character name or alias to see the seasons where they are on the roster. Sandbox always stays available."
+                    autocomplete="off">
             </label>
             <button type="button" class="menu_button" data-neoterra-season-refresh>Refresh</button>
         </div>
-        <div class="neoterra-season-presets" role="group" aria-label="Recommended presets">
-            <span class="neoterra-season-presets-label">Recommended</span>
+        <div class="neoterra-season-presets" role="group" aria-label="Play style presets"
+            aria-describedby="neoterra-preset-help">
+            <span class="neoterra-season-presets-label">Play style</span>
             ${UI_PRESETS.map((preset) => `
             <button type="button" class="neoterra-preset-button" data-neoterra-preset="${escapeHtml(preset.id)}"
                 title="${escapeHtml(preset.description)}">${escapeHtml(preset.label)}</button>`).join('')}
+            <p class="neoterra-hint neoterra-season-presets-help" id="neoterra-preset-help">${UI_PRESETS.map((preset) => `<span><strong>${escapeHtml(preset.label)}</strong>: ${escapeHtml(preset.description)}</span>`).join(' ')}</p>
         </div>
         ${error ? `<p class="neoterra-error" role="alert">${escapeHtml(error)}</p>` : ''}
         ${loading ? '<p class="neoterra-loading">Loading seasons…</p>' : ''}
@@ -437,6 +495,7 @@ export async function mountSeasonMenu(options = {}) {
         guestWarning: null,
         guestAcknowledged: false,
         selectedCharacterId: null,
+        identityFilter: { query: '', group: 'all', side: 'all' },
         setupNotice: typeof options.notice === 'string' && options.notice.length > 0
             ? options.notice
             : null,
@@ -464,7 +523,15 @@ export async function mountSeasonMenu(options = {}) {
                 seasons: state.seasons,
             })
             : state.entries;
+        // A repaint replaces the inputs; keep the caret in a search box the
+        // player is typing into.
+        const active = typeof document === 'undefined' ? null : document.activeElement;
+        const refocus = active && root.contains(active) && active.matches?.('[data-neoterra-character-filter]')
+            ? { selector: '[data-neoterra-character-filter]', caret: active.selectionStart }
+            : null;
         root.innerHTML = renderSeasonMenuMarkup(entries, {
+            registry: state.registry,
+            identityFilter: state.identityFilter,
             view: state.view,
             selectedEntry: state.selectedEntry,
             identityChoices: state.identityChoices,
@@ -490,6 +557,90 @@ export async function mountSeasonMenu(options = {}) {
                 })()
                 : null,
         });
+        if (refocus) {
+            const input = root.querySelector(refocus.selector);
+            if (input) {
+                input.focus();
+                const caret = refocus.caret ?? input.value.length;
+                input.setSelectionRange?.(caret, caret);
+            }
+        }
+    };
+
+    /** Visible tiles for the current identity options. */
+    const identityTiles = () => buildIdentityTiles(state.identityChoices?.options ?? [], state.registry);
+
+    /** Apply search + chips to the rendered grid without repainting it. */
+    const applyIdentityFilter = () => {
+        const tiles = identityTiles();
+        const filter = normalizeIdentityFilter(state.identityFilter);
+        const result = filterIdentityTiles(tiles, filter);
+        for (const tile of root.querySelectorAll('[data-identity-key]')) {
+            tile.hidden = !result.visibleKeys.has(tile.dataset.identityKey);
+        }
+        for (const chip of root.querySelectorAll('[data-neoterra-grid-group]')) {
+            chip.setAttribute('aria-pressed', chip.dataset.neoterraGridGroup === filter.group ? 'true' : 'false');
+        }
+        for (const chip of root.querySelectorAll('[data-neoterra-grid-side]')) {
+            chip.setAttribute('aria-pressed', chip.dataset.neoterraGridSide === filter.side ? 'true' : 'false');
+        }
+        const count = root.querySelector('[data-neoterra-grid-count]');
+        if (count) {
+            count.textContent = describeIdentityCount(result);
+        }
+        const empty = root.querySelector('[data-neoterra-grid-empty]');
+        if (empty) {
+            empty.hidden = !(result.shown === 0 && result.total > 0);
+        }
+    };
+
+    /**
+     * Refresh the parts of the identity step that depend on the selection (the
+     * footer, the card hint, the persona fields, the tile highlight) in place,
+     * so the grid keeps its scroll position and focus.
+     */
+    const syncIdentitySelection = ({ refocusAck = false } = {}) => {
+        const options = state.identityChoices?.options ?? [];
+        const key = state.selectedCharacterId;
+        const selected = key
+            ? options.find((option) => (option.characterId ?? null) === (key === 'custom' ? null : key)) ?? null
+            : options.find((option) => option.isDefault) ?? null;
+        for (const tile of root.querySelectorAll('[data-identity-key]')) {
+            const input = tile.querySelector('input[type="radio"]');
+            tile.classList.toggle('is-selected', input?.checked === true);
+        }
+        const footer = root.querySelector('[data-neoterra-identity-footer]');
+        if (footer) {
+            footer.innerHTML = renderIdentityFooter({
+                selected,
+                guestWarning: state.guestWarning,
+                acknowledged: state.guestAcknowledged,
+            });
+        }
+        const hint = root.querySelector('[data-neoterra-identity-hint-host]');
+        if (hint && state.selectedEntry) {
+            hint.innerHTML = renderPlayerCardHint(state.selectedEntry, selected);
+        }
+        const persona = root.querySelector('[data-neoterra-persona-fields]');
+        if (persona) {
+            persona.hidden = selected?.identity !== 'custom';
+        }
+        if (refocusAck) {
+            root.querySelector('[data-neoterra-guest-ack]')?.focus();
+        }
+    };
+
+    /** Select a tile by key (used by Enter in the search box). */
+    const selectTile = (key) => {
+        const radio = [...root.querySelectorAll('[data-identity-key]')]
+            .find((tile) => tile.dataset.identityKey === key)
+            ?.querySelector('input[type="radio"]');
+        if (!radio) {
+            return;
+        }
+        radio.checked = true;
+        radio.dispatchEvent(new Event('change', { bubbles: true }));
+        radio.focus();
     };
 
     const load = async () => {
@@ -664,16 +815,33 @@ export async function mountSeasonMenu(options = {}) {
                         allowGuests: (state.getContext?.() ?? state.ctx)?.extensionSettings?.neoterra?.identity?.allowGuests === true,
                     },
                 ),
-                state.characterFilter,
+                resolveCharacterQuery(state.registry, state.characterFilter).focusId ?? '',
             );
-            if (state.identityChoices.focusedCharacterId) {
-                state.characterFilter = state.identityChoices.focusedCharacterId;
-            }
+            state.identityFilter = { query: '', group: 'all', side: 'all' };
+            state.selectedCharacterId = null;
             state.guestWarning = null;
             state.guestAcknowledged = false;
             state.view = VIEW.IDENTITY;
             state.error = null;
             paint();
+            return;
+        }
+        const groupChip = target.closest?.('[data-neoterra-grid-group]');
+        if (groupChip) {
+            state.identityFilter = {
+                ...state.identityFilter,
+                group: groupChip.dataset.neoterraGridGroup,
+            };
+            applyIdentityFilter();
+            return;
+        }
+        const sideChip = target.closest?.('[data-neoterra-grid-side]');
+        if (sideChip) {
+            state.identityFilter = {
+                ...state.identityFilter,
+                side: sideChip.dataset.neoterraGridSide,
+            };
+            applyIdentityFilter();
             return;
         }
         if (target.closest?.('[data-neoterra-identity-back]')
@@ -712,6 +880,12 @@ export async function mountSeasonMenu(options = {}) {
     }, { signal: controller.signal });
 
     root.addEventListener('input', (event) => {
+        const gridSearch = event.target.closest?.('[data-neoterra-grid-search]');
+        if (gridSearch) {
+            state.identityFilter = { ...state.identityFilter, query: gridSearch.value };
+            applyIdentityFilter();
+            return;
+        }
         const filter = event.target.closest?.('[data-neoterra-character-filter]');
         if (!filter) {
             return;
@@ -720,10 +894,24 @@ export async function mountSeasonMenu(options = {}) {
         paint();
     }, { signal: controller.signal });
 
+    root.addEventListener('keydown', (event) => {
+        // Enter in the search box picks the first match instead of submitting
+        // the form (which would begin the season).
+        if (event.key !== 'Enter' || !event.target.matches?.('[data-neoterra-grid-search]')) {
+            return;
+        }
+        event.preventDefault();
+        const { visibleKeys } = filterIdentityTiles(identityTiles(), state.identityFilter);
+        const first = identityTiles().find((tile) => !tile.custom && visibleKeys.has(tile.key));
+        if (first) {
+            selectTile(first.key);
+        }
+    }, { signal: controller.signal });
+
     root.addEventListener('change', (event) => {
         if (event.target.matches?.('[data-neoterra-guest-ack]')) {
             state.guestAcknowledged = event.target.checked === true;
-            paint();
+            syncIdentitySelection({ refocusAck: true });
             return;
         }
         const radio = event.target.closest?.('[data-neoterra-identity]');
@@ -743,7 +931,7 @@ export async function mountSeasonMenu(options = {}) {
         if (!guest) {
             state.guestAcknowledged = false;
         }
-        paint();
+        syncIdentitySelection();
     }, { signal: controller.signal });
 
     await load();
