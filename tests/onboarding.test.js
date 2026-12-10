@@ -55,10 +55,11 @@ test('palette filtering ranks label prefixes and includes gameplay actions', () 
     assert.equal(filterPaletteActions('zzz').length, 0);
 
     const ids = PALETTE_ACTIONS.map((action) => action.id);
-    for (const expected of ['travel', 'cast', 'player', 'journal', 'rest', 'patrol', 'newspaper', 'new-timeline']) {
+    for (const expected of ['travel', 'cast', 'player', 'journal', 'rest', 'patrol', 'newspaper', 'new-timeline', 'settings']) {
         assert.equal(ids.includes(expected), true);
     }
-    for (const forbidden of ['settings', 'export', 'import', 'agents', 'diagnostics']) {
+    // Settings opens its window; individual settings actions stay out.
+    for (const forbidden of ['export', 'import', 'agents', 'diagnostics']) {
         assert.equal(ids.includes(forbidden), false);
     }
 });

@@ -19,6 +19,7 @@ export const PALETTE_ACTIONS = Object.freeze([
     { id: 'work', label: 'Work', words: 'downtime shift job civilian', command: '/neoterra downtime work' },
     { id: 'newspaper', label: 'Newspaper', words: 'news paper headlines', command: '/neoterra newspaper' },
     { id: 'new-timeline', label: 'New timeline', words: 'new chat restart season', command: '/neoterra new-timeline' },
+    { id: 'settings', label: 'Settings', words: 'settings options agents connections profiles config', command: null },
 ]);
 
 export function escapePaletteHtml(value) {

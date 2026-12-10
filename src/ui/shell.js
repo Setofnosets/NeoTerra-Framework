@@ -1089,6 +1089,10 @@ function handlePaletteAction(action) {
         void startNewTimeline();
         return;
     }
+    if (action.id === 'settings') {
+        openSettingsPanel();
+        return;
+    }
     if (action.command) {
         closeShell();
         sendChoiceText(action.command);
@@ -3946,26 +3950,18 @@ function unsubscribeSceneRendering() {
  * A missing host is reported inside the still-open tab; a late failure
  * re-opens the shell so the status stays visible.
  */
-function openSettingsPanel() {
+function openSettingsPanel(tab = null) {
     const live = refreshContext();
-    const drawerPresent = Boolean(document.getElementById('rm_extensions_block'));
-    const panelPresent = Boolean(document.getElementById(UI_IDS.SETTINGS_PANEL));
-    if (!drawerPresent || !panelPresent) {
-        failSettingsReveal({ drawerPresent, panelPresent });
+    const result = revealSettingsPanel({ ctx: live, tab });
+    if (!result.ok) {
+        failSettingsReveal();
         return;
     }
     closeShell();
-    const result = revealSettingsPanel({ ctx: live });
-    if (!result.ok) {
-        openShell('settings');
-        failSettingsReveal({ drawerPresent, panelPresent });
-        return;
-    }
-    globalThis.toastr?.info?.('Neo Terra settings are open in the Extensions drawer.');
 }
 
-function failSettingsReveal({ drawerPresent, panelPresent }) {
-    const reason = describeMissingSettingsHost({ drawerPresent, panelPresent });
+function failSettingsReveal() {
+    const reason = describeMissingSettingsHost();
     logger.warn(reason);
     setSettingsStatus(reason, 'error');
 }
