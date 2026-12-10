@@ -1035,6 +1035,7 @@ export async function runTurnPipeline({
     tickTurns = 1,
     elapsedMinutes = undefined,
     worldTick = null,
+    dawn = null,
     onStage = null,
     defer = null,
     log = null,
@@ -1172,6 +1173,9 @@ export async function runTurnPipeline({
     // automatic turn uses the clock-aware payload; an explicit multi-turn tick
     // keeps its exact length.
     let ticked = false;
+    // The world as it was before this turn's tick: the dawn flow counts the
+    // dawns the clock crossed against it.
+    const beforeClock = store.get();
     if (Number.isFinite(tickTurns) && tickTurns > 0) {
         emitStage('clock', 'start', { turns: tickTurns });
         try {
@@ -1226,6 +1230,24 @@ export async function runTurnPipeline({
                 error: error?.message ?? String(error),
             });
             emitStage('world-tick', 'failed', { error: error?.message ?? String(error) });
+        }
+    }
+
+    // Stage 1.6: the villain strategy layer. At each dawn the clock crossed,
+    // the player's converts carry out their orders; the results (and the
+    // Resistance's new stages) land in this same turn's changes.
+    let dawnReport = { ran: false, reason: 'absent' };
+    if (typeof dawn?.run === 'function') {
+        emitStage('dawn', 'start');
+        try {
+            const report = await dawn.run({ before: beforeClock });
+            dawnReport = isObject(report) ? report : { ran: false, reason: 'invalid-report' };
+            emitStage('dawn', 'done', { ran: dawnReport.ran === true });
+        } catch (error) {
+            dawnReport = { ran: false, reason: 'failed', error: error?.message ?? String(error) };
+            logWarning(log, 'Dawn orders failed; the turn stands', error);
+            errors.push({ stage: 'dawn', error: error?.message ?? String(error) });
+            emitStage('dawn', 'failed', { error: error?.message ?? String(error) });
         }
     }
 
@@ -1466,6 +1488,7 @@ export async function runTurnPipeline({
         turn,
         clock,
         worldTick: worldTickReport,
+        dawn: dawnReport,
         pacing: pacingReport,
         tracker: trackerReport,
         storyline,

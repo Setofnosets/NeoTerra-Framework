@@ -691,6 +691,10 @@ export function describeOp(op, state) {
             return player ? `You fall under ${name}` : `${nameOf(state, op.characterId)} is converted by ${name}`;
         }
         case 'faction':
+            if (op.characterId && op.allegiance) {
+                // An order's Intimidate result: a character turning toward the player's side.
+                return `${nameOf(state, op.characterId)} turns toward ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}`;
+            }
             return op.allegiance
                 ? `You side with ${state?.factions?.[op.factionId]?.name ?? op.factionId}`
                 : `${state?.factions?.[op.factionId]?.name ?? op.factionId} ${op.influenceDelta > 0 ? 'gains' : 'loses'} ground`;
@@ -1025,7 +1029,16 @@ function opEffect(op, state, context = {}) {
                 const current = Number(state?.factions?.[op.factionId]?.influence ?? 50);
                 events.push({ type: 'SET_FACTION_INFLUENCE', factionId: op.factionId, influence: Math.max(0, Math.min(100, current + op.influenceDelta)) });
             }
-            if (op.allegiance) {
+            if (op.allegiance && op.characterId && state?.characters?.[op.characterId]) {
+                // Engine-made (an Intimidate order): the character, not the player, changes sides.
+                events.push({
+                    type: 'SET_CHARACTER_FIELDS',
+                    characterId: op.characterId,
+                    allegiance: op.allegiance,
+                    ...(typeof op.side === 'string' ? { side: op.side } : {}),
+                });
+                events.push({ type: 'ADD_EVENT', summary: `${nameOf(state, op.characterId)} turned toward ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
+            } else if (op.allegiance) {
                 events.push({ type: 'SET_PLAYER_FIELDS', allegiance: op.allegiance });
                 events.push({ type: 'ADD_EVENT', summary: `You sided with ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
             }
