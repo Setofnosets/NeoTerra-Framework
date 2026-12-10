@@ -37,12 +37,49 @@ The shared shapes live in [`src/core/phase5-contract.js`](../src/core/phase5-con
 | Step | Wave | What | Files | Status |
 |---|---|---|---|---|
 | 0 | — | Shared contract and this plan | `src/core/phase5-contract.js`, `docs/phase-5-plan.md` | Done |
-| 1 | 1 | Method data (held for the user's review) and data fixes | `data/corruption/methods.json`, `src/data/methods.js`, `tools/build-data.mjs`, `data/factions.json`, `data/seasons/s4.json`, `data/form-rules.json`, `docs/adding-a-corruption-method.md` | |
-| 2 | 1 | Conversion and cures for characters | `src/agents/tracker-ops.js` (fate), `src/data/knights.js`, `src/agents/knight-forms.js`, `src/agents/form-architect.js`, `src/flows/world-tick.js`, `src/state/world-state.js` (conversion), `src/state/migrations.js`, new `src/flows/corruption.js` | |
-| 3 | 1 | The player's corruption, bad ends and Ascension | `src/state/reducer.js`, `src/combat/combat-state.js`, `src/flows/action-check.js`, `src/agents/bad-end.js`, `src/flows/bad-end.js`, `src/context/descriptors.js`, `src/ui/resource-labels.js`, `src/ui/player-panel.js` | |
-| 4 | 1 | Relationship stages, affection, thresholds, scene offers, content tone | `src/state/*` (affection), `src/agents/tracker-ops.js` (relationship op), `src/agents/state-tracker.js`, new `src/flows/thresholds.js`, new `src/agents/scene-offer.js`, `src/core/defaults.js`, `src/ui/settings.js`, `src/context/renderer.js`, Cast tab | |
-| 5 | 1 | Leads: new fields, map markers, Follow, rewards | `src/agents/tracker-ops.js` (lead op), `src/ui/journal.js`, `src/ui/map-panel.js`, `src/ui/leaflet-adapter.js`, `src/ui/shell.js` | |
-| 6 | 2 | Villain strategy: orders, dawn, Dawn Report, Resistance leads | new `src/flows/orders.js`, `src/data/domain.js`, `src/ui/sensorium.js`, `src/agents/adjudicator.js`, `src/ui/shell.js` | |
-| 7 | 2 | Downtime tied to the story | `src/flows/downtime.js`, `src/ui/hud.js`, `src/ui/shell.js` | |
-| 8 | 2 | Methods added in play: draft agent, Codex editor, export | new `src/agents/method-drafter.js`, `src/ui/codex.js`, `src/ui/shell.js` | |
-| 9 | — | Live check, smoke run, docs | main session | |
+| 1 | 1 | Method data (held for the user's review) and data fixes | `data/corruption/methods.json`, `src/data/methods.js`, `tools/build-data.mjs`, `data/factions.json`, `data/seasons/s4.json`, `data/form-rules.json`, `docs/adding-a-corruption-method.md` || Done |
+| 2 | 1 | Conversion and cures for characters | `src/agents/tracker-ops.js` (fate), `src/data/knights.js`, `src/agents/knight-forms.js`, `src/agents/form-architect.js`, `src/flows/world-tick.js`, `src/state/world-state.js` (conversion), `src/state/migrations.js`, new `src/flows/corruption.js` || Done |
+| 3 | 1 | The player's corruption, bad ends and Ascension | `src/state/reducer.js`, `src/combat/combat-state.js`, `src/flows/action-check.js`, `src/agents/bad-end.js`, `src/flows/bad-end.js`, `src/context/descriptors.js`, `src/ui/resource-labels.js`, `src/ui/player-panel.js` || Done |
+| 4 | 1 | Relationship stages, affection, thresholds, scene offers, content tone | `src/state/*` (affection), `src/agents/tracker-ops.js` (relationship op), `src/agents/state-tracker.js`, new `src/flows/thresholds.js`, new `src/agents/scene-offer.js`, `src/core/defaults.js`, `src/ui/settings.js`, `src/context/renderer.js`, Cast tab || Done |
+| 5 | 1 | Leads: new fields, map markers, Follow, rewards | `src/agents/tracker-ops.js` (lead op), `src/ui/journal.js`, `src/ui/map-panel.js`, `src/ui/leaflet-adapter.js`, `src/ui/shell.js` || Done |
+| 6 | 2 | Villain strategy: orders, dawn, Dawn Report, Resistance leads | new `src/flows/orders.js`, `src/data/domain.js`, `src/ui/sensorium.js`, `src/agents/adjudicator.js`, `src/ui/shell.js` || Done |
+| 7 | 2 | Downtime tied to the story | `src/flows/downtime.js`, `src/ui/hud.js`, `src/ui/shell.js` || Done |
+| 8 | 2 | Methods added in play: draft agent, Codex editor, export | new `src/agents/method-drafter.js`, `src/ui/codex.js`, `src/ui/shell.js` || Done |
+| 9 | — | Live check, smoke run, docs | main session | Done |
+
+## Live check (2026-12-10)
+
+Checked live in SillyTavern on the S1 Vaiva chat (restored afterwards):
+
+- Downtime: Investigate (picker, two sessions, the lead resolves), Socialize
+  (picker of characters present), Patrol (Neon Docks contested to
+  patrolled); each posts its line and the narrator plays it.
+- Method drafting: a drafted method reaches the confirm bar; Set aside marks
+  the character checked. Helpers of a shipped method are no longer drafted.
+- Codex methods: the shipped method is read-only with Copy as JSON; the
+  editor validates, saves a player-owned method, and Copy as JSON gives the
+  shipped shape.
+- Conversion: the tracker proposed a conversion by the player's method on
+  the swipe (not on the first reply); Keep moved the character to their
+  existing corrupted card on the player's side.
+- Strategy layer in a hero season: the Domain tab appears; a Scout order
+  resolved at dawn into a lead with a weakness reward; a swipe of the reply
+  that crossed dawn kept the result, deleting it undid it, the narrator line
+  showed once.
+- Leads: the new lead's map marker, popup and Follow (travel, line, arrival).
+- 375 px: the Domain tab, the method form and the downtime picker.
+- Content tone setting present (Suggestive by default).
+
+Fixed during the check: a stylesheet brace left open by a merge (all phase 5
+styles were dropped), the picker layout, invisible Follow buttons, helpers
+being drafted methods, a doubled question in the method summary, and old NPC
+corruption numbers in the court card.
+
+The smoke run passes (dialogue, travel, swipe, edit, delete; no encounter in
+the scene, so that step was skipped).
+
+Unit tests only, not live: villain-season labels (Prowl, Keep up
+appearances) and Ascension; Hunt, Guard, Intimidate and failed orders;
+Resistance stage leads; threshold scene offers; capture to conversion offer;
+cures (including the affection thaw and the return to the own card); bad
+ends and Continue as your converted self; Work side-beat progress.
