@@ -426,7 +426,7 @@ test('the state tracker suppresses engine-owned resources during combat only', (
 
     const prompt = buildStateTrackerPrompt({ state: combatState });
     assert.match(prompt, /## Combat/);
-    assert.match(prompt, /resolver owns stamina/);
+    assert.match(prompt, /action checks own stamina/);
 
     const calm = makeStore();
     const normal = normalizeStateTrackerResult({
