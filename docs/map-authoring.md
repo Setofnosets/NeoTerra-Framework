@@ -177,6 +177,29 @@ the panel never closes the shell.
   legend is not part of Milestone 1. The Map keeps the existing faction layer
   and per-district editor until the HUD/window pass revisits the overlay.
 
+### Player map vs developer map
+
+- **Names.** Every label, tooltip, popup and sidebar heading shows a display
+  name: an authored name, else the humanized authoring id (`ResidentialDistrictD`
+  becomes "Residential District D"; see `humanizeMapId`). Faction and district
+  rows use the faction/district names, never their ids.
+- **Label tiers.** At the default fit the map shows one label per *district*
+  (`viewModel.districts`, anchored on the district's largest land region).
+  Region names appear from zoom 0.25, location names from zoom -0.5
+  (`labelTiersForZoom`). Hover tooltips still name everything.
+- **You are here.** A pulsing ring (`neoterra-map-here`) follows
+  `scene.locationId` on every `MAP_UPDATED`.
+- **Popup.** Clicking a named location opens a popup with its name, district,
+  faction, status, the route the travel flow would take (time in turns, bridges,
+  risk from the destination/bridge status), and a Travel button that runs the
+  same path as the sidebar. The route is also drawn on the map. Nothing in
+  `src/ui/map-popup.js` changes a travel rule; it only reads
+  `buildTravelGraph`/`findTravelPath`.
+- **Developer mode.** `map.developerMode` (default `false`, Settings > Map) gates
+  the override editor, Export/Import, Reset fog, "Add virtual node", the feature
+  type row and the feature counts. `map.editorEnabled` still switches the editor
+  off inside developer mode.
+
 The toolbar **×** (`data-neoterra-map-close`) sends `CLOSE` to the map state
 machine and invokes the host's `onClose` callback, which closes the shell.
 Before this, the X only reached the panel's internal `closed` state and hid

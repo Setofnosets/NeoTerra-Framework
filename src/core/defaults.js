@@ -398,6 +398,9 @@ export const DEFAULT_SETTINGS = freezeDeep({
         maxHeadlines: 5,
         // Override editor (never touches the SVGs).
         editorEnabled: true,
+        // Developer mode: the override editor, Export/Import, Reset fog, "Add
+        // virtual node", raw ids and feature counts. Off for players.
+        developerMode: false,
     },
 
     // Gameplay UI surfaces. Settings, export/import, and agent configuration are

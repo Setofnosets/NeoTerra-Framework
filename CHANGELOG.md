@@ -6,6 +6,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Map: readable names everywhere (districts, bridges, locations, factions), one
+  label per district at the default zoom, a "You are here" ring, a location
+  popup with route, time cost and a Travel button, and the map editor behind the
+  new `map.developerMode` setting (off by default).
+
 ### Added
 
 - Season 4 cards Annabelle1, Broken Bunny, Lord Noah, and Phage & Jack are

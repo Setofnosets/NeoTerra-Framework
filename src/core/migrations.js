@@ -443,6 +443,7 @@ export function normalizeSettings(settings) {    const defaults = DEFAULT_SETTIN
                 integer: true,
             }),
             editorEnabled: asBoolean(settings.map?.editorEnabled, defaults.map.editorEnabled),
+            developerMode: asBoolean(settings.map?.developerMode, defaults.map.developerMode),
         },
         debug: asBoolean(settings.debug, defaults.debug),
     };
