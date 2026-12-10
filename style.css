@@ -3470,6 +3470,214 @@ body.neoterra-dialog-open {
     color: var(--nt-text);
 }
 
+/* Identity step: searchable portrait grid with a sticky Begin footer. */
+
+.neoterra-season-identity > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.neoterra-identity-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-identity-search {
+    margin: 0;
+}
+
+.neoterra-identity-search input {
+    width: 100%;
+}
+
+.neoterra-identity-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+}
+
+.neoterra-identity-chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.neoterra-identity-chip {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.72rem;
+    color: var(--nt-text-muted);
+    background: var(--nt-bg-elevated);
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.neoterra-identity-chip:hover,
+.neoterra-identity-chip:focus-visible {
+    color: var(--nt-accent);
+    border-color: var(--nt-border-strong);
+    outline: none;
+}
+
+.neoterra-identity-chip[aria-pressed='true'] {
+    color: var(--nt-text);
+    background: var(--nt-accent-soft);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-identity-chip-count {
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+}
+
+.neoterra-identity-count {
+    margin: 0;
+}
+
+.neoterra-identity-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+    gap: 0.5rem;
+    max-height: min(55dvh, 30rem);
+    overflow-y: auto;
+    padding: 0.25rem;
+    align-content: start;
+}
+
+.neoterra-identity-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.5rem 0.25rem 0.4rem;
+    text-align: center;
+}
+
+.neoterra-identity-option[hidden] {
+    display: none !important;
+}
+
+.neoterra-identity-tile .neoterra-identity-portrait {
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.neoterra-identity-tile .neoterra-identity-portrait .neoterra-avatar {
+    width: 3.25rem;
+    height: 3.25rem;
+}
+
+.neoterra-identity-tile .neoterra-identity-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    max-width: 100%;
+    font-size: 0.74rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-identity-tile .neoterra-identity-detail {
+    grid-column: auto;
+    font-size: 0.66rem;
+    text-transform: capitalize;
+}
+
+.neoterra-identity-tile.is-selected {
+    border-color: var(--nt-accent);
+    background: var(--nt-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--nt-accent);
+}
+
+.neoterra-identity-tile:has(input:focus-visible) {
+    box-shadow: var(--nt-focus-ring);
+}
+
+.neoterra-identity-flag {
+    padding: 0 0.35rem;
+    font-size: 0.6rem;
+    line-height: 1.3;
+    color: var(--nt-text-muted);
+    background: var(--nt-bg-hover);
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+}
+
+.neoterra-identity-flag.is-guest {
+    color: var(--nt-warning);
+    background: var(--nt-warning-soft);
+    border-color: var(--nt-warning);
+}
+
+.neoterra-identity-flag.is-default {
+    color: var(--nt-accent);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-identity-persona {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-identity-persona[hidden] {
+    display: none;
+}
+
+.neoterra-identity-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 0.6rem 0.75rem;
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    border: 1px solid var(--nt-border-strong);
+    border-radius: var(--nt-radius-md);
+}
+
+.neoterra-identity-footer [data-neoterra-guest-warning] {
+    margin: 0;
+    font-size: 0.78rem;
+}
+
+.neoterra-identity-footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+}
+
+.neoterra-identity-selected {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--nt-text-muted);
+}
+
+.neoterra-identity-selected strong {
+    color: var(--nt-text);
+    overflow-wrap: anywhere;
+}
+
+.neoterra-identity-footer .neoterra-season-actions {
+    margin-top: 0;
+}
+
 .neoterra-guest-warning {
     margin: 0.6rem 0;
     padding: 0.6rem 0.75rem;
