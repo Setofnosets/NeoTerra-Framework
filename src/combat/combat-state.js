@@ -331,20 +331,6 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
                         scene: { ...next.scene, combat: { ...next.scene.combat, ...structuredClone(patch) } },
                     };
                 }
-                if (fight.ended === true) {
-                    const combat = next.scene.combat;
-                    const actorId = defaultActorId(next);
-                    const opponents = (Array.isArray(combat.participants) ? combat.participants : [])
-                        .filter((id) => id !== actorId
-                            && (!isObject(combat.sides) || combat.sides[id] !== combat.sides[actorId]));
-                    const result = typeof fight.result === 'string' ? fight.result : 'defeat';
-                    next = finishCombat({ ...next }, {
-                        endReason: fight.endReason ?? 'ended',
-                        loserIds: result === 'victory' ? opponents : (result === 'defeat' ? [actorId] : []),
-                        extra: { result },
-                    });
-                    ended = true;
-                }
             } else if (fight.started === true && isObject(fight.start)) {
                 const opened = startInState(next, { ...fight.start, hold: combatAutoHoldFrom(getSettings), now });
                 if (!opened.ok) {
@@ -352,6 +338,22 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
                 }
                 next = opened.state;
                 started = true;
+            }
+            // A fight can end on the check that opened it (the player was
+            // already spent), so this runs after the start as well.
+            if (fight.ended === true && isObject(next.scene?.combat)) {
+                const combat = next.scene.combat;
+                const actorId = defaultActorId(next);
+                const opponents = (Array.isArray(combat.participants) ? combat.participants : [])
+                    .filter((id) => id !== actorId
+                        && (!isObject(combat.sides) || combat.sides[id] !== combat.sides[actorId]));
+                const result = typeof fight.result === 'string' ? fight.result : 'defeat';
+                next = finishCombat({ ...next }, {
+                    endReason: fight.endReason ?? 'ended',
+                    loserIds: result === 'victory' ? opponents : (result === 'defeat' ? [actorId] : []),
+                    extra: { result },
+                });
+                ended = true;
             }
             const validation = validateWorldState(next);
             if (!validation.ok) {

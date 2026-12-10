@@ -3672,12 +3672,12 @@ async function commitAttempt(chatId, { attempt, adjudication, push }) {
         await abandonSceneAction(refreshContext() ?? live);
         return { ok: false, error: error?.forPlayer ? error.message : 'The attempt could not be resolved.' };
     }
-    if (check.fight?.started) {
+    if (check.fight?.started && !check.fight?.ended) {
         await announceFightStart(runtime, refreshContext() ?? live);
     }
-    if (check.fight?.ended && fightEncounter) {
+    if (check.fight?.ended && (fightEncounter ?? encounter)) {
         // The fight is over: do not offer the same encounter again.
-        avoidEncounter(runtime.store, fightEncounter);
+        avoidEncounter(runtime.store, fightEncounter ?? encounter);
     }
     bus.emit(EVENTS.MAP_UPDATED, { reason: check.fight?.ended ? 'combat-end' : 'attempt' });
     await refreshInteractionUi(live);

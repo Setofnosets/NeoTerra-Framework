@@ -463,7 +463,7 @@ function consequenceEffect(consequence, { state, kind, adjudication, fight, ids,
         case 'standing':
             return {
                 kind: 'standing',
-                text: `${ids.map((id) => nameOf(state, id)).join(' and ')} think less of you`,
+                text: `${ids.map((id) => nameOf(state, id)).join(' and ')} ${ids.length === 1 ? 'thinks' : 'think'} less of you`,
                 events: standingShift(state, ids, -10, 10),
             };
         case 'time':
@@ -737,6 +737,12 @@ export function resolveCheck({
             fightWords.push(side === 'player'
                 ? `The player holds the initiative: ${sentence(opening.text)}`
                 : `They now have the upper hand: ${sentence(opening.text)}`);
+            // Spent before the first exchange: the fight opens and is lost.
+            if (resources.stamina <= 0) {
+                endReason = 'knocked-out';
+            } else if (resources.willpower <= 0) {
+                endReason = 'overwhelmed';
+            }
         }
     } else {
         // --- fight transition ----------------------------------------------
@@ -826,7 +832,9 @@ export function resolveCheck({
         cost,
         push: pushRecord,
         edges: edgesRecord,
-        fight: fight.active ? { round: combatPatch.round, endReason } : null,
+        fight: fight.active
+            ? { round: combatPatch.round, endReason }
+            : (startFight && endReason ? { round: 0, endReason } : null),
         powers: adj.powersUsed.slice(),
         item: adj.itemUsed,
         weakness: preview.factors.some((factor) => factor.name === 'a known weakness') ? adj.weaknessId : null,

@@ -473,6 +473,44 @@ test('an Engage opens the fight: success gives the player the edge, failure the 
     assert.equal(none.fight.started, false);
 });
 
+test('an Engage that drains the last stamina opens the fight and loses it at once', async () => {
+    const { createCombatFlow } = await import('../src/combat/combat-state.js');
+    const base = withEncounter(seeded());
+    const state = { ...base.state, player: { ...base.state.player, stamina: { ...base.state.player.stamina, current: 4 } } };
+    const attempt = { text: 'engage', source: 'chip', approach: 'engage' };
+    const check = resolveCheck({
+        state, encounter: base.encounter, attempt, adjudication: fallbackAdjudication(attempt), random: sequence(at(99), 0.1),
+    });
+    assert.equal(check.fight.started, true);
+    assert.equal(check.fight.ended, true);
+    assert.equal(check.fight.endReason, 'knocked-out');
+    assert.equal(check.fight.result, 'defeat');
+    assert.deepEqual(check.record.fight, { round: 0, endReason: 'knocked-out' });
+    assert.match(check.directive, /knocked out and has lost the fight/);
+
+    let current = state;
+    const store = { get: () => current, replace: (next) => { current = next; return next; } };
+    const applied = createCombatFlow({ store }).applyAttempt({ checkResult: check });
+    assert.equal(applied.ok, true, applied.message);
+    assert.equal(applied.started, true);
+    assert.equal(applied.ended, true);
+    assert.equal(current.scene.combat ?? null, null);
+    assert.equal(current.player.stamina.current, 0);
+});
+
+test('a standing cost names one person in the singular', () => {
+    const { state, encounter } = withEncounter(seeded(), 1);
+    const attempt = { text: 'engage', source: 'chip', approach: 'engage' };
+    for (let draw = 0; draw < 1; draw += 0.05) {
+        const check = resolveCheck({ state, encounter, attempt, adjudication: fallbackAdjudication(attempt), random: sequence(at(60), draw) });
+        if (check.record.cost?.kind === 'standing') {
+            assert.match(check.record.cost.text, / thinks less of you$/);
+            return;
+        }
+    }
+    assert.fail('no standing cost was drawn');
+});
+
 /* ------------------------------------------------------------------ */
 /* The directive                                                        */
 /* ------------------------------------------------------------------ */
