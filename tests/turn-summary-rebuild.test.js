@@ -171,7 +171,7 @@ test('a reply that changed nothing, or missing worlds, rebuild an empty summary'
 
 test('the shell rebuilds the summary after a rollback instead of clearing it', () => {
     const rollback = shellSource.slice(shellSource.indexOf('function handleWorldRollback'));
-    const body = rollback.slice(0, rollback.indexOf('\n}\n'));
+    const body = rollback.slice(0, rollback.search(/\r?\n}\r?\n/));
     assert.match(body, /turnSummary = rebuildTurnSummary\(live\)/);
     assert.doesNotMatch(body, /turnSummary = emptyTurnSummary\(\)/);
     assert.match(shellSource, /key: `turn:\$\{turn\.index\}`/);
