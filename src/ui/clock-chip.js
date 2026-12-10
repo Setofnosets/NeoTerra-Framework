@@ -57,6 +57,30 @@ export function buildClockChipModel(state, settings) {
 }
 
 /**
+ * Parse the `/neoterra time [freeze|release]` argument.
+ *
+ * @param {string} value the lowercased, trimmed argument
+ * @returns {{ active: boolean|null }|null} null when it is not a time command;
+ *   `active` is null for a plain toggle
+ */
+export function parseTimeCommand(value) {
+    const parts = String(value ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (parts[0] !== 'time' || parts.length > 2) {
+        return null;
+    }
+    if (parts.length === 1) {
+        return { active: null };
+    }
+    if (['freeze', 'frozen', 'hold', 'pause', 'on'].includes(parts[1])) {
+        return { active: true };
+    }
+    if (['release', 'resume', 'unfreeze', 'off'].includes(parts[1])) {
+        return { active: false };
+    }
+    return null;
+}
+
+/**
  * Mount a single-button time brake into `host`.
  *
  * @param {{

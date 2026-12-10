@@ -21,7 +21,8 @@ import { getSettings, resetSettings, setSetting } from '../core/settings.js';
 import { mountSeasonMenu, disposeSeasonMenu, refreshSeasonMenu, getSeasonMenuState } from './season-menu.js';
 import { mountSessionHome } from './session-home.js';
 import { createNewTimeline } from '../flows/new-chat.js';
-import { mountClockChip } from './clock-chip.js';
+import { mountClockChip, parseTimeCommand } from './clock-chip.js';
+import { isClockHeld } from '../core/world-clock.js';
 import {
     describeMissingSettingsHost,
     disposeSettingsPanel,
@@ -544,6 +545,40 @@ function sharedStoreFor(context) {
     }
 }
 
+/**
+ * Freeze or release in-game time. The one entry point behind the top-bar chip,
+ * the HUD button, the command palette and `/neoterra time`.
+ *
+ * @param {boolean|null} [active] true freezes, false releases, null toggles
+ * @param {string} [reason] where the request came from
+ * @returns {boolean|null} the new held state, or null when there is no world
+ */
+export function setClockHold(active = null, reason = 'chip') {
+    const live = refreshContext() ?? ctx;
+    const store = sharedStoreFor(live);
+    const state = store?.get?.();
+    if (!store || !state) {
+        return null;
+    }
+    const next = typeof active === 'boolean' ? active : !isClockHeld(state);
+    try {
+        if (next !== isClockHeld(state)) {
+            store.dispatch({ type: 'SET_CLOCK_HOLD', active: next, reason });
+        }
+        clockChip?.refresh?.();
+        hudPanel?.refresh?.();
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'clock', held: next });
+        return next;
+    } catch (error) {
+        logger.warn('Could not toggle the world clock', error);
+        return null;
+    }
+}
+
+export function toggleClockHold(reason = 'chip') {
+    return setClockHold(null, reason);
+}
+
 function mountClockChipForShell() {
     if (!hasDom()) {
         return null;
@@ -563,23 +598,8 @@ function mountClockChipForShell() {
                 return null;
             }
         },
-        onToggle: ({ held }) => {
-            const live = refreshContext() ?? ctx;
-            const store = sharedStoreFor(live);
-            if (!store || !store.get()) {
-                return;
-            }
-            try {
-                store.dispatch({
-                    type: 'SET_CLOCK_HOLD',
-                    active: !held,
-                    reason: 'chip',
-                });
-                clockChip?.refresh?.();
-                bus.emit(EVENTS.MAP_UPDATED, { reason: 'clock', held: !held });
-            } catch (error) {
-                logger.warn('Could not toggle the world clock', error);
-            }
+        onToggle: () => {
+            toggleClockHold('chip');
         },
     });
     clockChipSubscription?.();
@@ -1043,6 +1063,10 @@ function handleHudAction(action) {
     }
     if (typeof action === 'string' && action.startsWith('downtime:')) {
         void performDowntime(action.slice('downtime:'.length));
+        return;
+    }
+    if (action === 'clock') {
+        toggleClockHold('hud');
         return;
     }
     if (action === 'settings') {
@@ -4293,6 +4317,14 @@ function registerSlashCommand(context) {
                 openCommandPalette();
                 return '';
             }
+            const timeCommand = parseTimeCommand(requested);
+            if (timeCommand) {
+                const held = setClockHold(timeCommand.active, 'command');
+                if (held === null) {
+                    return 'No world is open in this chat.';
+                }
+                return held ? 'Time frozen.' : 'Time released.';
+            }
             if (WINDOW_TABS.has(requested)) {
                 openWindowTab(requested);
                 return '';
@@ -4302,11 +4334,11 @@ function registerSlashCommand(context) {
             return '';
         },
         helpString: 'Open the Neo Terra panel on a tab, the settings window, or the agent log.',
-        returns: 'empty string',
+        returns: 'a short status for "time", otherwise an empty string',
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),
