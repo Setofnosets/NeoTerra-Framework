@@ -402,7 +402,14 @@ const HANDLERS = Object.freeze({
         // A generated form still needs a declared rule unless the flow already
         // validated the transition (the reducer accepts only a complete,
         // pre-validated dynamicForm payload).
-        if (!dynamicForm && !isLegalTransform(context.formRules, character.formId, formId)) {
+        // A cure may return a character to their own base or cleansed card in
+        // the same group with no declared rule back (most conversions have none).
+        const cureReturn = event.cure === true
+            && Boolean(targetEntry)
+            && Boolean(targetGroup)
+            && (!currentGroup || currentGroup.id === targetGroup.id)
+            && (targetGroup.base?.id === formId || targetEntry.formKind === 'cleansed');
+        if (!dynamicForm && !cureReturn && !isLegalTransform(context.formRules, character.formId, formId)) {
             fail(`TRANSFORM rejected: no declared rule from "${character.formId}" to "${formId}"`);
         }
 

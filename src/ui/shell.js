@@ -162,7 +162,8 @@ import {
 } from './attempt-card.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { addPendingOps, normalizeSceneOfferOp, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { addPendingOps, normalizeSceneOfferOp, normalizeTechniqueOp, queueCureOffer, resolvePendingOp } from '../agents/tracker-ops.js';
+import { affectionCureOffers } from '../flows/corruption.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
 import { resolveCheck } from '../flows/action-check.js';
 import { createAdjudicator } from '../agents/adjudicator.js';
@@ -1339,8 +1340,14 @@ function runRelationshipThresholds(runtime, live, chatId) {
     try {
         const before = runtime.store.get();
         const evaluated = evaluateThresholds(before);
-        if (evaluated.state !== before) {
-            runtime.store.replace(evaluated.state);
+        let next = evaluated.state;
+        // A bond strong enough thaws a byAffection conversion: offer the cure.
+        for (const offer of affectionCureOffers(next, evaluated.crossings)) {
+            const queued = queueCureOffer(next, { ...offer, evidence: 'A close bond is breaking through.' });
+            if (queued?.ok) next = queued.state;
+        }
+        if (next !== before) {
+            runtime.store.replace(next);
         }
         if (evaluated.offer) {
             void writeSceneOffer(runtime, live, chatId, evaluated.offer);

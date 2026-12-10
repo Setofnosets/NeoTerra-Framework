@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+    affectionCureOffers,
     applyConversion,
     applyCure,
     canOfferConversion,
@@ -257,7 +258,7 @@ test('applyCure clears the conversion and goes back to the base card and side', 
     assert.equal(validateWorldState(cured.state).ok, true);
 });
 
-test('a cure with no declared way back still frees them and says they keep their form', () => {
+test('a cure with no declared way back still returns them to their own card', () => {
     const state = withMethods(world(), redraw);
     const noWayBack = { registry, formGroups, formRules: baseRules };
     const converted = applyConversion(state, { characterId: AURELIA, methodId: 'redraw' }, noWayBack).state;
@@ -265,8 +266,18 @@ test('a cure with no declared way back still frees them and says they keep their
     const cured = applyCure(converted, { characterId: AURELIA, methodId: 'redraw' }, noWayBack).state;
     assert.equal(cured.characters[AURELIA].conversion, undefined);
     assert.equal(cured.characters[AURELIA].side, 'hero');
-    assert.equal(cured.characters[AURELIA].formId, AURELIA_CORRUPTED);
-    assert.match(cured.recentEvents.at(-1).summary, /keeps their current form/);
+    assert.equal(cured.characters[AURELIA].formId, AURELIA);
+    assert.match(cured.recentEvents.at(-1).summary, /is cured of/);
+});
+
+test('a cure TRANSFORM without a rule only reaches a base or cleansed card of the same group', () => {
+    const state = withMethods(world(), redraw);
+    const noWayBack = { registry, formGroups, formRules: baseRules };
+    const converted = applyConversion(state, { characterId: AURELIA, methodId: 'redraw' }, noWayBack).state;
+    // Without the cure flag the reducer still refuses an undeclared move back.
+    assert.throws(() => applyWorldEvents(converted, [{ type: 'TRANSFORM', characterId: AURELIA, formId: AURELIA }], noWayBack), /no declared rule/);
+    // A cure flag does not open a move to another group's card.
+    assert.throws(() => applyWorldEvents(converted, [{ type: 'TRANSFORM', characterId: AURELIA, formId: CLAIRE, cure: true }], noWayBack));
 });
 
 test('a cure prefers the group\'s cleansed card where one exists', () => {
@@ -663,4 +674,21 @@ test('with the registry loaded the migration uses the shipped methods in play', 
     assert.equal(result.pending, true);
     const withChat = adoptCorruptedConversions(withMethods(state, redraw), { registry });
     assert.equal(withChat.state.characters[TINDUR].conversion.methodId, 'redraw');
+});
+
+test('a byAffection cure is offered when the affection of a victim with the player rises to close', () => {
+    const thaw = method({ id: 'thaw', cure: { byIds: [], how: 'A close bond thaws them.', byAffection: true } });
+    assert.equal(thaw.cure.byAffection, true);
+    assert.equal(method().cure.byAffection, undefined);
+    const state = setCharacter(withMethods(world(), thaw, redraw), AURELIA, { conversion: { methodId: 'thaw', ownerId: CLAIRE, turn: 0 } });
+    const up = { a: 'player', b: AURELIA, scale: 'affection', from: 'fond', to: 'close' };
+    assert.deepEqual(affectionCureOffers(state, [up]), [{ characterId: AURELIA, methodId: 'thaw' }]);
+    // Another scale, a lower stage, or a method without the flag offers nothing.
+    assert.deepEqual(affectionCureOffers(state, [{ ...up, scale: 'affinity', from: 'uncertain', to: 'loyal' }]), []);
+    assert.deepEqual(affectionCureOffers(state, [{ ...up, from: 'indifferent', to: 'fond' }]), []);
+    const redrawn = setCharacter(state, AURELIA, { conversion: { methodId: 'redraw', ownerId: CLAIRE, turn: 0 } });
+    assert.deepEqual(affectionCureOffers(redrawn, [up]), []);
+    // The offer queues with no curer present, since the bond is the cure.
+    const queued = queueCureOffer(state, { characterId: AURELIA, methodId: 'thaw' });
+    assert.equal(queued.ok, true);
 });

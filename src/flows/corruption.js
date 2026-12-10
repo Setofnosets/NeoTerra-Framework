@@ -91,6 +91,31 @@ function agentAlive(state, id) {
 }
 
 /** The method id a character was converted by, or null (the player: their corruption source). */
+/** Affection stages that count as a bond strong enough for a `byAffection` cure. */
+export const AFFECTION_CURE_STAGES = Object.freeze(['close', 'smitten']);
+
+/**
+ * Cure offers owed to relationship crossings: a character converted by a
+ * method whose cure is `byAffection`, whose affection with the player just
+ * rose to close or smitten. Returns `[{ characterId, methodId }]`. Pure.
+ */
+export function affectionCureOffers(state, crossings, methods = null) {
+    const list = Array.isArray(methods) ? methods : allMethods(state);
+    const offers = [];
+    for (const crossing of Array.isArray(crossings) ? crossings : []) {
+        if (crossing?.scale !== 'affection' || !AFFECTION_CURE_STAGES.includes(crossing.to)) continue;
+        for (const characterId of [crossing.a, crossing.b]) {
+            if (isPlayerTarget(state, characterId)) continue;
+            const methodId = convertedBy(state, characterId);
+            const method = methodId ? methodById(list, methodId) : null;
+            if (!method?.cure?.byAffection) continue;
+            if (offers.some((offer) => offer.characterId === characterId)) continue;
+            offers.push({ characterId, methodId });
+        }
+    }
+    return offers;
+}
+
 export function convertedBy(state, characterId) {
     if (isPlayerTarget(state, characterId)) {
         const corruption = playerRecord(state)?.corruption;
@@ -249,8 +274,11 @@ function cureTargetCard(character, method, { registry, formGroups, formRules }) 
         }
     }
     if (base) candidates.push(base);
-    const usable = candidates.filter((card) => card.id !== character.formId
-        && (!formRules || isLegalTransform(formRules, character.formId, card.id)));
+    // A cure returns them to their own card (cleansed or base) in the same
+    // group. Most conversions declare no rule back, so a cure does not need
+    // one: the reducer accepts a `cure` TRANSFORM to a base or cleansed card
+    // of the character's group.
+    const usable = candidates.filter((card) => card.id !== character.formId);
     return { entry: usable[0] ?? null, base };
 }
 
@@ -341,8 +369,10 @@ export function cureEvents(state, { characterId, method, withForm = true } = {},
     const character = state?.characters?.[characterId] ?? null;
     if (!character) return { events, followUps: [] };
     const { entry, base } = withForm ? cureTargetCard(character, method, context) : { entry: null, base: null };
+    const formRules = context?.formRules ?? null;
     if (entry) {
-        events.push({ type: 'TRANSFORM', characterId, formId: entry.id });
+        const declared = !formRules || isLegalTransform(formRules, character.formId, entry.id);
+        events.push({ type: 'TRANSFORM', characterId, formId: entry.id, ...(declared ? {} : { cure: true }) });
     }
     const restored = entry?.side ?? base?.side ?? null;
     events.push({

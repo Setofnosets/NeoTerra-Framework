@@ -334,7 +334,13 @@ export function normalizeMethod(raw) {
     const how = clip(raw.how, METHOD_LIMITS.how);
     if (!methodId || !name || !ownerId || !formKind || !how) return null;
     const cure = isObject(raw.cure) && clip(raw.cure.how, METHOD_LIMITS.cure)
-        ? { byIds: asArray(raw.cure.byIds).map(id).filter(Boolean).slice(0, 6), how: clip(raw.cure.how, METHOD_LIMITS.cure) }
+        ? {
+            byIds: asArray(raw.cure.byIds).map(id).filter(Boolean).slice(0, 6),
+            how: clip(raw.cure.how, METHOD_LIMITS.cure),
+            // A bond cures it: a victim reaching close affection with the
+            // player is offered the cure (S4's Winter Rebirth thaw).
+            ...(raw.cure.byAffection === true ? { byAffection: true } : {}),
+        }
         : null;
     const words = asArray(raw.stageWords).map((word) => clip(word, METHOD_LIMITS.stageWord)).filter(Boolean);
     return {
