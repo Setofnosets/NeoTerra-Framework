@@ -87,6 +87,18 @@ import { createWorldTick } from '../flows/world-tick.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import { createNewsroomFlow } from '../flows/newsroom.js';
 import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeEvents } from '../flows/downtime.js';
+import {
+    abandonTraining,
+    buildTechniqueOp,
+    readTraining,
+    retryTraining,
+    setTrainingStatus,
+    startTraining,
+    TECHNIQUE_PENDING_TURNS,
+} from '../flows/training.js';
+import { applyEventBatch } from '../flows/initiative.js';
+import { createTechniqueWriter } from '../agents/technique-writer.js';
+import { openTrainingPrompt } from './training-prompt.js';
 import { loadAgendas } from '../data/agendas.js';
 import { createNewspaperAgent } from '../agents/newspaper.js';
 import { createStorylineTracker } from '../agents/storyline.js';
@@ -133,7 +145,7 @@ import {
 } from './encounter-bar.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { resolvePendingOp } from '../agents/tracker-ops.js';
+import { addPendingOps, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
 import { previousCheck, resolveCheck } from '../flows/action-check.js';
 import { fallbackAdjudication } from '../core/attempt-contract.js';
@@ -1170,12 +1182,181 @@ function handlePaletteAction(action) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Training: goal prompt, technique writing, retry / abandon            */
+/* ------------------------------------------------------------------ */
+
+/** Chats with a Technique Writer call in flight (a "writing" goal with none has stalled). */
+const techniqueWritings = new Set();
+let techniqueWriter = null;
+let techniqueWriterRunner = null;
+
+/** Created lazily and only when training finishes; shares the runtime's runner. */
+function techniqueWriterFor(runtime, live) {
+    if (!techniqueWriter || techniqueWriterRunner !== runtime.runner) {
+        techniqueWriterRunner = runtime.runner;
+        techniqueWriter = createTechniqueWriter({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return techniqueWriter;
+}
+
+/** A goal stuck on "writing" (reload, chat switch) with no call in flight becomes retryable. */
+function reconcileStalledTraining(runtime) {
+    const state = runtime.store.get();
+    if (readTraining(state)?.status === 'writing' && !techniqueWritings.has(runtime.chatId)) {
+        runtime.store.replace(setTrainingStatus(state, 'failed'));
+    }
+}
+
+function trainingNotice(message, id = 'training') {
+    notify([{ id: `${id}:${Date.now()}`, type: 'notice', title: 'Training', message, tone: 'info', ttlMs: 9000 }]);
+}
+
+/**
+ * Write the technique for a finished goal. On success it is queued as a
+ * `technique` pending op (Keep / Set aside); on failure the goal is marked
+ * failed with a Journal note and a Retry on the Training card. Engine-made:
+ * it never goes through the State Tracker.
+ */
+async function writeTechnique(runtime, live) {
+    const chatId = runtime.chatId;
+    const training = readTraining(runtime.store.get());
+    if (!training || training.status !== 'writing' || techniqueWritings.has(chatId)) {
+        return;
+    }
+    techniqueWritings.add(chatId);
+    let outcome;
+    try {
+        outcome = await techniqueWriterFor(runtime, live).write({
+            state: runtime.store.get(),
+            characterId: training.characterId,
+            goal: training.goal,
+            sessions: training.sessions,
+            mentor: training.mentorId,
+        });
+    } catch (error) {
+        outcome = { ok: false, reason: 'error', error };
+    }
+    try {
+        const state = runtime.store.get();
+        const current = readTraining(state);
+        if (!chatStillCurrent(chatId) || !current || current.status !== 'writing') {
+            return;
+        }
+        const op = outcome?.ok
+            ? normalizeTechniqueOp(buildTechniqueOp({ training: current, technique: outcome.technique }), state)
+            : { ok: false, reason: outcome?.reason ?? 'error' };
+        const turn = state?.meta?.turn ?? 0;
+        const applied = applyEventBatch(runtime.store, [{
+            type: 'ADD_EVENT',
+            summary: op.ok
+                ? `Training complete: ${op.op.technique.name} is waiting for you to keep it.`
+                : `Training toward "${current.goal}" is done, but the technique could not be worked out (${op.reason}). You can retry from the Player tab.`,
+            tags: ['training'],
+            turn,
+        }], {
+            patch: (next) => (op.ok
+                ? setTrainingStatus(addPendingOps(next, [op.op], { ttl: TECHNIQUE_PENDING_TURNS }), 'ready')
+                : setTrainingStatus(next, 'failed')),
+            log: (message, error) => logger.warn(message, error),
+        });
+        if (!applied.ok) {
+            logger.warn('Could not record the technique', applied.error);
+            runtime.store.replace(setTrainingStatus(runtime.store.get(), 'failed'));
+        }
+        trainingNotice(op.ok
+            ? `You worked out something new: ${op.op.technique.name}. Keep it or set it aside.`
+            : 'The technique could not be worked out. Retry from the Player tab.');
+    } finally {
+        techniqueWritings.delete(chatId);
+    }
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'training' });
+    await refreshInteractionUi(refreshContext() ?? live);
+}
+
+/** Retry / Abandon from the Training card. */
+async function handleTrainingAction(action) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime?.store) {
+        return;
+    }
+    const state = runtime.store.get();
+    if (action === 'retry') {
+        const retried = retryTraining(state);
+        if (!retried.ok) {
+            return;
+        }
+        runtime.store.replace(retried.state);
+        void writeTechnique(runtime, live);
+        return;
+    }
+    if (action === 'abandon') {
+        const abandoned = abandonTraining(state);
+        if (!abandoned.ok) {
+            return;
+        }
+        applyEventBatch(runtime.store, [{
+            type: 'ADD_EVENT',
+            summary: `You gave up on training toward: ${abandoned.training.goal}`,
+            tags: ['training'],
+            turn: state?.meta?.turn ?? 0,
+        }], {
+            patch: () => abandoned.state,
+            log: (message, error) => logger.warn(message, error),
+        });
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'training' });
+        await refreshInteractionUi(refreshContext() ?? live);
+    }
+}
+
+/** Train needs a goal first: ask for one, or say why a session cannot run now. */
+function gateTraining(runtime, live) {
+    const state = runtime.store.get();
+    const training = readTraining(state);
+    if (!training || training.status === 'active') {
+        return training ? 'run' : 'prompt';
+    }
+    trainingNotice({
+        writing: 'Your technique is still being worked out.',
+        ready: 'A technique is waiting for you: Keep it or Set aside first.',
+        failed: 'The technique could not be worked out. Retry or abandon it on the Player tab.',
+    }[training.status] ?? 'Your training is in progress.');
+    return 'blocked';
+}
+
 /** Apply one deterministic downtime action and refresh the visible surfaces. */
-async function performDowntime(actionId) {
+async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime?.downtime) {
         return null;
+    }
+    if (actionId === 'train' && !skipTrainingPrompt) {
+        const gate = gateTraining(runtime, live);
+        if (gate === 'blocked') {
+            return null;
+        }
+        if (gate === 'prompt') {
+            openTrainingPrompt({
+                state: runtime.store.get(),
+                onStart: ({ goal, mentorId }) => {
+                    const started = startTraining(runtime.store.get(), { goal, mentorId });
+                    if (!started.ok) {
+                        trainingNotice('That goal could not be started.');
+                        return;
+                    }
+                    runtime.store.replace(started.state);
+                    void performDowntime('train', { skipTrainingPrompt: true });
+                },
+                onPlain: () => { void performDowntime('train', { skipTrainingPrompt: true }); },
+            });
+            return null;
+        }
     }
     const before = snapshotWorldState(runtime.store.get());
     const result = await runtime.downtime.perform(actionId);
@@ -1204,6 +1385,11 @@ async function performDowntime(actionId) {
         ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
+    }
+    if (result.trainingComplete) {
+        void writeTechnique(runtime, live);
+    } else if (result.training) {
+        trainingNotice(`${result.training.sessions} of ${result.training.needed} training sessions done.`);
     }
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'downtime', action: actionId });
     mapRuntime?.panelRef?.refresh?.();
@@ -2705,6 +2891,7 @@ async function mountPlayerPanelComponent(context) {
                 // surfaces that read the same document.
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'player-edit' });
             },
+            onTrainingAction: (action) => handleTrainingAction(action),
         });
         return playerPanel;
     } catch (error) {
@@ -3735,6 +3922,7 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
 /** Keep / Set aside rows for the big changes the tracker is holding. */
 function paintConfirmations(runtime, live) {
     try {
+        reconcileStalledTraining(runtime);
         paintConfirmBar(buildConfirmBarModel(runtime.store.get()), {
             onResolve: async (id, accept) => {
                 let data = null;

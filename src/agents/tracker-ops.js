@@ -19,6 +19,10 @@
  *   fate          a character dies, is captured, transformed, knighted, …
  *   intel         the player learned one of a character's hidden weaknesses
  *
+ * Engine-made kind (never in `OP_KINDS`, so the tracker cannot propose it and
+ * `normalizeOp` rejects it): `technique`, a finished training goal the player
+ * keeps or sets aside (see flows/training.js).
+ *
  * Pure: no IO, no store. Callers apply the returned state.
  */
 
@@ -31,10 +35,15 @@ import {
     normalizeWeakness,
     withDiscoveredWeakness,
 } from '../core/attempt-contract.js';
+import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
+import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 export const OP_KINDS = Object.freeze([
     'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate', 'combat', 'intel',
 ]);
+
+/** Ops the engine makes itself; they never come from the tracker model. */
+export const ENGINE_OP_KINDS = Object.freeze(['technique']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
@@ -321,6 +330,54 @@ export function normalizeOp(raw, state) {
     }
 }
 
+/** The record a learned technique is stored as (`learnedPowers[]`). */
+export function normalizeLearnedPower(raw, turn = 0) {
+    if (!isObject(raw)) return null;
+    const name = text(raw.name, 48);
+    const description = text(raw.description, 200);
+    if (!name || !description) return null;
+    return {
+        name,
+        description,
+        type: POWER_TYPES.includes(raw.type) ? raw.type : 'utility',
+        cost: POWER_COSTS.includes(raw.cost) ? raw.cost : 'none',
+        extendsPower: text(raw.extendsPower, 60) || null,
+        learnedTurn: Number.isFinite(turn) ? turn : 0,
+    };
+}
+
+/**
+ * Validate an engine-made technique op: `{ characterId|null, goal, technique }`.
+ * `characterId` null means the custom persona on `state.player`. Returns
+ * `{ ok, op }` or `{ ok: false, reason }`.
+ */
+export function normalizeTechniqueOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'technique') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const characterId = typeof raw.characterId === 'string' && raw.characterId ? raw.characterId : null;
+    if (characterId && !isObject(state?.characters?.[characterId])) {
+        return { ok: false, reason: `unknown-character:${characterId}` };
+    }
+    if (!characterId && !isObject(state?.player)) {
+        return { ok: false, reason: 'no-player' };
+    }
+    const technique = normalizeLearnedPower(raw.technique, state?.meta?.turn ?? 0);
+    if (!technique) return { ok: false, reason: 'technique-needs-name-and-description' };
+    const goal = text(raw.goal, 200);
+    return {
+        ok: true,
+        op: {
+            kind: 'technique',
+            confidence: 1,
+            evidence: text(raw.evidence) || `Training: ${goal}`.slice(0, MAX_TEXT),
+            characterId,
+            goal,
+            technique,
+        },
+    };
+}
+
 /** Big changes the player confirms before they become canon. */
 export function isMajorOp(op, state) {
     if (op.kind === 'fate') return true;
@@ -357,6 +414,10 @@ export function describeOp(op, state) {
                 : `New lead: ${op.title}`;
         case 'item':
             return `${op.action === 'gain' ? 'Gained' : op.action === 'repair' ? 'Repaired' : 'Lost'}: ${op.name}`;
+        case 'technique': {
+            const gist = text(op.technique?.description, 90).split(/(?<=[.!?])\s/)[0];
+            return `Learned: ${op.technique?.name ?? 'a new technique'}${gist ? ` - ${gist}` : ''}`;
+        }
         case 'intel': {
             const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).find((entry) => entry?.id === op.weaknessId);
             return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
@@ -622,6 +683,25 @@ function opEffect(op, state, context = {}) {
             }
             return { events: [], flags: { inventory: next } };
         }
+        case 'technique': {
+            const learned = normalizeLearnedPower(op.technique, turn);
+            if (!learned) throw new Error('technique has no name or description');
+            const holder = op.characterId ? state?.characters?.[op.characterId] : state?.player;
+            if (!isObject(holder)) throw new Error('nobody to learn the technique');
+            const known = asArray(holder.learnedPowers);
+            if (known.some((entry) => entry?.name?.toLowerCase() === learned.name.toLowerCase())) {
+                throw new Error('technique already learned');
+            }
+            const updated = { ...holder, learnedPowers: [...known, learned] };
+            const replaced = op.characterId
+                ? { ...state, characters: { ...state.characters, [op.characterId]: updated } }
+                : { ...state, player: updated };
+            return {
+                replace: clearTraining(replaced),
+                events: [{ type: 'ADD_EVENT', summary: `You learned ${learned.name}.`, tags: ['training', 'technique'] }],
+                flags: {},
+            };
+        }
         case 'intel': {
             if (!checkWeakness(state, op.characterId, op.weaknessId).ok) throw new Error('weakness already known or unknown');
             return {
@@ -758,6 +838,7 @@ export function readPendingOps(state) {
 
 /** Queue big ops for confirmation; they lapse after `ttl` turns. */
 export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) {
+    // A finished training goal waits longer than a routine change (see below).
     if (asArray(ops).length === 0) {
         return state;
     }
@@ -770,7 +851,7 @@ export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) 
         createdTurn: turn,
         // Ops are queued before this reply's clock tick, so count from the
         // next turn: the player gets `ttl` full turns to decide.
-        expiresTurn: turn + 1 + ttl,
+        expiresTurn: turn + 1 + (op.kind === 'technique' ? Math.max(ttl, TECHNIQUE_PENDING_TURNS) : ttl),
     }));
     return withFlags(state, { pendingOps: [...existing, ...added].slice(-MAX_PENDING) });
 }
@@ -787,13 +868,19 @@ export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
     }
     const remaining = pending.filter((item) => item.id !== id);
     let next = withFlags(state, { pendingOps: remaining });
+    const isTechnique = entry.op?.kind === 'technique';
     if (!accept) {
-        next = applyWorldEvents(next, [{ type: 'ADD_EVENT', summary: `Set aside: ${entry.summary}.`, tags: ['tracker', 'rejected'] }], context);
+        const events = [{ type: 'ADD_EVENT', summary: `Set aside: ${entry.summary}.`, tags: ['tracker', 'rejected'] }];
+        if (isTechnique) {
+            events.push({ type: 'ADD_EVENT', summary: 'The training ended without a new technique.', tags: ['training'] });
+            next = clearTraining(next);
+        }
+        next = applyWorldEvents(next, events, context);
         return { ok: true, state: next, accepted: false, entry };
     }
     const result = applyOps(next, [entry.op], { context });
     if (result.failed.length > 0) {
-        return { ok: false, state: next, error: result.failed[0].error, entry };
+        return { ok: false, state: isTechnique ? clearTraining(next) : next, error: result.failed[0].error, entry };
     }
     return { ok: true, state: result.state, accepted: true, entry, followUps: result.followUps };
 }
@@ -807,6 +894,8 @@ export function expirePendingOps(state, { context = {} } = {}) {
         return { state, lapsed: [] };
     }
     let next = withFlags(state, { pendingOps: pending.filter((item) => item.expiresTurn > turn) });
+    // A lapsed technique ends its training; the goal must not stay stuck on "ready".
+    if (lapsed.some((item) => item.op?.kind === 'technique')) next = clearTraining(next);
     next = applyWorldEvents(next, lapsed.map((item) => ({
         type: 'ADD_EVENT',
         summary: `Unconfirmed, let go: ${item.summary}.`,

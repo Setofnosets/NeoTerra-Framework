@@ -5788,3 +5788,145 @@ body.neoterra-settings-open {
         margin: 0;
     }
 }
+
+/* Phase 4: training */
+
+/* Carrying card: damaged flag and the "enables" line (wrap on a phone). */
+.neoterra-player-carrying li {
+    flex-wrap: wrap;
+}
+
+.neoterra-player-item-damaged {
+    flex: none;
+    padding: 0.05rem 0.4rem;
+    color: var(--nt-warning);
+    background: var(--nt-warning-soft);
+    border: 1px solid var(--nt-warning);
+    border-radius: 999px;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.neoterra-player-item-enables {
+    flex: 1 1 100%;
+    order: 5;
+    min-width: 0;
+    color: var(--nt-text-muted);
+    font-size: 0.76rem;
+    font-style: italic;
+    overflow-wrap: anywhere;
+}
+
+/* Journal: "Known weaknesses" heading above the intel list. */
+.neoterra-journal-subhead {
+    margin: 0.9rem 0 0.35rem;
+    padding-bottom: 0.2rem;
+    color: var(--nt-text-muted);
+    border-bottom: 1px solid var(--nt-border);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* Powers card: learned techniques. */
+.neoterra-chip-learned {
+    color: var(--nt-accent);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-player-power-learned {
+    border-left: 2px solid var(--nt-accent);
+    padding-left: 0.5rem;
+}
+
+/* Player tab: Training card. */
+.neoterra-training-card {
+    border-left: 3px solid var(--nt-accent);
+}
+
+.neoterra-training-card[data-training-status='failed'] {
+    border-left-color: var(--nt-danger);
+}
+
+.neoterra-training-card[data-training-status='ready'] {
+    border-left-color: var(--nt-warning);
+}
+
+.neoterra-training-goal {
+    margin: 0 0 0.25rem;
+    color: var(--nt-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-training-progress,
+.neoterra-training-status {
+    margin: 0.1rem 0;
+    color: var(--nt-text-muted);
+    font-size: 0.78rem;
+}
+
+.neoterra-training-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+}
+
+/* Goal prompt (Train with no active goal). */
+.neoterra-training-prompt {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12vh 0.75rem 0;
+    font-family: var(--nt-font);
+}
+
+.neoterra-training-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--nt-backdrop);
+    backdrop-filter: blur(3px);
+}
+
+.neoterra-training-panel {
+    position: relative;
+    box-sizing: border-box;
+    width: min(460px, 100%);
+    max-height: 80vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.9rem;
+    color: var(--nt-text);
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    border: 1px solid var(--nt-border-strong);
+    border-radius: var(--nt-radius-md);
+    box-shadow: var(--nt-shadow);
+}
+
+.neoterra-training-panel h4 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.neoterra-training-panel textarea,
+.neoterra-training-panel select {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+}
+
+.neoterra-training-panel .neoterra-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.25rem;
+}

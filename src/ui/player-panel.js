@@ -16,6 +16,8 @@ import { createLogger } from '../core/logger.js';
 import { describeResource } from '../context/descriptors.js';
 import { avatarMarkup, initAvatars } from './avatar.js';
 import { resourceLabels } from './resource-labels.js';
+import { effectivePowers } from '../core/attempt-contract.js';
+import { readTraining } from '../flows/training.js';
 import {
     applyManualPlayerEdit,
     getManualEditPaths,
@@ -82,17 +84,65 @@ export function skillsWithoutPowers(skills, powers) {
     return asArray(skills).filter((skill) => !powerNames.has(cleanText(skill).toLowerCase()));
 }
 
-/** Typed powers ({ name, description, type, cost }); bare strings become names. */
+/**
+ * Typed powers ({ name, description, type, cost }); bare strings become names.
+ * Learned techniques are included (see `effectivePowers`): a technique of
+ * its own is marked `learned`, and a power it extends lists the technique
+ * names in `extendedBy` (its description already carries "Learned: ...").
+ */
 export function playerPowers(role) {
-    return asArray(role?.powers)
-        .map((power) => (typeof power === 'string' ? { name: power } : power))
+    const prepared = {
+        ...(role ?? {}),
+        powers: asArray(role?.powers).map((power) => (typeof power === 'string' ? { name: power } : power)),
+    };
+    return effectivePowers(prepared)
         .filter((power) => power && typeof power === 'object' && cleanText(power.name))
-        .map((power) => ({
-            name: cleanText(power.name),
-            description: cleanText(power.description),
-            type: cleanText(power.type),
-            cost: cleanText(power.cost),
-        }));
+        .map((power) => {
+            const extendedBy = asArray(power.learned).map(cleanText).filter(Boolean);
+            return {
+                name: cleanText(power.name),
+                description: cleanText(power.description),
+                type: cleanText(power.type),
+                cost: cleanText(power.cost),
+                ...(Object.hasOwn(power, 'learnedTurn') ? { learned: true } : {}),
+                ...(extendedBy.length > 0 ? { extendedBy } : {}),
+            };
+        });
+}
+
+const TRAINING_STATUS_WORDS = Object.freeze({
+    active: 'In training',
+    writing: 'Working out the technique...',
+    ready: 'A technique is waiting for you to keep it or set it aside',
+    failed: 'The technique could not be worked out',
+});
+
+/**
+ * The Training card: null without a goal. Counts are for the player's own
+ * sheet; they never reach the narrator.
+ */
+export function buildTrainingCard(state) {
+    const training = readTraining(state);
+    if (!training) {
+        return null;
+    }
+    const mentor = training.mentorId
+        ? (state?.characters?.[training.mentorId]?.displayName ?? training.mentorId)
+        : null;
+    const done = Math.min(training.sessions, training.needed);
+    return {
+        goal: training.goal,
+        status: training.status,
+        statusLabel: TRAINING_STATUS_WORDS[training.status] ?? training.status,
+        progress: `${done} of ${training.needed} sessions done`,
+        sessions: done,
+        needed: training.needed,
+        mentor,
+        facility: training.facility,
+        help: [mentor ? `With ${mentor}` : '', training.facility ? 'At a training place' : ''].filter(Boolean).join(' · '),
+        canAbandon: training.status === 'active' || training.status === 'failed',
+        canRetry: training.status === 'failed',
+    };
 }
 
 /** Carried items, newest first: by turn gained, later entries first on a tie. */
@@ -222,6 +272,7 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
         traits: asArray(role.traits),
         injuries: asArray(role.injuries),
         powers: playerPowers(role),
+        training: buildTrainingCard(state),
         carrying: carriedItems(state),
         outfit: role.outfit ?? '',
         mood: role.mood ?? '',
@@ -281,15 +332,39 @@ function powersMarkup(powers) {
             .filter(Boolean)
             .map((label) => `<span class="neoterra-chip">${escapeHtml(label)}</span>`)
             .join('');
+        const learnedChip = power.learned
+            ? '<span class="neoterra-chip neoterra-chip-learned">learned</span>'
+            : '';
+        const extended = asArray(power.extendedBy).length > 0
+            ? `<span class="neoterra-chip neoterra-chip-learned">extended: ${escapeHtml(power.extendedBy.join(', '))}</span>`
+            : '';
         return `
-        <li class="neoterra-player-power" data-neoterra-power="${escapeHtml(power.name)}">
+        <li class="neoterra-player-power${power.learned ? ' neoterra-player-power-learned' : ''}" data-neoterra-power="${escapeHtml(power.name)}">
             <div class="neoterra-player-power-head">
                 <span class="neoterra-player-power-name">${escapeHtml(power.name)}</span>
-                ${chips}
+                ${chips}${learnedChip}${extended}
             </div>
             ${power.description ? `<p class="neoterra-player-power-text">${escapeHtml(power.description)}</p>` : ''}
         </li>`;
     }).join('')}</ul>`;
+}
+
+function trainingMarkup(card) {
+    if (!card) {
+        return '';
+    }
+    return `
+        <section class="neoterra-player-card neoterra-training-card" data-neoterra-training data-training-status="${escapeHtml(card.status)}">
+            <h5>Training</h5>
+            <p class="neoterra-training-goal">${escapeHtml(card.goal)}</p>
+            <p class="neoterra-training-progress">${escapeHtml(card.progress)}</p>
+            ${card.help ? `<p class="neoterra-hint">${escapeHtml(card.help)}</p>` : ''}
+            <p class="neoterra-training-status">${escapeHtml(card.statusLabel)}</p>
+            ${card.canAbandon || card.canRetry ? `<div class="neoterra-training-actions">
+                ${card.canRetry ? '<button type="button" class="menu_button" data-neoterra-training-action="retry">Retry</button>' : ''}
+                ${card.canAbandon ? '<button type="button" class="menu_button" data-neoterra-training-action="abandon">Abandon</button>' : ''}
+            </div>` : ''}
+        </section>`;
 }
 
 function carryingMarkup(items) {
@@ -398,6 +473,8 @@ export function renderPlayerPanelMarkup(sheet, { editable = true } = {}) {
                 ${listMarkup(sheet.goals)}
             </section>
         </div>
+
+        ${trainingMarkup(sheet.training)}
 
         <section class="neoterra-player-card" data-neoterra-player-powers>
             <h5>Powers</h5>
@@ -566,6 +643,7 @@ export function mountPlayerPanel({
     registry = null,
     ctx = null,
     onChange = null,
+    onTrainingAction = null,
 } = {}) {
     if (!hasDom()) {
         return null;
@@ -635,6 +713,13 @@ export function mountPlayerPanel({
     }, { signal: controller.signal });
 
     root.addEventListener('click', (event) => {
+        const training = event.target.closest?.('[data-neoterra-training-action]');
+        if (training) {
+            Promise.resolve(onTrainingAction?.(training.dataset.neoterraTrainingAction))
+                .catch((error) => logger.warn('Training action failed', error))
+                .finally(() => paint());
+            return;
+        }
         if (event.target.closest?.('[data-neoterra-player-refresh]')) {
             paint();
         }
