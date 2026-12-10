@@ -4582,6 +4582,15 @@ body.neoterra-dialog-open {
     color: var(--nt-text-faint);
 }
 
+.neoterra-season-presets-help {
+    display: flex;
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0.2rem 0 0;
+    font-size: 0.7rem;
+}
+
 .neoterra-preset-button {
     padding: 0.22rem 0.6rem;
     font-size: 0.72rem;

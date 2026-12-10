@@ -32,6 +32,7 @@ import {
     filterSeasonEntriesByCharacter,
     getSeasonMenuEntries,
     mergePendingIdentity,
+    resolveCharacterQuery,
 } from '../flows/season-start.js';
 
 const logger = createLogger('season-menu');
@@ -422,18 +423,22 @@ export function renderSeasonMenuMarkup(entries, options = {}) {
         ${renderSetupStrip(setup)}
         <div class="neoterra-season-toolbar">
             <label class="neoterra-field neoterra-character-first">
-                <span>Character-first</span>
+                <span>Find a season by character</span>
                 <input type="search" data-neoterra-character-filter
                     value="${escapeHtml(characterFilter)}"
-                    placeholder="Filter seasons by character id">
+                    placeholder="Find a season by character (name or alias)"
+                    title="Type a character name or alias to see the seasons where they are on the roster. Sandbox always stays available."
+                    autocomplete="off">
             </label>
             <button type="button" class="menu_button" data-neoterra-season-refresh>Refresh</button>
         </div>
-        <div class="neoterra-season-presets" role="group" aria-label="Recommended presets">
-            <span class="neoterra-season-presets-label">Recommended</span>
+        <div class="neoterra-season-presets" role="group" aria-label="Play style presets"
+            aria-describedby="neoterra-preset-help">
+            <span class="neoterra-season-presets-label">Play style</span>
             ${UI_PRESETS.map((preset) => `
             <button type="button" class="neoterra-preset-button" data-neoterra-preset="${escapeHtml(preset.id)}"
                 title="${escapeHtml(preset.description)}">${escapeHtml(preset.label)}</button>`).join('')}
+            <p class="neoterra-hint neoterra-season-presets-help" id="neoterra-preset-help">${UI_PRESETS.map((preset) => `<span><strong>${escapeHtml(preset.label)}</strong>: ${escapeHtml(preset.description)}</span>`).join(' ')}</p>
         </div>
         ${error ? `<p class="neoterra-error" role="alert">${escapeHtml(error)}</p>` : ''}
         ${loading ? '<p class="neoterra-loading">Loading seasons…</p>' : ''}
@@ -518,6 +523,12 @@ export async function mountSeasonMenu(options = {}) {
                 seasons: state.seasons,
             })
             : state.entries;
+        // A repaint replaces the inputs; keep the caret in a search box the
+        // player is typing into.
+        const active = typeof document === 'undefined' ? null : document.activeElement;
+        const refocus = active && root.contains(active) && active.matches?.('[data-neoterra-character-filter]')
+            ? { selector: '[data-neoterra-character-filter]', caret: active.selectionStart }
+            : null;
         root.innerHTML = renderSeasonMenuMarkup(entries, {
             registry: state.registry,
             identityFilter: state.identityFilter,
@@ -546,6 +557,14 @@ export async function mountSeasonMenu(options = {}) {
                 })()
                 : null,
         });
+        if (refocus) {
+            const input = root.querySelector(refocus.selector);
+            if (input) {
+                input.focus();
+                const caret = refocus.caret ?? input.value.length;
+                input.setSelectionRange?.(caret, caret);
+            }
+        }
     };
 
     /** Visible tiles for the current identity options. */
@@ -796,7 +815,7 @@ export async function mountSeasonMenu(options = {}) {
                         allowGuests: (state.getContext?.() ?? state.ctx)?.extensionSettings?.neoterra?.identity?.allowGuests === true,
                     },
                 ),
-                state.characterFilter,
+                resolveCharacterQuery(state.registry, state.characterFilter).focusId ?? '',
             );
             state.identityFilter = { query: '', group: 'all', side: 'all' };
             state.selectedCharacterId = null;

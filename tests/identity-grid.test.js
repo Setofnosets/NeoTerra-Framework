@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildIdentityChoices } from '../src/flows/season-start.js';
+import {
+    buildIdentityChoices,
+    buildSeasonMenuEntries,
+    filterSeasonEntriesByCharacter,
+    resolveCharacterQuery,
+} from '../src/flows/season-start.js';
 import {
     buildIdentityFacets,
     buildIdentityTiles,
@@ -12,13 +17,25 @@ import {
     filterIdentityTiles,
 } from '../src/ui/identity-grid.js';
 import { initialsFor } from '../src/ui/avatar.js';
-import { renderIdentityFooter, renderIdentityStep } from '../src/ui/season-menu.js';
+import {
+    renderIdentityFooter,
+    renderIdentityStep,
+    renderSeasonMenuMarkup,
+} from '../src/ui/season-menu.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (path) => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
 
 const registry = readJson('data/characters/index.json');
+const locations = readJson('data/locations.json');
 const s1dark = readJson('data/seasons/s1dark.json');
+const seasonDocuments = {
+    s1: readJson('data/seasons/s1.json'),
+    s1dark,
+    s2: readJson('data/seasons/s2.json'),
+    sandbox: readJson('data/seasons/sandbox.json'),
+};
+
 function darkTiles() {
     const choices = buildIdentityChoices(s1dark, { registry, allowGuests: true });
     return { choices, tiles: buildIdentityTiles(choices.options, registry) };
@@ -163,4 +180,31 @@ test('the footer blocks Begin for an unacknowledged guest and keeps the warning'
     assert.match(blocked, /data-neoterra-guest-ack/);
     const allowed = renderIdentityFooter({ selected: guest, guestWarning: warning, acknowledged: true });
     assert.doesNotMatch(allowed, /data-neoterra-identity-confirm[^>]*disabled/);
+});
+
+test('the season search resolves names and aliases, not ids', () => {
+    const carol = registry.entries.find((entry) => entry.id === s1dark.defaultPlayerCharacterId);
+    const resolved = resolveCharacterQuery(registry, carol.displayName.split(/\s+/)[0]);
+    assert.ok(resolved.ids.has(carol.id));
+    // An exact id still works and focuses that character.
+    const exact = resolveCharacterQuery(registry, carol.id);
+    assert.equal(exact.focusId, carol.id);
+    assert.equal(resolveCharacterQuery(registry, '').ids.size, 0);
+    // Unknown text keeps only Sandbox in the season list.
+    const entries = buildSeasonMenuEntries(seasonDocuments, { registry, locations });
+    const none = filterSeasonEntriesByCharacter(entries, 'zzzz nobody', { registry, seasons: seasonDocuments });
+    assert.deepEqual(none.map((entry) => entry.id), ['sandbox']);
+    const byName = filterSeasonEntriesByCharacter(entries, 'carol', { registry, seasons: seasonDocuments });
+    assert.ok(byName.some((entry) => entry.id === 's1dark'));
+});
+
+test('the season screen labels its search and explains the play styles', () => {
+    const markup = renderSeasonMenuMarkup([], { view: 'list' });
+    assert.match(markup, /Find a season by character/);
+    assert.doesNotMatch(markup, /character id/i);
+    assert.match(markup, /Play style/);
+    for (const label of ['Cinematic', 'Classic', 'Sandbox']) {
+        assert.match(markup, new RegExp(`<strong>${label}</strong>`));
+    }
+    assert.match(markup, /aria-describedby="neoterra-preset-help"/);
 });
