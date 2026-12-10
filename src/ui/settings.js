@@ -79,6 +79,8 @@ export const AGENT_LABELS = Object.freeze({
     characterCreator: 'Character creator',
     goalInference: 'Goal inference',
     sceneDescriber: 'Scene describer',
+    adjudicator: 'Adjudicator',
+    techniqueWriter: 'Technique writer',
 });
 
 /** Default values restored by the per-prompt reset buttons. */

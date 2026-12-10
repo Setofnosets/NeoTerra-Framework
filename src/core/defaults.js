@@ -321,6 +321,27 @@ export const DEFAULT_SETTINGS = freezeDeep({
             timeoutMs: 12000,
             cadence: 'onTravel',
         },
+        // Rates how likely one attempt is to work from the character's real
+        // abilities. Falls back to "risky" when off or failing; never required.
+        adjudicator: {
+            enabled: true,
+            connectionProfileId: '',
+            model: '',
+            temperature: 0.3,
+            maxTokens: 600,
+            timeoutMs: 20000,
+            cadence: 'onRequest',
+        },
+        // Writes the technique a finished training goal teaches.
+        techniqueWriter: {
+            enabled: true,
+            connectionProfileId: '',
+            model: '',
+            temperature: 0.7,
+            maxTokens: 500,
+            timeoutMs: 30000,
+            cadence: 'onRequest',
+        },
     },
 
     tokenBudget: {
