@@ -17,6 +17,7 @@ export const PALETTE_ACTIONS = Object.freeze([
     { id: 'investigate', label: 'Investigate', words: 'downtime lead clues search', command: '/neoterra downtime investigate' },
     { id: 'socialize', label: 'Socialize', words: 'downtime people civilian talk', command: '/neoterra downtime socialize' },
     { id: 'work', label: 'Work', words: 'downtime shift job civilian', command: '/neoterra downtime work' },
+    { id: 'freeze-time', label: 'Freeze / release time', words: 'clock time hold pause stop', command: '/neoterra time' },
     { id: 'newspaper', label: 'Newspaper', words: 'news paper headlines', command: '/neoterra newspaper' },
     { id: 'new-timeline', label: 'New timeline', words: 'new chat restart season', command: '/neoterra new-timeline' },
     { id: 'settings', label: 'Settings', words: 'settings options agents connections profiles config', command: null },
