@@ -170,7 +170,8 @@
       },
       "cure": {
         "byIds": [],
-        "how": "An emotional thaw through a strong bond with someone who truly matters to them: affection breaks through the numbness. The engine links this cure to high affection."
+        "how": "An emotional thaw through a strong bond with someone who truly matters to them: affection breaks through the numbness. The engine links this cure to high affection.",
+        "byAffection": true
       },
       "stageWords": ["chilled", "numbed", "frozen"]
     },

@@ -44,6 +44,9 @@ the story, and a season needs no corruption list of its own.
 - `cure` is `null` when there is no cure. Otherwise `byIds` names who can cure
   and `how` says how, in words. A thaw through a strong bond, for example, is
   written plainly and the engine links it to high affection.
+- `cure.byAffection: true` (optional) marks a cure by a close bond: a victim whose
+  affection with the player rises to close or smitten is offered the cure. Use it
+  with an empty `byIds` (S4's Winter Rebirth).
 - `stageWords` is exactly three words: the player's corruption bar at stage 1,
   2 and 3 while this method is their source.
 
