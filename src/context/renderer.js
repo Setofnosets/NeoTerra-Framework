@@ -29,6 +29,7 @@ import { powerLines } from '../data/powers.js';
 import { allMethods, methodById } from '../data/methods.js';
 import { effectivePowers } from '../core/attempt-contract.js';
 import { storedStagesFor } from '../flows/thresholds.js';
+import { dawnNarratorLine } from '../flows/orders.js';
 import {
     describeAffinity,
     describeCorruption,
@@ -409,6 +410,11 @@ function renderCombat(state, settings) {
 function renderWorld(state, settings) {
     const lines = [];
     const words = settings?.__descriptive === true;
+    // What the player's converts did overnight: words only, for the next reply.
+    const dawnLine = dawnNarratorLine(state);
+    if (dawnLine) {
+        lines.push(dawnLine);
+    }
     const factions = Object.values(state?.factions ?? {}).filter(isObject);
     if (factions.length > 0) {
         lines.push('Factions:');
@@ -576,7 +582,8 @@ function renderDomain(state, options, settings) {
         season: options.season ?? null,
         registry: options.registry ?? options.registryIndex ?? null,
     });
-    if (!view.active) {
+    // The strategy-only view (no authored villain domain) is a tab, not prompt framing.
+    if (!view.active || view.reason === 'strategy') {
         return null;
     }
     const words = settings?.__descriptive === true;

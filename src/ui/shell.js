@@ -86,6 +86,9 @@ import { createSceneFlow } from '../flows/scene.js';
 import { buildFollowDirective, followActionLabel, planFollow } from '../flows/leads.js';
 import { createInitiative } from '../flows/initiative.js';
 import { createWorldTick } from '../flows/world-tick.js';
+import { createDawnFlow } from '../flows/dawn.js';
+import { setOrder } from '../flows/orders.js';
+import { methodsInPlay } from '../data/methods.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import { createNewsroomFlow } from '../flows/newsroom.js';
 import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeEvents } from '../flows/downtime.js';
@@ -647,6 +650,17 @@ function disposeClockChip() {
     clockChip = null;
 }
 
+/** Show the Domain tab as soon as the strategy layer turns on (the first convert), or hide it again. */
+function syncDomainTabVisibility() {
+    if (!hasDom()) {
+        return;
+    }
+    const tab = document.querySelector(`.neoterra-tab[data-neoterra-tab="domain"]`);
+    if (tab) {
+        tab.hidden = !isDomainTabVisible(liveWorldState(), currentSeasonDefinition());
+    }
+}
+
 function mountShell() {
     mountingShell = true;
     document.getElementById(UI_IDS.ROOT)?.remove();
@@ -693,6 +707,7 @@ function mountShell() {
         journalPanel?.refresh?.();
         newsTab?.refresh?.();
         refreshHud();
+        syncDomainTabVisibility();
     });
     const offSettingsRefresh = bus.on(EVENTS.SETTINGS_CHANGED, (event) => {
         refreshHud();
@@ -2958,6 +2973,20 @@ async function mountDomainPanelComponent(context) {
             getLocations: () => locations,
             getDistricts: () => districts,
             getSettings: () => getSettings(refreshContext() ?? context),
+            getMethods: () => methodsInPlay(liveWorldState() ?? {}),
+            // A standing order for one convert (the Domain tab's pickers).
+            onSetOrder: (convertId, raw) => {
+                const runtime = buildInteractionRuntime(refreshContext() ?? context);
+                if (!runtime?.store?.get()) {
+                    return { ok: false, reason: 'unavailable' };
+                }
+                const result = setOrder(runtime.store.get(), convertId, raw);
+                if (result.ok) {
+                    runtime.store.replace(result.state);
+                    bus.emit(EVENTS.MAP_UPDATED, { reason: 'orders' });
+                }
+                return result;
+            },
         });
         return domainPanel;
     } catch (error) {
@@ -3635,6 +3664,17 @@ function buildInteractionRuntime(context) {
         getSettings: () => getSettings(context),
         log: (message, error) => logger.warn(message, error),
     });
+    // The villain strategy layer: orders resolve at each dawn the clock crosses,
+    // inside the turn pipeline, so they belong to the reply that crossed it.
+    const dawn = shared?.dawn ?? createDawnFlow({
+        store,
+        getSeason: () => season,
+        getSettings: () => getSettings(context),
+        // The runtime's Adjudicator judges the dawn's orders in one call.
+        adjudicateOrders: (request) => interactionRuntime?.adjudicator?.adjudicateOrders?.(request) ?? Promise.resolve(null),
+        getContext: () => formContextOf(cachedKnightContext(chatId)),
+        log: (message, error) => logger.warn(message, error),
+    });
     const newsroom = shared?.newsroom ?? createNewsroomFlow({
         store,
         getSeason: () => season,
@@ -3704,6 +3744,7 @@ function buildInteractionRuntime(context) {
         badEnd,
         downtime,
         worldTick,
+        dawn,
         newsroom,
         controller,
         sceneDescriber: createSceneDescriber({
@@ -4606,6 +4647,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 // that produced it; its narration costs no extra time.
                 elapsedMinutes: answersTimedAction(messages, messageIndex) ? 0 : undefined,
                 worldTick: runtime.worldTick,
+                dawn: runtime.dawn,
                 onStage: (event) => status?.event(event),
                 // Storyline, lore, auditor, and the Cast Director never hold up
                 // the next reply: they run after this, anchored to this message.

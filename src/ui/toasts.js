@@ -76,6 +76,9 @@ function eventKind(event) {
     if (tags.includes('tracker') && tags.includes('lapsed')) {
         return { type: 'held-lapsed', title: 'Change let go' };
     }
+    if (tags.includes('dawn')) {
+        return { type: 'dawn', title: 'At dawn' };
+    }
     if (isRumor(event)) {
         return { type: 'rumor', title: 'New rumor' };
     }
@@ -303,7 +306,7 @@ export function buildContinuityToasts(report, turn) {
 /** Kinds that always toast: attention and discovery. */
 export const ATTENTION_TYPES = Object.freeze([
     'confirm', 'held-lapsed', 'lead', 'item', 'encounter',
-    'error', 'travel', 'choice', 'continuity', 'notice', 'downtime', 'player-card',
+    'error', 'travel', 'choice', 'continuity', 'notice', 'downtime', 'player-card', 'dawn',
 ]);
 
 /** Kinds that go to the "This turn" summary (and stay in the Journal). */
@@ -317,7 +320,7 @@ const ATTENTION = new Set(ATTENTION_TYPES);
 const ROUTINE = new Set(ROUTINE_TYPES);
 
 /** Attention kinds shown at most once per chat, however often they recur. */
-const ONCE_TYPES = new Set(['confirm', 'held-lapsed', 'lead', 'item', 'encounter']);
+const ONCE_TYPES = new Set(['confirm', 'held-lapsed', 'lead', 'item', 'encounter', 'dawn']);
 
 /**
  * `attention` or `routine` for one toast. A toast that asks for a click (an

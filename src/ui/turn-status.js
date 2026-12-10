@@ -10,6 +10,7 @@
 export const TURN_STAGE_ORDER = Object.freeze([
     'clock',
     'world-tick',
+    'dawn',
     'pacing',
     'tracker',
     'storyline',
@@ -23,6 +24,7 @@ export const TURN_STAGE_ORDER = Object.freeze([
 export const TURN_STAGE_LABELS = Object.freeze({
     clock: 'Advancing the clock',
     'world-tick': 'Updating the city',
+    dawn: 'Your people at dawn',
     pacing: 'Reading the pace',
     tracker: 'Tracking the world',
     storyline: 'Advancing the story',
