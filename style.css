@@ -5601,7 +5601,13 @@ body.neoterra-settings-open {
 .neoterra-strip .neoterra-confirm-summary {
     flex: 1 1 8rem;
     min-width: 0;
+    /* The strip is nowrap; without this the text spills over the countdown. */
+    white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.neoterra-strip .neoterra-confirm-left {
+    white-space: nowrap;
 }
 
 /* Encounter / combat: one line of buttons; reasons live in the tooltip. */
