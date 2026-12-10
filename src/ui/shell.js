@@ -64,6 +64,7 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
+import { refreshCanonPowers } from '../state/migrations.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -2793,6 +2794,31 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
 /* Ending and CYOA wiring                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A chat copies its cast's powers at season start; bring them up to the
+ * hand-written canon in `powers.json` once per chat load.
+ */
+const powersRefreshed = new Set();
+async function refreshStoredPowers(store, chatId) {
+    if (!store?.get || powersRefreshed.has(chatId)) {
+        return;
+    }
+    powersRefreshed.add(chatId);
+    try {
+        const profiles = await loadProfiles();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const result = refreshCanonPowers(store.get(), profiles);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug(`Refreshed powers for ${result.updated.join(', ')}`);
+        }
+    } catch (error) {
+        logger.debug('Could not refresh stored powers', error);
+    }
+}
+
 let interactionRuntime = null;
 let interactionSubscription = null;
 let choicesBar = null;
@@ -3232,6 +3258,7 @@ function buildInteractionRuntime(context) {
         now: Date.now,
         log: (message, error) => logger.warn(message, error),
     });
+    void refreshStoredPowers(store, chatId);
     interactionRuntime = {
         chatId,
         store,

@@ -18,7 +18,7 @@ import { abilityItems, abilitySummaryLines } from '../data/card-facets.js';
 import { applyContentGate } from '../core/content-gate.js';
 import { createLogger } from '../core/logger.js';
 import { applyFormProfileOverlay } from '../state/form-profiles.js';
-import { backfillCharacterFacets } from '../state/migrations.js';
+import { backfillCharacterFacets, refreshCanonPowers } from '../state/migrations.js';
 import { buildGeneratedCharacterEvent } from '../agents/character-creator.js';
 import { generateFormProfile } from '../agents/form-architect.js';
 import { ensurePlayerGoals } from '../agents/goal-inference.js';
@@ -2027,8 +2027,10 @@ export function mountCodex({
         try {
             const before = store.get();
             const filled = backfillCharacterFacets(before, profiles);
-            if (filled.changed) {
-                store.replace(filled.state);
+            // Hand-written powers (powers.json) replace a chat's stored copy.
+            const refreshed = refreshCanonPowers(filled.state, profiles);
+            if (filled.changed || refreshed.changed) {
+                store.replace(refreshed.state);
             }
         } catch (error) {
             logger.warn('Card facet backfill failed; continuing with stored state', error);
