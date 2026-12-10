@@ -56,12 +56,12 @@ function fakeWorld({ breakDelete = false, leak = false, noNeighbours = false, en
             ? { visible: false }
             : {
                 visible: true,
-                mode: encounter === 'combat' ? 'combat' : 'encounter',
+                context: encounter === 'combat' ? 'fight' : 'encounter',
                 key: 'enc.1',
-                actions: [
-                    { id: 'engage', enabled: false },
-                    { id: 'talk', enabled: true },
+                chips: [
+                    { id: 'talk', enabled: encounter !== 'talk-tried' },
                     { id: 'avoid', enabled: encounter !== 'avoid-tried' },
+                    { id: 'engage', enabled: false },
                 ],
             });
         hooks.encounterAction = async (id) => {
@@ -97,7 +97,7 @@ test('the smoke run passes every step on a world that rolls back correctly', asy
     // The encounter step really runs now (it was a skipped placeholder).
     const last = lastStep(result);
     assert.equal(last.skipped, undefined);
-    assert.equal(last.detail.approach, 'avoid');
+    assert.equal(last.detail.approach, 'talk');
     assert.equal(last.detail.roll, 42);
     assert.equal(last.detail.outcome, 'success');
     assert.equal(last.detail.undone, true);
@@ -145,13 +145,14 @@ test('a check that deleting does not take back fails the encounter step', async 
     assert.equal(lastStep(result).detail.undone, false);
 });
 
-test('pickEncounterApproach prefers Avoid, falls back to Talk, explains a skip', () => {
+test('pickEncounterApproach prefers the Talk chip, falls back to Avoid, explains a skip', () => {
     assert.deepEqual(pickEncounterApproach({ visible: false }), { approach: null, reason: 'no encounter in the scene' });
-    assert.equal(pickEncounterApproach({ visible: true, mode: 'combat', actions: [] }).approach, null);
-    const actions = (avoid, talk) => [{ id: 'talk', enabled: talk }, { id: 'avoid', enabled: avoid }];
-    assert.equal(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(true, true) }).approach, 'avoid');
-    assert.equal(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(false, true) }).approach, 'talk');
-    assert.match(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(false, false) }).reason, /already tried/);
+    assert.equal(pickEncounterApproach({ visible: true, context: 'scene', chips: [] }).approach, null);
+    assert.match(pickEncounterApproach({ visible: true, context: 'fight', chips: [] }).reason, /fight is running/);
+    const chips = (talk, avoid) => [{ id: 'talk', enabled: talk }, { id: 'avoid', enabled: avoid }];
+    assert.equal(pickEncounterApproach({ visible: true, context: 'encounter', chips: chips(true, true) }).approach, 'talk');
+    assert.equal(pickEncounterApproach({ visible: true, context: 'encounter', chips: chips(false, true) }).approach, 'avoid');
+    assert.match(pickEncounterApproach({ visible: true, context: 'encounter', chips: chips(false, false) }).reason, /already tried/);
 });
 
 test('judgeEncounterCheck needs the roll on the action line, in state, and a narration after it', () => {
