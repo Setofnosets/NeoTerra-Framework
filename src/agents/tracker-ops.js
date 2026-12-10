@@ -1,0 +1,535 @@
+/**
+ * Tracker ops: the typed changes the State Tracker proposes after reading a
+ * reply, and the engine rules that decide what happens to each one.
+ *
+ * The tracker never edits state. It returns ops with `evidence` and
+ * `confidence`; this module validates them against the world, drops weak
+ * ones, applies the small ones, and holds the big ones for the player to
+ * confirm. A pending op that is ignored lapses as rejected.
+ *
+ * Kinds (closed list, v1):
+ *   move          the player goes to a known location (`to`), or into an
+ *                 unmapped place inside the current one (`place`: a sub-scene)
+ *   present       a character enters or leaves the scene
+ *   condition     a player stat path changes (the tracker's player paths)
+ *   relationship  standing with a character changes
+ *   lead          a lead is found or resolved
+ *   item          the player gains or loses an item
+ *   faction       a faction's influence shifts, or the player changes side
+ *   fate          a character dies, is captured, transformed, knighted, …
+ *
+ * Pure: no IO, no store. Callers apply the returned state.
+ */
+
+import { applyWorldEvents } from '../state/reducer.js';
+
+export const OP_KINDS = Object.freeze([
+    'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate',
+]);
+
+export const FATE_OUTCOMES = Object.freeze([
+    'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
+]);
+
+export const DEFAULT_OP_CONFIDENCE = 0.6;
+export const DEFAULT_PENDING_TURNS = 3;
+const MAX_OPS = 12;
+const MAX_TEXT = 240;
+const MAX_PENDING = 6;
+const MAX_LEADS = 24;
+const MAX_ITEMS = 24;
+const MAX_INFLUENCE_STEP = 10;
+
+/** One op as the tracker returns it (flat: fields per kind are optional). */
+export const TRACKER_OP_SCHEMA = Object.freeze({
+    type: 'object',
+    additionalProperties: false,
+    required: ['kind', 'confidence', 'evidence'],
+    properties: {
+        kind: { type: 'string', enum: [...OP_KINDS] },
+        confidence: { type: 'number', minimum: 0, maximum: 1 },
+        evidence: { type: 'string', maxLength: MAX_TEXT },
+        to: { type: 'string' },
+        place: { type: 'string', maxLength: 160 },
+        characterId: { type: 'string' },
+        action: { type: 'string', enum: ['enter', 'leave', 'add', 'resolve', 'gain', 'lose'] },
+        path: { type: 'string' },
+        value: { anyOf: [{ type: 'number' }, { type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+        withCharacterId: { type: 'string' },
+        affinityDelta: { type: 'number', minimum: -100, maximum: 100 },
+        tensionDelta: { type: 'number', minimum: -100, maximum: 100 },
+        leadId: { type: 'string' },
+        title: { type: 'string', maxLength: 120 },
+        detail: { type: 'string', maxLength: MAX_TEXT },
+        name: { type: 'string', maxLength: 80 },
+        factionId: { type: 'string' },
+        influenceDelta: { type: 'number', minimum: -MAX_INFLUENCE_STEP, maximum: MAX_INFLUENCE_STEP },
+        allegiance: { type: 'string' },
+        outcome: { type: 'string', enum: [...FATE_OUTCOMES] },
+        formId: { type: 'string' },
+    },
+});
+
+function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function text(value, max = MAX_TEXT) {
+    return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
+function asArray(value) {
+    return Array.isArray(value) ? value : [];
+}
+
+function slug(value) {
+    return text(value, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lead';
+}
+
+function playerCharacterId(state) {
+    return state?.player?.identity === 'canon' ? state.player.characterId ?? null : null;
+}
+
+function nameOf(state, characterId) {
+    if (characterId === 'player') {
+        return state?.player?.displayName ?? 'you';
+    }
+    return state?.characters?.[characterId]?.displayName ?? characterId;
+}
+
+function locationName(state, locationId) {
+    return state?.locations?.[locationId]?.name ?? locationId;
+}
+
+function districtOf(state, locationId) {
+    return state?.locations?.[locationId]?.district ?? null;
+}
+
+/**
+ * Validate one raw op against the world. Returns `{ ok, op }` with a clean
+ * op, or `{ ok: false, reason }`.
+ */
+export function normalizeOp(raw, state) {
+    if (!isObject(raw) || !OP_KINDS.includes(raw.kind)) {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const confidence = Number(raw.confidence);
+    const base = {
+        kind: raw.kind,
+        confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0,
+        evidence: text(raw.evidence),
+    };
+    const characters = isObject(state?.characters) ? state.characters : {};
+    const currentLocation = state?.scene?.locationId ?? null;
+
+    switch (raw.kind) {
+        case 'move': {
+            const to = text(raw.to, 120);
+            const place = text(raw.place, 160);
+            if (to) {
+                if (!state?.locations?.[to]) return { ok: false, reason: `unknown-location:${to}` };
+                if (to === currentLocation) {
+                    return place ? { ok: true, op: { ...base, place } } : { ok: false, reason: 'already-there' };
+                }
+                return { ok: true, op: { ...base, to } };
+            }
+            if (place) return { ok: true, op: { ...base, place } };
+            return { ok: false, reason: 'move-needs-to-or-place' };
+        }
+        case 'present': {
+            const characterId = text(raw.characterId, 160);
+            const action = raw.action === 'leave' ? 'leave' : raw.action === 'enter' ? 'enter' : null;
+            if (!characters[characterId]) return { ok: false, reason: `unknown-character:${characterId}` };
+            if (characterId === playerCharacterId(state)) return { ok: false, reason: 'player-presence' };
+            if (!action) return { ok: false, reason: 'present-needs-action' };
+            const here = asArray(state?.scene?.present).includes(characterId);
+            if ((action === 'enter' && here) || (action === 'leave' && !here)) {
+                return { ok: false, reason: 'no-change' };
+            }
+            return { ok: true, op: { ...base, characterId, action } };
+        }
+        case 'condition': {
+            const path = text(raw.path, 60);
+            if (!path || raw.value === undefined) return { ok: false, reason: 'condition-needs-path-and-value' };
+            return { ok: true, op: { ...base, path, value: raw.value } };
+        }
+        case 'relationship': {
+            const withCharacterId = text(raw.withCharacterId ?? raw.characterId, 160);
+            if (!characters[withCharacterId]) return { ok: false, reason: `unknown-character:${withCharacterId}` };
+            if (withCharacterId === playerCharacterId(state)) return { ok: false, reason: 'self-target' };
+            const affinityDelta = Number.isFinite(raw.affinityDelta) ? Math.max(-100, Math.min(100, raw.affinityDelta)) : 0;
+            const tensionDelta = Number.isFinite(raw.tensionDelta) ? Math.max(-100, Math.min(100, raw.tensionDelta)) : 0;
+            if (affinityDelta === 0 && tensionDelta === 0) return { ok: false, reason: 'no-change' };
+            return { ok: true, op: { ...base, withCharacterId, affinityDelta, tensionDelta, detail: text(raw.detail) } };
+        }
+        case 'lead': {
+            const action = raw.action === 'resolve' ? 'resolve' : 'add';
+            const leads = asArray(state?.flags?.leads);
+            if (action === 'resolve') {
+                const leadId = text(raw.leadId, 80);
+                const lead = leads.find((entry) => entry.id === leadId && entry.status === 'open');
+                if (!lead) return { ok: false, reason: `unknown-lead:${leadId}` };
+                return { ok: true, op: { ...base, action, leadId, detail: text(raw.detail) } };
+            }
+            const title = text(raw.title, 120);
+            if (!title) return { ok: false, reason: 'lead-needs-title' };
+            const id = slug(title);
+            if (leads.some((entry) => entry.id === id)) return { ok: false, reason: 'duplicate-lead' };
+            return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail) } };
+        }
+        case 'item': {
+            const action = raw.action === 'lose' ? 'lose' : 'gain';
+            const name = text(raw.name, 80);
+            if (!name) return { ok: false, reason: 'item-needs-name' };
+            const held = asArray(state?.flags?.inventory).some((item) => item.name.toLowerCase() === name.toLowerCase());
+            if (action === 'gain' && held) return { ok: false, reason: 'already-held' };
+            if (action === 'lose' && !held) return { ok: false, reason: 'not-held' };
+            return { ok: true, op: { ...base, action, name } };
+        }
+        case 'faction': {
+            const factionId = text(raw.factionId, 120);
+            if (!state?.factions?.[factionId]) return { ok: false, reason: `unknown-faction:${factionId}` };
+            const influenceDelta = Number.isFinite(raw.influenceDelta)
+                ? Math.max(-MAX_INFLUENCE_STEP, Math.min(MAX_INFLUENCE_STEP, Math.round(raw.influenceDelta)))
+                : 0;
+            const allegiance = raw.allegiance === 'join' || raw.allegiance === factionId ? factionId : null;
+            if (influenceDelta === 0 && !allegiance) return { ok: false, reason: 'no-change' };
+            return { ok: true, op: { ...base, factionId, influenceDelta, ...(allegiance ? { allegiance } : {}) } };
+        }
+        case 'fate': {
+            const characterId = text(raw.characterId, 160) || 'player';
+            const outcome = FATE_OUTCOMES.includes(raw.outcome) ? raw.outcome : null;
+            if (!outcome) return { ok: false, reason: 'fate-needs-outcome' };
+            const target = characterId === 'player' ? playerCharacterId(state) : characterId;
+            if (characterId !== 'player' && !characters[characterId]) {
+                return { ok: false, reason: `unknown-character:${characterId}` };
+            }
+            const formId = text(raw.formId, 160);
+            return { ok: true, op: { ...base, characterId: target ?? 'player', outcome, ...(formId ? { formId } : {}) } };
+        }
+        default:
+            return { ok: false, reason: 'unknown-kind' };
+    }
+}
+
+/** Big changes the player confirms before they become canon. */
+export function isMajorOp(op, state) {
+    if (op.kind === 'fate') return true;
+    if (op.kind === 'faction' && op.allegiance) return true;
+    if (op.kind === 'move' && op.to) {
+        if (op.unreachable === true) return true;
+        const from = districtOf(state, state?.scene?.locationId);
+        const to = districtOf(state, op.to);
+        return Boolean(from && to && from !== to);
+    }
+    return false;
+}
+
+/** One line a person reads on a chip or in the Journal. */
+export function describeOp(op, state) {
+    switch (op.kind) {
+        case 'move':
+            return op.to
+                ? `Go to ${locationName(state, op.to)}`
+                : `Now in: ${op.place}`;
+        case 'present':
+            return `${nameOf(state, op.characterId)} ${op.action === 'enter' ? 'joins the scene' : 'leaves the scene'}`;
+        case 'condition':
+            return `Your ${op.path} changes`;
+        case 'relationship':
+            return `Standing with ${nameOf(state, op.withCharacterId)} ${op.affinityDelta >= 0 ? 'improves' : 'worsens'}`;
+        case 'lead':
+            return op.action === 'resolve'
+                ? `Lead resolved: ${asArray(state?.flags?.leads).find((entry) => entry.id === op.leadId)?.title ?? op.leadId}`
+                : `New lead: ${op.title}`;
+        case 'item':
+            return `${op.action === 'gain' ? 'Gained' : 'Lost'}: ${op.name}`;
+        case 'faction':
+            return op.allegiance
+                ? `You side with ${state?.factions?.[op.factionId]?.name ?? op.factionId}`
+                : `${state?.factions?.[op.factionId]?.name ?? op.factionId} ${op.influenceDelta > 0 ? 'gains' : 'loses'} ground`;
+        case 'fate': {
+            const who = op.characterId === 'player' || op.characterId === playerCharacterId(state)
+                ? 'You'
+                : nameOf(state, op.characterId);
+            const verbs = {
+                dead: 'die', captured: 'are captured', missing: 'go missing', corrupted: 'are corrupted',
+                transformed: 'transform', knighted: 'are knighted', freed: 'are freed', recovered: 'recover',
+            };
+            const third = {
+                dead: 'dies', captured: 'is captured', missing: 'goes missing', corrupted: 'is corrupted',
+                transformed: 'transforms', knighted: 'is knighted', freed: 'is freed', recovered: 'recovers',
+            };
+            return `${who} ${who === 'You' ? verbs[op.outcome] : third[op.outcome]}`;
+        }
+        default:
+            return op.kind;
+    }
+}
+
+/**
+ * Sort normalized ops into apply / pending / ignored by confidence and size.
+ * `rejected` carries the ops that failed validation.
+ */
+export function planOps({ ops = [], state, settings = {} } = {}) {
+    const threshold = Number.isFinite(Number(settings?.agents?.stateTracker?.opConfidence))
+        ? Number(settings.agents.stateTracker.opConfidence)
+        : DEFAULT_OP_CONFIDENCE;
+    const plan = { apply: [], pending: [], ignored: [], rejected: [] };
+    for (const raw of asArray(ops).slice(0, MAX_OPS)) {
+        const normalized = normalizeOp(raw, state);
+        if (!normalized.ok) {
+            plan.rejected.push({ kind: raw?.kind ?? null, reason: normalized.reason });
+            continue;
+        }
+        const op = normalized.op;
+        if (op.confidence < threshold) {
+            plan.ignored.push({ op, reason: 'low-confidence' });
+            continue;
+        }
+        (isMajorOp(op, state) ? plan.pending : plan.apply).push(op);
+    }
+    return plan;
+}
+
+/* ------------------------------------------------------------------ */
+/* Applying ops                                                         */
+/* ------------------------------------------------------------------ */
+
+const FATE_STATUS = Object.freeze({
+    dead: 'dead',
+    captured: 'captured',
+    missing: 'missing',
+    corrupted: 'corrupted',
+    freed: 'active',
+    recovered: 'active',
+});
+
+function withFlags(state, patch) {
+    return { ...state, flags: { ...(state.flags ?? {}), ...patch } };
+}
+
+/** Reducer events plus a flags patch for one op. Throws when it cannot apply. */
+function opEffect(op, state) {
+    const turn = state?.meta?.turn ?? 0;
+    const playerId = playerCharacterId(state);
+    switch (op.kind) {
+        case 'move': {
+            if (!op.to) {
+                return {
+                    events: [],
+                    flags: {
+                        subScene: {
+                            locationId: state?.scene?.locationId ?? null,
+                            place: op.place,
+                            turn,
+                        },
+                    },
+                };
+            }
+            const events = [];
+            if (Number.isInteger(op.travelTick?.turns) && op.travelTick.turns > 0) {
+                events.push(op.travelTick);
+            }
+            events.push({ type: 'SET_LOCATION', locationId: op.to, ...(playerId ? { characterId: playerId } : {}) });
+            events.push({
+                type: 'ADD_EVENT',
+                summary: `Went to ${locationName(state, op.to)}.`,
+                locationId: op.to,
+                tags: ['travel', 'narrated'],
+            });
+            return { events, flags: { subScene: null } };
+        }
+        case 'present': {
+            const here = state?.scene?.locationId;
+            if (op.action === 'enter') {
+                return { events: [{ type: 'MOVE_CHARACTER', characterId: op.characterId, locationId: here }], flags: {} };
+            }
+            const elsewhere = op.leaveTo
+                ?? Object.keys(state?.locations ?? {}).filter((id) => id !== here).sort()[0];
+            if (!elsewhere) throw new Error('nowhere to leave to');
+            return { events: [{ type: 'MOVE_CHARACTER', characterId: op.characterId, locationId: elsewhere }], flags: {} };
+        }
+        case 'relationship':
+            return {
+                events: [playerId
+                    ? { type: 'RELATIONSHIP_DELTA', a: playerId, b: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }
+                    : { type: 'PLAYER_RELATIONSHIP_DELTA', withCharacterId: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }],
+                flags: {},
+            };
+        case 'lead': {
+            const leads = asArray(state?.flags?.leads).map((entry) => ({ ...entry }));
+            if (op.action === 'resolve') {
+                const lead = leads.find((entry) => entry.id === op.leadId);
+                if (!lead) throw new Error(`unknown lead ${op.leadId}`);
+                lead.status = 'resolved';
+                lead.resolvedTurn = turn;
+                if (op.detail) lead.resolution = op.detail;
+                return {
+                    events: [{ type: 'ADD_EVENT', summary: `Lead resolved: ${lead.title}.`, tags: ['lead'] }],
+                    flags: { leads },
+                };
+            }
+            leads.push({
+                id: op.leadId,
+                title: op.title,
+                detail: op.detail ?? '',
+                status: 'open',
+                createdTurn: turn,
+                locationId: state?.scene?.locationId ?? null,
+            });
+            return {
+                events: [{ type: 'ADD_EVENT', summary: `New lead: ${op.title}.`, tags: ['lead'] }],
+                flags: { leads: leads.slice(-MAX_LEADS) },
+            };
+        }
+        case 'item': {
+            const inventory = asArray(state?.flags?.inventory).map((entry) => ({ ...entry }));
+            const next = op.action === 'gain'
+                ? [...inventory, { name: op.name, gainedTurn: turn }].slice(-MAX_ITEMS)
+                : inventory.filter((entry) => entry.name.toLowerCase() !== op.name.toLowerCase());
+            return { events: [], flags: { inventory: next } };
+        }
+        case 'faction': {
+            const events = [];
+            if (op.influenceDelta) {
+                const current = Number(state?.factions?.[op.factionId]?.influence ?? 50);
+                events.push({ type: 'SET_FACTION_INFLUENCE', factionId: op.factionId, influence: Math.max(0, Math.min(100, current + op.influenceDelta)) });
+            }
+            if (op.allegiance) {
+                events.push({ type: 'SET_PLAYER_FIELDS', allegiance: op.allegiance });
+                events.push({ type: 'ADD_EVENT', summary: `You sided with ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
+            }
+            return { events, flags: {} };
+        }
+        case 'fate': {
+            const targetId = op.characterId === 'player' ? playerId : op.characterId;
+            const events = [];
+            if (op.outcome === 'transformed' || op.outcome === 'knighted') {
+                if (op.formId && targetId) {
+                    events.push({ type: 'TRANSFORM', characterId: targetId, formId: op.formId });
+                } else if (op.outcome === 'knighted' && targetId) {
+                    events.push({ type: 'SET_STATUS', characterId: targetId, status: 'corrupted' });
+                }
+            } else if (FATE_STATUS[op.outcome]) {
+                if (targetId) {
+                    events.push({ type: 'SET_STATUS', characterId: targetId, status: FATE_STATUS[op.outcome] });
+                } else {
+                    events.push({ type: 'SET_PLAYER_FIELDS', status: FATE_STATUS[op.outcome] });
+                }
+            }
+            events.push({ type: 'ADD_EVENT', summary: `${describeOp(op, state)}.`, tags: ['fate'] });
+            return { events, flags: {} };
+        }
+        default:
+            throw new Error(`no effect for ${op.kind}`);
+    }
+}
+
+/**
+ * Apply ops one by one: a failing op is reported and skipped, never sinks
+ * the batch. `condition` ops are not handled here (they go through the
+ * tracker's player-path normalizer). Returns `{ state, applied, failed }`.
+ */
+export function applyOps(state, ops, { context = {} } = {}) {
+    let working = state;
+    const applied = [];
+    const failed = [];
+    for (const op of asArray(ops)) {
+        if (op.kind === 'condition') {
+            continue;
+        }
+        try {
+            const effect = opEffect(op, working);
+            let next = effect.events.length > 0 ? applyWorldEvents(working, effect.events, context) : working;
+            if (Object.keys(effect.flags).length > 0) {
+                const patch = { ...effect.flags };
+                if (patch.subScene === null) {
+                    const flags = { ...(next.flags ?? {}) };
+                    delete flags.subScene;
+                    delete patch.subScene;
+                    next = { ...next, flags: { ...flags, ...patch } };
+                } else {
+                    next = withFlags(next, patch);
+                }
+            }
+            working = next;
+            applied.push(op);
+        } catch (error) {
+            failed.push({ op, error: error?.message ?? String(error) });
+        }
+    }
+    return { state: working, applied, failed };
+}
+
+/* ------------------------------------------------------------------ */
+/* Pending ops                                                          */
+/* ------------------------------------------------------------------ */
+
+export function readPendingOps(state) {
+    return asArray(state?.flags?.pendingOps);
+}
+
+/** Queue big ops for confirmation; they lapse after `ttl` turns. */
+export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) {
+    if (asArray(ops).length === 0) {
+        return state;
+    }
+    const turn = state?.meta?.turn ?? 0;
+    const existing = readPendingOps(state);
+    const added = ops.map((op, index) => ({
+        id: `op-${turn}-${existing.length + index}-${op.kind}`,
+        op,
+        summary: describeOp(op, state),
+        createdTurn: turn,
+        // Ops are queued before this reply's clock tick, so count from the
+        // next turn: the player gets `ttl` full turns to decide.
+        expiresTurn: turn + 1 + ttl,
+    }));
+    return withFlags(state, { pendingOps: [...existing, ...added].slice(-MAX_PENDING) });
+}
+
+/**
+ * Accept or reject one pending op. Accepting applies it; a failure to apply
+ * removes it anyway and reports the error.
+ */
+export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
+    const pending = readPendingOps(state);
+    const entry = pending.find((item) => item.id === id);
+    if (!entry) {
+        return { ok: false, state, error: 'unknown pending op' };
+    }
+    const remaining = pending.filter((item) => item.id !== id);
+    let next = withFlags(state, { pendingOps: remaining });
+    if (!accept) {
+        next = applyWorldEvents(next, [{ type: 'ADD_EVENT', summary: `Set aside: ${entry.summary}.`, tags: ['tracker', 'rejected'] }], context);
+        return { ok: true, state: next, accepted: false, entry };
+    }
+    const result = applyOps(next, [entry.op], { context });
+    if (result.failed.length > 0) {
+        return { ok: false, state: next, error: result.failed[0].error, entry };
+    }
+    return { ok: true, state: result.state, accepted: true, entry };
+}
+
+/** Drop pending ops past their turn; each lapse is noted in the Journal. */
+export function expirePendingOps(state, { context = {} } = {}) {
+    const turn = state?.meta?.turn ?? 0;
+    const pending = readPendingOps(state);
+    const lapsed = pending.filter((item) => item.expiresTurn <= turn);
+    if (lapsed.length === 0) {
+        return { state, lapsed: [] };
+    }
+    let next = withFlags(state, { pendingOps: pending.filter((item) => item.expiresTurn > turn) });
+    next = applyWorldEvents(next, lapsed.map((item) => ({
+        type: 'ADD_EVENT',
+        summary: `Unconfirmed, let go: ${item.summary}.`,
+        tags: ['tracker', 'lapsed'],
+    })), context);
+    return { state: next, lapsed };
+}
+
+/** Open leads, newest last. */
+export function readOpenLeads(state) {
+    return asArray(state?.flags?.leads).filter((lead) => lead?.status === 'open');
+}

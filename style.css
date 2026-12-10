@@ -4502,3 +4502,34 @@ body.neoterra-dialog-open {
         padding-block: 0.5rem;
     }
 }
+
+/* Confirmation bar: big changes the tracker read, waiting for the player. */
+.neoterra-confirm-host[hidden] {
+    display: none;
+}
+
+.neoterra-confirm-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.35rem 0.5rem;
+    border-left: 3px solid #e0a33a;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.neoterra-confirm-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-confirm-summary {
+    font-weight: 600;
+    flex: 1 1 auto;
+}
+
+.neoterra-confirm-left {
+    font-size: 0.8em;
+    opacity: 0.75;
+}

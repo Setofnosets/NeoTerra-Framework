@@ -279,6 +279,10 @@ function resolveFormContext(context) {
 const HANDLERS = Object.freeze({
     SET_LOCATION(state, event) {
         const location = requireLocation(state, event.locationId);
+        if (isObject(state.flags?.subScene) && state.flags.subScene.locationId !== location.id) {
+            // Leaving the location leaves the room inside it.
+            delete state.flags.subScene;
+        }
         state.scene.locationId = location.id;
         location.visited = true;
         if (event.characterId !== undefined && event.characterId !== null) {

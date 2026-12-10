@@ -212,8 +212,12 @@ export const DEFAULT_SETTINGS = freezeDeep({
             connectionProfileId: '',
             model: '',
             temperature: 0.2,
-            maxTokens: 900,
+            maxTokens: 1400,
             cadence: 'everyTurn',
+            // Ops below this confidence are ignored; fates, side switches and
+            // cross-district moves wait for the player for this many turns.
+            opConfidence: 0.6,
+            pendingTurns: 3,
         },
         castDirector: {
             enabled: true,

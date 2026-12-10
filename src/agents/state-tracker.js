@@ -19,6 +19,16 @@ import { applyWorldEvents } from '../state/reducer.js';
 import { validateWorldState } from '../state/world-state.js';
 import { analyzePacing, recordPacing } from '../flows/pacing.js';
 import { shouldRunCastDirector } from '../flows/initiative.js';
+import {
+    DEFAULT_PENDING_TURNS,
+    TRACKER_OP_SCHEMA,
+    addPendingOps,
+    applyOps,
+    expirePendingOps,
+    planOps,
+    readOpenLeads,
+    readPendingOps,
+} from './tracker-ops.js';
 
 export const PLAYER_TRACKER_PATHS = Object.freeze([
     'stamina.current',
@@ -134,6 +144,7 @@ export const STATE_TRACKER_SCHEMA = Object.freeze({
         },
         rationale: { type: 'string', maxLength: 600 },
         elapsedMinutes: { type: 'integer', minimum: 0, maximum: 720 },
+        ops: { type: 'array', maxItems: 12, items: TRACKER_OP_SCHEMA },
     },
 });
 
@@ -193,6 +204,35 @@ function formatErrors(validation) {
     return validation.errors.map((error) => `${error.path}: ${error.message}`).join('; ');
 }
 
+const MAX_REFERENCE_CHARACTERS = 40;
+
+/** Ids the tracker may use in ops: places, people, factions, leads, items. */
+function buildOpReference(state) {
+    const lines = ['## Reference (ids for ops)'];
+    const here = state?.scene?.locationId ?? null;
+    const sub = state?.flags?.subScene;
+    lines.push(`Current location: ${here ?? 'unknown'}${sub?.place && sub.locationId === here ? ` — inside: ${sub.place}` : ''}`);
+    const locations = Object.entries(state?.locations ?? {})
+        .map(([id, location]) => `${id} (${location?.name ?? id}${location?.district ? `, ${location.district}` : ''})`);
+    lines.push(`Locations: ${locations.join('; ') || '(none)'}`);
+    const present = new Set(asArray(state?.scene?.present));
+    const playerId = state?.player?.characterId ?? null;
+    const people = Object.entries(state?.characters ?? {})
+        .filter(([id, character]) => id !== playerId && character?.alive !== false)
+        .sort(([a], [b]) => Number(present.has(b)) - Number(present.has(a)) || a.localeCompare(b))
+        .slice(0, MAX_REFERENCE_CHARACTERS)
+        .map(([id, character]) => `${id} (${character?.displayName ?? id}${present.has(id) ? ', here' : ''})`);
+    lines.push(`Characters: ${people.join('; ') || '(none)'}`);
+    const factions = Object.entries(state?.factions ?? {}).map(([id, faction]) => `${id} (${faction?.name ?? id})`);
+    lines.push(`Factions: ${factions.join('; ') || '(none)'}`);
+    const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title})`);
+    lines.push(`Open leads: ${leads.join('; ') || '(none)'}`);
+    const items = asArray(state?.flags?.inventory).map((item) => item.name);
+    lines.push(`Carried items: ${items.join(', ') || '(none)'}`);
+    lines.push('');
+    return lines;
+}
+
 /** Deterministic prompt for the player-only tracker. */
 export function buildStateTrackerPrompt({ state, message = '', recentMessages = [] } = {}) {
     const view = playerView(state);
@@ -241,6 +281,7 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
         lines.push('The combat resolver owns stamina, willpower, and corruption during a conflict. Do not report those resources.');
         lines.push('');
     }
+    lines.push(...buildOpReference(state));
     lines.push('## Manual paths protected this pass');
     lines.push(getManualEditPaths(state).join(', ') || '(none)');
     lines.push('');
@@ -264,6 +305,24 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('elapsedMinutes: the in-world time the latest assistant message covers. A few lines of');
     lines.push('conversation are 1-10; a search, fight, or short errand 15-90; a rest, a long wait, or a trip');
     lines.push('across the city several hours (max 720). Use 0 when the message only continues the same moment.');
+    lines.push('');
+    lines.push('## World ops');
+    lines.push('Besides player changes, list in `ops` what the message made true in the world. Each op names');
+    lines.push('its kind, quotes a short `evidence` phrase from the message, and gives a `confidence` 0-1.');
+    lines.push('Use only ids from the reference above. Report what happened, never what was threatened,');
+    lines.push('planned, imagined, or remembered. No op is better than a guess.');
+    lines.push('- move: the scene now plays somewhere else. `to` = a known location id; or `place` = the room or');
+    lines.push('  spot inside the current location where the player now is (an archive room, the roof). Emit it');
+    lines.push('  whenever the message opens in or arrives at a new spot. Not for looking or pointing.');
+    lines.push('- present: a character `characterId` entered (`action` "enter") or left ("leave") the scene.');
+    lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
+    lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
+    lines.push('  lead was settled (`action` "resolve", `leadId`).');
+    lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`.');
+    lines.push('- faction: a faction `factionId` gained or lost ground (influenceDelta -10..10), or the player');
+    lines.push('  openly joined it (`allegiance` "join").');
+    lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
+    lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
     lines.push('Return JSON only. No prose.');
     lines.push('');
     lines.push('## Response shape');
@@ -343,7 +402,11 @@ export function normalizeStateTrackerResult({ result, state } = {}) {
     const changedPaths = [];
     const seenPaths = new Set();
 
-    for (const change of asArray(output.changes).slice(0, 24)) {
+    // A `condition` op is a player change in op form.
+    const conditionChanges = asArray(output.ops)
+        .filter((op) => isObject(op) && op.kind === 'condition' && Number(op.confidence ?? 1) >= 0.6)
+        .map((op) => ({ path: op.path, value: op.value, reason: op.evidence ?? '' }));
+    for (const change of [...asArray(output.changes), ...conditionChanges].slice(0, 24)) {
         if (!isObject(change) || typeof change.path !== 'string') {
             continue;
         }
@@ -463,6 +526,7 @@ export function normalizeStateTrackerResult({ result, state } = {}) {
         changedPaths,
         protectedPaths: [...protectedPaths],
         rationale: typeof output.rationale === 'string' ? output.rationale.slice(0, 600) : '',
+        ops: asArray(output.ops).filter((op) => isObject(op) && op.kind !== 'condition').slice(0, 12),
         elapsedMinutes: Number.isFinite(Number(output.elapsedMinutes)) && output.elapsedMinutes !== null
             && output.elapsedMinutes !== ''
             ? clamp(Math.round(Number(output.elapsedMinutes)), 0, MAX_ELAPSED_MINUTES)
@@ -533,6 +597,66 @@ export function applyStateTrackerResult(store, result, { context = {}, log = nul
             error: error?.message ?? String(error),
             cleared: 0,
         };
+    }
+}
+
+/** Fiction time a narrated trip costs at least, by distance. */
+export const NARRATED_MOVE_MINUTES = Object.freeze({ sameDistrict: 15, crossDistrict: 45 });
+
+/**
+ * Apply the tracker's world ops: lapse old pending ops, apply small ops,
+ * queue big ones for the player. One validated replace; a failure leaves
+ * the state unchanged. Returns a report for toasts and the chips.
+ */
+export function applyTrackerOps(store, result, { settings = {}, context = {}, log = null } = {}) {
+    const base = store?.get?.();
+    const empty = { ok: true, applied: [], pending: [], lapsed: [], ignored: [], rejected: [], failed: [], minMinutes: 0 };
+    if (!isObject(base) || typeof store.replace !== 'function') {
+        return { ...empty, ok: false, error: 'no-store' };
+    }
+    const ops = asArray(result?.ops);
+    if (ops.length === 0 && readPendingOps(base).length === 0) {
+        return empty;
+    }
+    try {
+        const expired = expirePendingOps(base, { context });
+        const plan = planOps({ ops, state: expired.state, settings });
+        const from = expired.state?.scene?.locationId;
+        const fromDistrict = expired.state?.locations?.[from]?.district ?? null;
+        let minMinutes = 0;
+        for (const op of plan.apply) {
+            if (op.kind === 'move' && op.to) {
+                const toDistrict = expired.state?.locations?.[op.to]?.district ?? null;
+                minMinutes = Math.max(minMinutes, fromDistrict && toDistrict && fromDistrict !== toDistrict
+                    ? NARRATED_MOVE_MINUTES.crossDistrict
+                    : NARRATED_MOVE_MINUTES.sameDistrict);
+            }
+        }
+        const applied = applyOps(expired.state, plan.apply, { context });
+        const ttl = Number.isInteger(settings?.agents?.stateTracker?.pendingTurns)
+            ? settings.agents.stateTracker.pendingTurns
+            : DEFAULT_PENDING_TURNS;
+        const next = addPendingOps(applied.state, plan.pending, { ttl });
+        if (next !== base) {
+            const validation = validateWorldState(next);
+            if (!validation.ok) {
+                throw new Error(`Invalid WorldState after tracker ops (${formatErrors(validation)})`);
+            }
+            store.replace(next);
+        }
+        return {
+            ok: true,
+            applied: applied.applied,
+            failed: applied.failed,
+            pending: readPendingOps(next).filter((entry) => plan.pending.includes(entry.op)),
+            lapsed: expired.lapsed,
+            ignored: plan.ignored,
+            rejected: plan.rejected,
+            minMinutes,
+        };
+    } catch (error) {
+        logWarning(log, 'Tracker ops rejected; state unchanged', error);
+        return { ...empty, ok: false, error: error?.message ?? String(error) };
     }
 }
 
@@ -841,7 +965,12 @@ export async function runTurnPipeline({
                 recentMessages,
             });
             const applied = applyStateTrackerResult(store, result, { log });
+            const opsReport = applyTrackerOps(store, result, { settings, log });
             trackerElapsedMinutes = Number.isFinite(result?.elapsedMinutes) ? result.elapsedMinutes : null;
+            if (opsReport.minMinutes > 0) {
+                // A narrated trip costs travel time even when the estimate is short.
+                trackerElapsedMinutes = Math.max(trackerElapsedMinutes ?? 0, opsReport.minMinutes);
+            }
             trackerReport = {
                 ran: true,
                 applied: applied?.ok === true,
@@ -849,6 +978,7 @@ export async function runTurnPipeline({
                 events: Array.isArray(result?.events) ? result.events.length : 0,
                 source: result?.source ?? null,
                 error: applied?.error ?? null,
+                ops: opsReport,
             };
             if (applied?.ok !== true) {
                 errors.push({ stage: 'tracker', error: applied?.error ?? 'tracker apply failed' });

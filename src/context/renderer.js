@@ -119,6 +119,10 @@ function renderScene(state, settings) {
     if (location) {
         const district = location.district ? ` — ${location.district}` : '';
         lines.push(`Location: ${location.name ?? location.id}${district}`);
+        const sub = state?.flags?.subScene;
+        if (isObject(sub) && sub.locationId === location.id && typeof sub.place === 'string' && sub.place) {
+            lines.push(`Inside: ${sub.place}`);
+        }
         const control = factionName(state, location.factionId);
         if (control || location.status) {
             const status = location.status ? ` (${location.status})` : '';
@@ -177,6 +181,28 @@ function renderScene(state, settings) {
 
     if (typeof scene.framing === 'string' && scene.framing.trim().length > 0) {
         lines.push(`Framing: ${scene.framing.trim()}`);
+    }
+
+    // Tracker ops the narrator must respect: threads to pick up, changes the
+    // player has not confirmed yet, and changes the player set aside.
+    const leads = (Array.isArray(state?.flags?.leads) ? state.flags.leads : [])
+        .filter((lead) => lead?.status === 'open')
+        .slice(-5);
+    if (leads.length > 0) {
+        lines.push(`Open leads: ${leads.map((lead) => lead.title).join('; ')}`);
+    }
+    const pending = Array.isArray(state?.flags?.pendingOps) ? state.flags.pendingOps : [];
+    if (pending.length > 0) {
+        lines.push(`Unconfirmed (keep open, do not build on): ${pending.map((entry) => entry.summary).join('; ')}`);
+    }
+    const turn = Number(state?.meta?.turn ?? 0);
+    const setAside = (Array.isArray(state?.recentEvents) ? state.recentEvents : [])
+        .filter((event) => Array.isArray(event?.tags) && event.tags.includes('tracker')
+            && (event.tags.includes('rejected') || event.tags.includes('lapsed'))
+            && turn - Number(event.turn ?? turn) <= 3)
+        .map((event) => String(event.summary).replace(/^(Set aside|Unconfirmed, let go): /, '').replace(/\.$/, ''));
+    if (setAside.length > 0) {
+        lines.push(`Did not happen (the player set it aside): ${setAside.join('; ')}`);
     }
 
     if (lines.length === 0) {
@@ -277,6 +303,10 @@ function renderPlayer(state, settings) {
         for (const line of powers) {
             lines.push(`- ${line}`);
         }
+    }
+    const items = Array.isArray(state?.flags?.inventory) ? state.flags.inventory : [];
+    if (items.length > 0) {
+        lines.push(`Carrying: ${items.map((item) => item.name).join(', ')}`);
     }
     if (player.personaNotes) {
         lines.push(`Persona: ${player.personaNotes}`);

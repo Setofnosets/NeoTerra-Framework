@@ -114,6 +114,8 @@ import {
     startEncounterCombat,
     surrenderEncounterCombat,
 } from './encounter-bar.js';
+import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
+import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
@@ -2546,6 +2548,7 @@ function disposeChatRuntimes({ keepChatId = null } = {}) {
     interactionRuntime = null;
     choicesBar = null;
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     // The sheet holds the same store; a released store must never be written
     // back through a stale manual edit.
@@ -2578,6 +2581,7 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
     disposeMapPanel();
     disposeChoicesBar();
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     if (!keepCodex) {
         disposeCodex();
@@ -3242,6 +3246,7 @@ async function refreshInteractionUi(context = null) {
         choicesBar = null;
         disposeChoicesBar();
         disposeEncounterBar();
+        disposeConfirmBar();
         encounterBar = null;
         disposeEndingPanel();
         disposeBadEndPanel();
@@ -3284,7 +3289,27 @@ async function refreshInteractionUi(context = null) {
         disposeBadEndPanel();
     }
     paintEncounterBar(runtime, live);
+    paintConfirmations(runtime, live);
     return runtime;
+}
+
+/** Keep / Set aside rows for the big changes the tracker is holding. */
+function paintConfirmations(runtime, live) {
+    try {
+        paintConfirmBar(buildConfirmBarModel(runtime.store.get()), {
+            onResolve: async (id, accept) => {
+                const result = resolvePendingOp(runtime.store.get(), id, accept);
+                if (!result.ok) {
+                    globalThis.toastr?.warning?.(`Could not apply: ${result.entry?.summary ?? 'change'} (${result.error})`);
+                }
+                runtime.store.replace(result.state);
+                bus.emit(EVENTS.MAP_UPDATED, { reason: 'tracker-confirm' });
+                await refreshInteractionUi(refreshContext() ?? live);
+            },
+        });
+    } catch (error) {
+        logger.debug('Could not refresh the confirmation bar', error);
+    }
 }
 
 function recentMessagesBefore(messages, messageIndex) {
@@ -3529,6 +3554,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
             ensureToasts().push([
                 ...diffWorldState(beforeState, runtime.store.get()),
                 ...extra,
+                ...buildOpsToasts(turnResult?.tracker?.ops, beforeState, turnResult?.turn),
                 ...buildErrorToasts(turnResult?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
             ]);
         } catch (error) {
@@ -3657,6 +3683,24 @@ function noticeAgentProfilesOnce(live) {
 }
 
 /** Continuity findings become one toast, as they did inline. */
+/** Leads, items and held changes the tracker read from the reply. */
+function buildOpsToasts(report, before, turn) {
+    if (!report || report.ok !== true) {
+        return [];
+    }
+    const toasts = [];
+    for (const op of report.applied ?? []) {
+        if (op.kind === 'lead' || op.kind === 'item' || (op.kind === 'move' && op.place)) {
+            const message = describeOp(op, before);
+            toasts.push({ id: `op:${turn ?? ''}:${message}`, type: op.kind, title: op.kind === 'lead' ? 'Journal' : 'Scene', message, tone: 'info' });
+        }
+    }
+    for (const entry of report.pending ?? []) {
+        toasts.push({ id: `op-pending:${entry.id}`, type: 'confirm', title: 'Confirm?', message: `${entry.summary} — keep or set aside above the input.`, tone: 'warning' });
+    }
+    return toasts;
+}
+
 function buildContinuityToasts(report, turn) {
     const findingCount = Array.isArray(report?.findings) ? report.findings.length : 0;
     if (report?.ran !== true || findingCount === 0) {
@@ -4388,6 +4432,7 @@ function subscribeChatChanges(context) {
         disposeSeasonMenu();
         disposeChoicesBar();
         disposeEncounterBar();
+        disposeConfirmBar();
         encounterBar = null;
         disposeEndingPanel();
         disposeBadEndPanel();
@@ -4487,6 +4532,7 @@ export function dispose() {
     disposeCommandPalette();
     disposeChoicesBar();
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     disposeEndingPanel();
     disposeBadEndPanel();
