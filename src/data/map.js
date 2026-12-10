@@ -176,6 +176,59 @@ export function slugifyMapLabel(label) {
         .toLowerCase();
 }
 
+/**
+ * Readable text for an authoring id (`ResidentialDistrictD` ->
+ * "Residential District D", `region:high-class-residential-a` ->
+ * "High Class Residential A", `renya-clan` -> "Renya Clan"). Used only as the
+ * last fallback when a feature has no authored display name.
+ */
+export function humanizeMapId(value) {
+    const text = String(value ?? '')
+        .trim()
+        .replace(/^(?:region|bridge|key|location|district|faction):/i, '')
+        .replace(/[-_]+/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/([A-Za-z])(\d)/g, '$1 $2')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return text
+        .split(' ')
+        .filter(Boolean)
+        .map((word) => word[0].toUpperCase() + word.slice(1))
+        .join(' ');
+}
+
+/**
+ * The display name of a map feature. An authored name wins; a name that is
+ * only the authoring label or id echoed back (the generated build copies the
+ * Inkscape label into `name`) is replaced by its humanized form.
+ */
+export function readableMapName(name, ...identifiers) {
+    const candidate = typeof name === 'string' ? name.trim() : '';
+    const ids = identifiers.filter((value) => typeof value === 'string' && value.length > 0);
+    if (candidate && !ids.includes(candidate)) {
+        return candidate;
+    }
+    const source = candidate || ids[0] || '';
+    return humanizeMapId(source) || source;
+}
+
+/** Player-facing labels for the raw feature kinds. */
+export const MAP_TYPE_LABELS = Object.freeze({
+    region: 'District',
+    bridge: 'Bridge',
+    keyLocation: 'Key location',
+    namedLocation: 'Named location',
+});
+
+/** Player-facing faction name; falls back to a humanized id, never the raw id. */
+export function factionDisplayName(factionId, factions = null) {
+    if (typeof factionId !== 'string' || factionId.length === 0) {
+        return null;
+    }
+    return factions?.[factionId]?.name ?? humanizeMapId(factionId);
+}
+
 /** `featureId('keyLocation','BigOfficeA')` -> `key:big-office-a`. */
 export function featureId(layer, label) {
     if (!Object.hasOwn(MAP_REF_PREFIXES, layer)) {
@@ -1129,6 +1182,52 @@ export function buildMapFeatureIndex({
 }
 
 /**
+ * One entry per district that owns at least one region: the district's display
+ * name, colour, and a label anchor (the centroid of its largest region, so the
+ * label always sits on the district's own ground). The map shows these at low
+ * zoom instead of one label per generated region.
+ */
+export function buildDistrictViews(regionViews = [], districtIndex = null) {
+    const byDistrict = new Map();
+    for (const region of regionViews) {
+        if (!region?.districtId || !region.centroid) {
+            continue;
+        }
+        if (!byDistrict.has(region.districtId)) {
+            byDistrict.set(region.districtId, []);
+        }
+        byDistrict.get(region.districtId).push(region);
+    }
+    const views = [];
+    for (const [districtId, regions] of byDistrict) {
+        const district = districtIndex?.byId?.[districtId] ?? null;
+        // Water (the bay, the river) is huge and sits mid-map: a label there
+        // would land on top of Downtown. Prefer the largest piece of land.
+        const land = regions.filter((region) => !WATER_REGION_KINDS.includes(region.regionKind));
+        const pool = land.length > 0 ? land : regions;
+        const anchor = pool.reduce(
+            (best, region) => ((Number(region.area) || 0) > (Number(best.area) || 0) ? region : best),
+            pool[0],
+        );
+        views.push({
+            id: districtId,
+            kind: 'district',
+            name: readableMapName(district?.name, districtId),
+            color: district?.color ?? anchor.color ?? null,
+            centroid: anchor.centroid,
+            regionIds: regions.map((region) => region.id),
+            visibility: 'discovered',
+            labelHidden: false,
+        });
+    }
+    return views;
+}
+
+function districtCountFor(regionViews) {
+    return new Set(regionViews.map((region) => region.districtId).filter(Boolean)).size;
+}
+
+/**
  * Compose the render/panel view model: generated geometry + authored
  * overrides + named location lore + live `WorldState`.
  *
@@ -1193,7 +1292,7 @@ export function buildMapViewModel({
             id: region.id,
             kind: 'region',
             label: region.label,
-            name: override?.name ?? region.name ?? region.label,
+            name: readableMapName(override?.name ?? region.name, region.label, region.id),
             description: override?.description ?? district?.description ?? null,
             districtId,
             districtName: district?.name ?? null,
@@ -1202,9 +1301,10 @@ export function buildMapViewModel({
             sourceColor: region.sourceColor ?? null,
             centroid: region.centroid,
             bbox: region.bbox,
+            area: region.area ?? null,
             geometry: region.geometry,
             factionId,
-            factionName: factionId ? stateFactions[factionId]?.name ?? factionId : null,
+            factionName: factionDisplayName(factionId, stateFactions),
             status,
             keyLocationIds: featureIndex.getKeyLocationsForRegion(region.id).map((key) => key.id),
             bridgeIds: featureIndex.getBridgesForRegion(region.id).map((bridge) => bridge.id),
@@ -1223,7 +1323,7 @@ export function buildMapViewModel({
             id: bridge.id,
             kind: 'bridge',
             label: bridge.label,
-            name: override?.name ?? bridge.name ?? bridge.label,
+            name: readableMapName(override?.name ?? bridge.name, bridge.label, bridge.id),
             status: override?.status ?? bridge.status ?? 'open',
             endpoints: bridge.endpoints,
             centerline: bridge.centerline,
@@ -1238,6 +1338,10 @@ export function buildMapViewModel({
     });
     const bridgeViewById = new Map(bridgeViews.map((view) => [view.id, view]));
 
+    const districtNameFor = (id) => (id
+        ? readableMapName(featureIndex.districtIndex?.byId?.[id]?.name, id)
+        : null);
+
     const keyViews = featureIndex.keyLocations.map((key) => {
         const override = {
             ...(featureIndex.overrideIndex.keyLocations?.[key.label] ?? null),
@@ -1249,7 +1353,7 @@ export function buildMapViewModel({
             id: key.id,
             kind: 'keyLocation',
             label: key.label,
-            name: override?.name ?? key.name ?? key.label,
+            name: readableMapName(override?.name ?? key.name, key.label, key.id),
             locationId: key.locationId ?? null,
             named: Boolean(namedLocation),
             locationKind: key.kind,
@@ -1258,7 +1362,9 @@ export function buildMapViewModel({
             regionId: key.regionId,
             regionName: key.regionId ? regionViewById.get(key.regionId)?.name ?? null : null,
             districtId,
+            districtName: districtNameFor(districtId),
             factionId: override?.factionId ?? null,
+            factionName: factionDisplayName(override?.factionId ?? null, stateFactions),
             description: override?.description ?? namedLocation?.description ?? null,
             labelHidden: false,
         };
@@ -1274,12 +1380,13 @@ export function buildMapViewModel({
         return {
             id: location.id,
             kind: 'namedLocation',
-            name: override?.name ?? live?.name ?? location.name,
+            name: readableMapName(override?.name ?? live?.name ?? location.name, location.id),
             description: override?.description ?? location.description,
             locationKind: location.kind,
             x: Number.isFinite(override?.x) ? override.x : location.x,
             y: Number.isFinite(override?.y) ? override.y : location.y,
             districtId: location.districtId ?? null,
+            districtName: districtNameFor(location.districtId ?? null),
             regionId: location.regionId ?? key?.regionId ?? null,
             regionName: (location.regionId ?? key?.regionId)
                 ? regionViewById.get(location.regionId ?? key?.regionId)?.name ?? null
@@ -1292,6 +1399,10 @@ export function buildMapViewModel({
             // already per chat and the storyline writes it); the presentation
             // override is only a fallback.
             factionId: live?.factionId ?? override?.factionId ?? location.factionId ?? null,
+            factionName: factionDisplayName(
+                live?.factionId ?? override?.factionId ?? location.factionId ?? null,
+                stateFactions,
+            ),
             status: live?.status ?? override?.status ?? location.defaultStatus ?? 'unknown',
             present: selectPresenceIds(state, Array.isArray(live?.present) ? live.present : []),
             visited: live?.visited === true,
@@ -1310,7 +1421,7 @@ export function buildMapViewModel({
         locationViews.push({
             id: node.id,
             kind: 'namedLocation',
-            name: node.name ?? node.id,
+            name: readableMapName(node.name, node.id),
             description: node.description ?? '',
             locationKind: 'venue',
             x: node.x,
@@ -1323,6 +1434,7 @@ export function buildMapViewModel({
             virtual: true,
             travel: Array.isArray(node.travel) ? node.travel.slice() : ['walk'],
             factionId: live?.factionId ?? null,
+            factionName: factionDisplayName(live?.factionId ?? null, stateFactions),
             status: live?.status ?? 'unknown',
             present: selectPresenceIds(state, Array.isArray(live?.present) ? live.present : []),
             visited: live?.visited === true,
@@ -1337,6 +1449,7 @@ export function buildMapViewModel({
         image: CANONICAL_MAP.path,
         bounds: mapBounds(),
         playerLocationId: state?.scene?.locationId ?? state?.player?.locationId ?? null,
+        districts: buildDistrictViews(regionViews, featureIndex.districtIndex),
         regions: regionViews,
         bridges: bridgeViews,
         keyLocations: keyViews,
@@ -1349,6 +1462,7 @@ export function buildMapViewModel({
             keyByLocationId: featureIndex.keyByLocationId,
         },
         counts: {
+            districts: districtCountFor(regionViews),
             regions: regionViews.length,
             bridges: bridgeViews.length,
             keyLocations: keyViews.length,
@@ -1456,8 +1570,20 @@ export function applyMapFog(viewModel, exploration, {
         );
     });
 
+    // A district label follows its regions: discovered if any region is,
+    // otherwise a rumour (name only when rumoured labels are on) or hidden.
+    const regionStateById = new Map(regions.map((entry) => [entry.id, entry.visibility ?? 'discovered']));
+    const districts = (viewModel.districts ?? []).map((district) => {
+        const states = (district.regionIds ?? []).map((id) => regionStateById.get(id) ?? 'unknown');
+        const districtVisibility = states.includes('discovered')
+            ? 'discovered'
+            : states.includes('rumored') ? 'rumored' : 'unknown';
+        return blankFogFeature(district, districtVisibility, { showRumoredLabels });
+    });
+
     return {
         ...viewModel,
+        districts,
         regions,
         bridges,
         keyLocations,
@@ -1544,15 +1670,20 @@ export function buildMapSubmenu(selection, viewModel, options = {}) {
         selection,
         feature,
         visibility,
-        title: feature.name ?? feature.label ?? feature.id,
+        title: readableMapName(feature.name, feature.label, feature.id),
         typeLabel: feature.kind,
+        // The raw kind is kept for logic; `typeName` is what a player reads.
+        typeName: MAP_TYPE_LABELS[feature.kind] ?? humanizeMapId(feature.kind),
         districtId: visibility === 'discovered' ? (feature.districtId ?? feature.regionId ?? null) : null,
         districtName: visibility === 'discovered'
-            ? (feature.districtName ?? feature.regionName ?? null)
+            ? (feature.districtName
+                ?? feature.regionName
+                ?? (feature.districtId ? humanizeMapId(feature.districtId) : null))
             : null,
         description: feature.description ?? null,
         factionId: feature.factionId ?? null,
-        factionName: feature.factionName ?? null,
+        factionName: feature.factionName
+            ?? (feature.factionId ? factionDisplayName(feature.factionId, state?.factions) : null),
         status: feature.status ?? null,
         present,
         isPlayerHere,
@@ -2618,10 +2749,15 @@ export function buildTravelGraph({
         const entry = {
             id: bridge.id,
             label: bridge.label,
-            name: overrides?.bridges?.[bridge.label]?.name
-                ?? chat.bridges[bridge.label]?.name
-                ?? bridge.label
-                ?? bridge.id,
+            // A display name, never the authoring label (`BridgeA`): the
+            // travel summary and the map preview print it.
+            name: readableMapName(
+                chat.bridges[bridge.label]?.name
+                    ?? overrides?.bridges?.[bridge.label]?.name
+                    ?? bridge.name,
+                bridge.label,
+                bridge.id,
+            ),
             connects: [regionA, regionB],
             districts: [regionDistrict.get(regionA) ?? null, regionDistrict.get(regionB) ?? null],
             length: Number(bridge.length) || 0,
