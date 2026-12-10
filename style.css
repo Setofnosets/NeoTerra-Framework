@@ -4812,3 +4812,206 @@ body.neoterra-settings-open {
 .neoterra-settings-frame {
     background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
 }
+
+/* ------------------------------------------------------------------ *
+ * One panel (phase 3 step 3): non-modal, docked right; the chat stays
+ * usable beside it. Full screen on narrow windows.
+ * ------------------------------------------------------------------ */
+
+.neoterra-root {
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: 0.75rem;
+    pointer-events: none;
+}
+
+.neoterra-root .neoterra-shell {
+    pointer-events: auto;
+    width: min(780px, 100%);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+.neoterra-root[data-active-tab='map'] .neoterra-shell {
+    width: min(1360px, 100%);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+.neoterra-shell-header {
+    padding: 0.6rem 0.9rem;
+}
+
+.neoterra-shell-header > div:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.neoterra-shell-header .neoterra-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+    padding: 0;
+}
+
+.neoterra-tabpanels {
+    padding: 1rem 1.1rem;
+}
+
+.neoterra-cast-views {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    padding: 0.2rem;
+    border: 1px solid var(--nt-border);
+    border-radius: var(--nt-radius-sm);
+}
+
+.neoterra-cast-view {
+    padding: 0.3rem 0.8rem;
+    color: var(--nt-text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+}
+
+.neoterra-cast-view[aria-pressed='true'] {
+    color: var(--nt-accent);
+    background: var(--nt-bg-hover);
+}
+
+.neoterra-relations-host[hidden],
+.neoterra-codex-host[hidden] {
+    display: none !important;
+}
+
+.neoterra-newsreader-inline {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    box-shadow: none;
+}
+
+@media (max-width: 900px) {
+    .neoterra-root {
+        padding: 0;
+    }
+
+    .neoterra-root .neoterra-shell,
+    .neoterra-root[data-active-tab='map'] .neoterra-shell {
+        width: 100%;
+        border-radius: 0;
+    }
+
+    .neoterra-shell-title {
+        font-size: 1rem;
+    }
+
+    .neoterra-version {
+        display: none;
+    }
+}
+
+/* HUD: glance items open their tab. */
+
+.neoterra-hud-link {
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.neoterra-hud-link:hover,
+.neoterra-hud-link:focus-visible {
+    background: var(--nt-bg-hover);
+    outline: none;
+}
+
+.neoterra-hud-waiting {
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: var(--nt-accent-glow, rgba(255, 200, 0, 0.12));
+    border: 1px solid var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.neoterra-hud-waiting p {
+    margin: 0.15rem 0 0;
+}
+
+.neoterra-hud-hint,
+.neoterra-hud-subscene,
+.neoterra-hud-injuries {
+    margin: 0.15rem 0 0;
+    color: var(--nt-text-muted);
+    font-size: 0.8rem;
+}
+
+.neoterra-hud-counts {
+    margin: 0;
+}
+
+.neoterra-hud-count {
+    padding: 0;
+    color: var(--nt-accent);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline dotted;
+}
+
+/* Wide windows: the chat moves left while the panel is open, so both are
+   usable side by side. The map is wide and still covers it. */
+@media (min-width: 1200px) {
+    body.neoterra-panel-open:not([data-neoterra-tab='map']) #sheld {
+        margin-left: 0.75rem;
+        margin-right: auto;
+        width: min(var(--sheldWidth, 50vw), calc(100vw - 780px - 2.25rem));
+    }
+}
+
+/* Phones: anchor the HUD under the top bar. `bottom` is measured from <html>,
+   which SillyTavern transforms to zero height, so a bottom sheet lands off
+   screen; the top also keeps it clear of the input strip. */
+@media (max-width: 720px) {
+    .neoterra-hud {
+        top: calc(var(--topBarBlockSize, 2.5rem) + 0.4rem) !important;
+        right: 0;
+        bottom: auto;
+        left: 0;
+        width: auto;
+        max-height: 60dvh !important;
+    }
+
+    .neoterra-hud-inner[data-collapsed='true'] {
+        align-self: flex-end;
+        margin-right: 0.6rem;
+    }
+
+    .neoterra-hud-inner:not([data-collapsed='true']) {
+        margin: 0 0.4rem;
+    }
+}
+
+/* The panel colour is translucent; these sit over the chat text. */
+.neoterra-hud-inner,
+.neoterra-root .neoterra-shell {
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+}

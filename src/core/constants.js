@@ -61,11 +61,23 @@ export const UI_IDS = Object.freeze({
 export const SHELL_TABS = Object.freeze([
     { id: 'season', label: 'Story' },
     { id: 'map', label: 'Map' },
-    { id: 'characters', label: 'Characters' },
-    { id: 'relations', label: 'Relations' },
-    { id: 'domain', label: 'Domain' },
+    { id: 'characters', label: 'Cast' },
     { id: 'player', label: 'Player' },
-    { id: 'settings', label: 'Settings' },
+    { id: 'journal', label: 'Journal' },
+    { id: 'newspaper', label: 'News' },
+    { id: 'domain', label: 'Domain' },
 ]);
+
+/**
+ * Older tab ids that now live elsewhere: Relations is a view inside Cast,
+ * Settings opens its own window. Kept so slash commands and remembered tabs
+ * still land somewhere sensible.
+ */
+export const SHELL_TAB_ALIASES = Object.freeze({
+    relations: 'characters',
+    cast: 'characters',
+    news: 'newspaper',
+    story: 'season',
+});
 
 export const LOG_PREFIX = '[Neo Terra]';

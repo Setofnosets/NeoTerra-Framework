@@ -10,6 +10,7 @@ import {
     EXTENSION_NAME,
     EXTENSION_VERSION,
     SHELL_TABS,
+    SHELL_TAB_ALIASES,
     UI_IDS,
 } from '../core/constants.js';
 import { bus, EVENTS } from '../core/events.js';
@@ -28,7 +29,8 @@ import {
     refreshSettingsPanel,
     revealSettingsPanel,
 } from './settings.js';
-import { disposeMapPanel, disposeNewspaperReader, loadMapSources, mountMapPanel, openNewspaperFromPanel } from './map-panel.js';
+import { disposeMapPanel, disposeNewspaperReader, loadMapSources, mountMapPanel } from './map-panel.js';
+import { mountNewspaperInline } from './newspaper.js';
 import { disposeCodex, mountCodex } from './codex.js';
 import { loadCodexData, loadCardExemplars, resolveCodexRegistry } from './codex-data.js';
 import { mountRelationships } from './relationships.js';
@@ -158,12 +160,16 @@ const TAB_PLACEHOLDERS = Object.freeze({
         body: 'The city map, districts, and travel controls will appear here.',
     },
     characters: {
-        title: 'Characters',
+        title: 'Cast',
         body: 'The character codex and live cast will appear here.',
     },
-    relations: {
-        title: 'Relations',
-        body: 'The relationship graph will appear here.',
+    journal: {
+        title: 'Journal',
+        body: 'The story so far.',
+    },
+    newspaper: {
+        title: 'News',
+        body: 'The in-world newspaper.',
     },
     domain: {
         title: 'Domain',
@@ -180,14 +186,20 @@ const TAB_PLACEHOLDERS = Object.freeze({
 });
 
 /** Tabs whose panel is a live mountable component instead of a placeholder. */
-const LIVE_PANELS = new Set(['season', 'map', 'characters', 'relations', 'domain', 'player', 'settings']);
+const LIVE_PANELS = new Set(['season', 'map', 'characters', 'domain', 'player', 'journal', 'newspaper']);
 
 /**
- * Gameplay surfaces that live in floating windows instead of the modal shell.
- * They stay in `SHELL_TABS` for slash-command and last-tab compatibility, but
- * the shell nav renders only the remaining tabs.
+ * Surfaces that still open as floating windows. Since phase 3 every gameplay
+ * surface is a tab of the one panel; only the agent log (a debug tool) keeps
+ * its own window.
  */
-const WINDOW_TABS = new Set(['map', 'characters', 'relations', 'journal', 'log']);
+const WINDOW_TABS = new Set(['log']);
+
+/** Map an older or alias tab id onto a panel tab ('settings' stays as is). */
+export function canonicalTab(tabId) {
+    const id = String(tabId ?? '').trim().toLowerCase();
+    return SHELL_TAB_ALIASES[id] ?? id;
+}
 
 const WINDOW_SPECS = Object.freeze({
     map: { title: 'City Map', initial: { x: 96, y: 64, width: 1100, height: 680 } },
@@ -345,7 +357,7 @@ function refreshContext() {
 
 /** Last shell surface used in this chat, when it is still a known tab. */
 export function readLastTab(context) {
-    const stored = context?.chatMetadata?.neoterra?.ui?.lastTab;
+    const stored = canonicalTab(context?.chatMetadata?.neoterra?.ui?.lastTab);
     return SHELL_TABS.some((tab) => tab.id === stored) ? stored : null;
 }
 
@@ -394,31 +406,34 @@ function shellMarkup() {
             <p class="neoterra-placeholder" ${live ? 'hidden' : ''}>${placeholder.body}</p>
             ${tab.id === 'map' ? '<div class="neoterra-map-host" data-neoterra-map-host></div>' : ''}
             ${tab.id === 'season' ? '<div class="neoterra-season-host" data-neoterra-season-host></div>' : ''}
-            ${tab.id === 'characters' ? '<div class="neoterra-codex-host" data-neoterra-codex-host></div>' : ''}
-            ${tab.id === 'relations' ? '<div class="neoterra-relations-host" data-neoterra-relations-host></div>' : ''}
+            ${tab.id === 'characters' ? `
+            <div class="neoterra-cast-views" role="group" aria-label="Cast view">
+                <button type="button" class="neoterra-cast-view" data-neoterra-cast-view="people" aria-pressed="true">People</button>
+                <button type="button" class="neoterra-cast-view" data-neoterra-cast-view="relations" aria-pressed="false">Relations</button>
+            </div>
+            <div class="neoterra-codex-host" data-neoterra-codex-host></div>
+            <div class="neoterra-relations-host" data-neoterra-relations-host hidden></div>` : ''}
+            ${tab.id === 'journal' ? '<div class="neoterra-journal-host" data-neoterra-journal-host></div>' : ''}
+            ${tab.id === 'newspaper' ? '<div class="neoterra-news-host" data-neoterra-news-host></div>' : ''}
             ${tab.id === 'domain' ? '<div class="neoterra-domain-host" data-neoterra-domain-host></div>' : ''}
             ${tab.id === 'player' ? '<div class="neoterra-player-host" data-neoterra-player-host></div>' : ''}
-            ${tab.id === 'settings' ? `
-            <div class="neoterra-settings-tab">
-                <p class="neoterra-hint">Neo Terra settings live in SillyTavern's <strong>Extensions</strong>
-                    drawer (the plug icon), collapsed under <strong>Neo Terra Framework</strong>.
-                    Use the button to close this window, open the drawer, and scroll to the panel.</p>
-                <button type="button" class="menu_button" data-neoterra-open-settings>Open settings panel</button>
-                <p class="neoterra-status" role="status" aria-live="polite" data-neoterra-settings-status hidden></p>
-            </div>` : ''}
+            ${tab.id === 'season' ? '<p class="neoterra-status" role="status" aria-live="polite" data-neoterra-settings-status hidden></p>' : ''}
         </section>`;
     }).join('');
 
     return `
     <div id="${UI_IDS.ROOT}" class="neoterra-root" data-active-tab="${activeTab}" hidden>
-        <div class="neoterra-backdrop" data-neoterra-close></div>
-        <section id="${UI_IDS.SHELL}" class="neoterra-shell" role="dialog" aria-modal="true"
+        <section id="${UI_IDS.SHELL}" class="neoterra-shell" role="dialog" aria-modal="false"
             aria-labelledby="neoterra-shell-title">
             <header class="neoterra-shell-header">
                 <div>
                     <h2 id="neoterra-shell-title" class="neoterra-shell-title">${EXTENSION_NAME}</h2>
                     <span class="neoterra-version">v${EXTENSION_VERSION}</span>
                 </div>
+                <button type="button" class="neoterra-icon-button menu_button" data-neoterra-open-settings
+                    title="Settings" aria-label="Open Neo Terra settings">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
                 <button type="button" class="neoterra-close menu_button" data-neoterra-close
                     title="Close Neo Terra" aria-label="Close Neo Terra">
                     <i class="fa-solid fa-xmark"></i>
@@ -594,6 +609,11 @@ function mountShell() {
             setActiveTab(tab);
             return;
         }
+        const castViewButton = event.target.closest?.('[data-neoterra-cast-view]');
+        if (castViewButton) {
+            setCastView(castViewButton.dataset.neoterraCastView);
+            return;
+        }
         if (event.target.closest?.('[data-neoterra-open-settings]')) {
             openSettingsPanel();
             return;
@@ -611,6 +631,7 @@ function mountShell() {
         playerPanel?.refresh?.();
         sessionHomePanel?.refresh?.();
         journalPanel?.refresh?.();
+        newsTab?.refresh?.();
         refreshHud();
     });
     const offSettingsRefresh = bus.on(EVENTS.SETTINGS_CHANGED, (event) => {
@@ -634,7 +655,9 @@ function mountShell() {
             closeShell();
             return;
         }
-        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        // Arrow keys move between tabs only from the tab bar: the map, the
+        // codex and the journal live in this panel now and use arrows too.
+        if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && event.target.closest?.('[role="tab"]')) {
             const tabs = [...root.querySelectorAll('[role="tab"]:not([hidden])')];
             const index = tabs.findIndex(element => element.dataset.neoterraTab === activeTab);
             if (index === -1) {
@@ -1007,33 +1030,26 @@ function handleHudAction(action) {
         void performDowntime(action.slice('downtime:'.length));
         return;
     }
-    if (action === 'map' || action === 'characters') {
-        openWindowTab(action);
+    if (action === 'settings') {
+        openSettingsPanel();
         return;
     }
-    if (action === 'player') {
-        openShell(action);
+    if (action === 'waiting') {
+        // The Keep / Set aside buttons sit above the input.
+        closeShell();
+        const host = document.getElementById('neoterra-confirm-host');
+        host?.scrollIntoView?.({ block: 'nearest' });
+        host?.querySelector?.('button')?.focus?.();
         return;
     }
-    if (action === 'newspaper') {
-        openWindowTab('map');
-        // The map mount is async and the reader control only exists when an
-        // edition is present; retry briefly instead of clicking a stale node.
-        let attempts = 0;
-        const openReader = () => {
-            if (openNewspaperFromPanel()) {
-                return;
-            }
-            attempts += 1;
-            if (attempts < 8) {
-                setTimeout(openReader, 250);
-            }
-        };
-        setTimeout(openReader, 250);
-        return;
-    }
-    if (action === 'journal') {
-        openWindowTab('journal');
+    const tab = canonicalTab(action);
+    if (SHELL_TABS.some((entry) => entry.id === tab)) {
+        // The HUD is the glance view; every item opens its panel tab.
+        if (isShellOpen() && getActiveTab() === tab) {
+            closeShell();
+        } else {
+            openShell(tab);
+        }
     }
 }
 
@@ -1240,7 +1256,12 @@ function windowDisposeFor(tabId) {
 
 /** Open Map, Codex, or Relations over the chat; the shell stays closed. */
 export function openWindowTab(tabId) {
-    if (!WINDOW_TABS.has(tabId) || !hasDom()) {
+    if (!hasDom()) {
+        return null;
+    }
+    if (!WINDOW_TABS.has(tabId)) {
+        // Map, Cast, Journal and News are panel tabs now.
+        openShell(tabId);
         return null;
     }
     // A window over a full-screen modal is unreachable, so the shell closes
@@ -2356,6 +2377,71 @@ function disposeJournalPanel() {
     journalPanel?.dispose?.();
     journalPanel = null;
     mountedJournalChatId = null;
+    disposeNewsTab();
+}
+
+/* Cast tab: People (the codex) or Relations (the graph). */
+let castView = 'people';
+
+function applyCastView(root = document.getElementById(UI_IDS.ROOT)) {
+    if (!root) return;
+    const relations = castView === 'relations';
+    for (const button of root.querySelectorAll('[data-neoterra-cast-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.neoterraCastView === castView));
+    }
+    const codexHost = root.querySelector('[data-neoterra-codex-host]');
+    const relationsHost = root.querySelector('[data-neoterra-relations-host]');
+    if (codexHost) codexHost.hidden = relations;
+    if (relationsHost) relationsHost.hidden = !relations;
+    if (relations) void mountRelationsPanelForActiveChat();
+    else void mountCodexPanelForActiveChat();
+}
+
+function setCastView(view) {
+    castView = view === 'relations' ? 'relations' : 'people';
+    applyCastView();
+}
+
+async function mountJournalTab() {
+    const host = document.querySelector('[data-neoterra-journal-host]');
+    return mountJournalPanelComponent(refreshContext() ?? ctx, host);
+}
+
+let newsTab = null;
+let newsTabChatId = null;
+
+function disposeNewsTab() {
+    newsTab?.dispose?.();
+    newsTab = null;
+    newsTabChatId = null;
+}
+
+function mountNewsTab() {
+    const host = document.querySelector('[data-neoterra-news-host]');
+    if (!host) return null;
+    const live = refreshContext() ?? ctx;
+    const chatId = currentChatId(live);
+    if (newsTab && newsTabChatId === chatId) {
+        newsTab.refresh();
+        return newsTab;
+    }
+    disposeNewsTab();
+    newsTabChatId = chatId;
+    newsTab = mountNewspaperInline({
+        root: host,
+        getState: () => liveWorldState(),
+        getSettings: () => getSettings(refreshContext() ?? ctx),
+    });
+    return newsTab;
+}
+
+/** After a runtime reset: rebuild whichever of Relations, Journal, News is showing. */
+function remountSecondaryTabs() {
+    if (!isShellOpen()) return;
+    const tab = getActiveTab();
+    if (tab === 'characters' && castView === 'relations') void mountRelationsPanelForActiveChat();
+    if (tab === 'journal') void mountJournalTab();
+    if (tab === 'newspaper') mountNewsTab();
 }
 
 async function mountJournalPanelComponent(context, host = null) {
@@ -2382,6 +2468,8 @@ async function mountJournalPanelComponent(context, host = null) {
             onClose: () => {
                 if (windowManager?.isOpen('journal')) {
                     windowManager.close('journal');
+                } else {
+                    closeShell();
                 }
             },
         });
@@ -2618,6 +2706,13 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
     if (isShellOpen() && getActiveTab() === 'player') {
         void mountPlayerPanelForActiveChat();
     }
+    if (isShellOpen() && getActiveTab() === 'map') {
+        void mountMapPanelForActiveChat();
+    }
+    if (isShellOpen() && getActiveTab() === 'characters' && !keepCodex) {
+        applyCastView();
+    }
+    remountSecondaryTabs();
     void refreshInteractionUi(context ?? refreshContext());
 }
 
@@ -3989,12 +4084,20 @@ export function getActiveTab() {
 }
 
 export function setActiveTab(tabId) {
-    // Map, Codex, Relations, and Journal live in floating windows; the shell
-    // nav no longer renders their tabs (Journal was never a tab). Opening one
-    // closes the modal so the chat and the window are both usable.
-    if (WINDOW_TABS.has(tabId)) {
-        openWindowTab(tabId);
+    const requestedId = String(tabId ?? '').trim().toLowerCase();
+    if (requestedId === 'settings') {
+        openSettingsPanel();
         return true;
+    }
+    if (WINDOW_TABS.has(requestedId)) {
+        openWindowTab(requestedId);
+        return true;
+    }
+    tabId = canonicalTab(requestedId);
+    if (requestedId === 'relations') {
+        castView = 'relations';
+    } else if (requestedId === 'characters' || requestedId === 'cast') {
+        castView = 'people';
     }
     if (!SHELL_TABS.some(tab => tab.id === tabId)) {
         return false;
@@ -4021,6 +4124,9 @@ export function setActiveTab(tabId) {
         return true;
     }
     root.dataset.activeTab = tabId;
+    if (!root.hidden) {
+        document.body.dataset.neoterraTab = tabId;
+    }
     for (const tab of root.querySelectorAll('[role="tab"]')) {
         const id = tab.dataset.neoterraTab;
         const isVisible = visibleIds.has(id);
@@ -4037,10 +4143,13 @@ export function setActiveTab(tabId) {
         void mountMapPanelForActiveChat();
     }
     if (tabId === 'characters') {
-        void mountCodexPanelForActiveChat();
+        applyCastView(root);
     }
-    if (tabId === 'relations') {
-        void mountRelationsPanelForActiveChat();
+    if (tabId === 'journal') {
+        void mountJournalTab();
+    }
+    if (tabId === 'newspaper') {
+        mountNewsTab();
     }
     if (tabId === 'domain') {
         void mountDomainPanelForActiveChat();
@@ -4067,6 +4176,10 @@ export function openShell(tabId = null) {
     // A gameplay surface goes straight to its floating window: the modal never
     // opens, so the chat stays interactive.
     const requested = tabId ?? readLastTab(refreshContext()) ?? 'season';
+    if (requested === 'settings') {
+        openSettingsPanel();
+        return true;
+    }
     if (WINDOW_TABS.has(requested)) {
         openWindowTab(requested);
         return true;
@@ -4075,6 +4188,8 @@ export function openShell(tabId = null) {
     // real viewport instead of a zero-size hidden container.
     root.hidden = false;
     root.classList.add('is-open');
+    document.body.classList.add('neoterra-panel-open');
+    document.body.dataset.neoterraTab = requested;
     // Restore the last surface used in this chat; the Story tab defaults to
     // Session Home when a world exists, so a reload never forces a season
     // re-selection.
@@ -4096,6 +4211,8 @@ export function closeShell() {
     }
     root.hidden = true;
     root.classList.remove('is-open');
+    document.body.classList.remove('neoterra-panel-open');
+    delete document.body.dataset.neoterraTab;
     // Reopening a chat that has a world should land on Session Home unless the
     // user explicitly opens the grid again.
     if (hasWorldInChat(refreshContext())) {
@@ -4130,15 +4247,16 @@ function registerSlashCommand(context) {
                 openWindowTab(requested);
                 return '';
             }
-            openShell(SHELL_TABS.some(tab => tab.id === requested) ? requested : 'season');
+            const tab = canonicalTab(requested);
+            openShell(requested === 'settings' || requested === 'relations' || SHELL_TABS.some(entry => entry.id === tab) ? requested : 'season');
             return '';
         },
-        helpString: 'Open the Neo Terra framework shell, a gameplay window, or the agent log.',
+        helpString: 'Open the Neo Terra panel on a tab, the settings window, or the agent log.',
         returns: 'empty string',
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, characters, relations, journal, log, player, settings',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),
@@ -4256,9 +4374,7 @@ async function resetChatWorld(context = null) {
     if (isShellOpen() && getActiveTab() === 'characters') {
         void mountCodexPanelForActiveChat();
     }
-    if (isShellOpen() && getActiveTab() === 'relations') {
-        void mountRelationsPanelForActiveChat();
-    }
+    remountSecondaryTabs();
     if (isShellOpen() && getActiveTab() === 'domain') {
         void mountDomainPanelForActiveChat();
     }
@@ -4518,9 +4634,7 @@ function subscribeChatChanges(context) {
         if (isShellOpen() && getActiveTab() === 'characters') {
             void mountCodexPanelForActiveChat();
         }
-        if (isShellOpen() && getActiveTab() === 'relations') {
-            void mountRelationsPanelForActiveChat();
-        }
+        remountSecondaryTabs();
         if (isShellOpen() && getActiveTab() === 'domain') {
             void mountDomainPanelForActiveChat();
         }
