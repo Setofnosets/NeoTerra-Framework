@@ -12,6 +12,7 @@ export const HERO_LABELS = Object.freeze({
     status: 'Status',
     allegiance: 'Allegiance',
     corruption: 'Corruption',
+    ascension: 'Ascension',
     relationships: 'Relationships',
     skills: 'Skills',
 });
@@ -21,7 +22,8 @@ export const VILLAIN_LABELS = Object.freeze({
     willpower: 'Conviction',
     status: 'Standing',
     allegiance: 'Loyalty',
-    corruption: 'Ascension',
+    corruption: 'Corruption',
+    ascension: 'Ascension',
     relationships: 'Leverage',
     skills: 'Talents',
 });

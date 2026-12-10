@@ -243,6 +243,34 @@ export function playerMarkerPoint(viewModel) {
     return { x: Number(feature.x), y: Number(feature.y) };
 }
 
+/** The canonical point of any known location (named or key), or null. */
+export function locationPoint(viewModel, locationId) {
+    if (!locationId) {
+        return null;
+    }
+    const named = (viewModel?.namedLocations ?? []).find((location) => location.id === locationId);
+    const key = named ? null : (viewModel?.keyLocations ?? []).find((entry) => entry.locationId === locationId);
+    const feature = named ?? key ?? null;
+    if (!feature || !Number.isFinite(Number(feature.x)) || !Number.isFinite(Number(feature.y))) {
+        return null;
+    }
+    return { x: Number(feature.x), y: Number(feature.y) };
+}
+
+/**
+ * Popup body for one lead marker: lead titles with their risk words and a
+ * Follow button each. Words only. `marker` is a `leadMarkers()` entry.
+ */
+export function leadPopupHtml(marker) {
+    const rows = (marker?.leads ?? []).map((lead) => `
+        <li class="neoterra-map-lead-row">
+            <span class="neoterra-map-lead-title">${escapeLabel(lead.title)}</span>
+            <span class="neoterra-map-lead-risk" data-risk="${escapeLabel(lead.risk)}">${escapeLabel(lead.riskWord)}</span>
+            <button type="button" class="menu_button neoterra-map-lead-follow" data-neoterra-popup-follow="${escapeLabel(lead.id)}">Follow</button>
+        </li>`).join('');
+    return `<div class="neoterra-map-lead-popup"><strong>${escapeLabel(marker?.name ?? '')}</strong><ul class="neoterra-map-lead-list">${rows}</ul></div>`;
+}
+
 function markerOpacity(feature) {
     const visibility = feature?.visibility ?? 'discovered';
     if (visibility === 'unknown') {
@@ -269,6 +297,10 @@ export function createCityMap({
     getPopupHtml = null,
     /** `(locationId) => void`: the popup's Travel button. */
     onTravelRequest = () => {},
+    /** Open leads grouped per destination (flows/leads.js `leadMarkers`). */
+    leadMarkers = [],
+    /** `(leadId) => void`: a lead popup's Follow button. */
+    onFollowRequest = () => {},
 } = {}) {
     if (!L || !container) {
         throw new TypeError('createCityMap requires Leaflet and a container element');
@@ -305,6 +337,7 @@ export function createCityMap({
         keyLocations: L.layerGroup().addTo(map),
         namedLocations: L.layerGroup().addTo(map),
         labels: L.layerGroup().addTo(map),
+        leads: L.layerGroup().addTo(map),
         fog: L.layerGroup(),
     };
 
@@ -474,7 +507,42 @@ export function createCityMap({
         layersById.set(location.id, marker);
     }
 
-    for (const layerName of ['districts', 'bridges', 'keyLocations', 'namedLocations', 'labels', 'fog']) {
+    /* -------- Lead markers ------------------------------------------- */
+
+    // A lead points at a place: it shows there even when fog hides the place
+    // itself (the lead reveals it). Its own diamond sits beside the location
+    // dot, never on the threat badge or "You are here".
+    let currentLeadMarkers = [];
+    function setLeadMarkers(list) {
+        currentLeadMarkers = Array.isArray(list) ? list : [];
+        layers.leads.clearLayers?.();
+        for (const entry of currentLeadMarkers) {
+            const point = locationPoint(viewModel, entry.locationId);
+            if (!point) {
+                continue;
+            }
+            const marker = L.marker(toLatLng(point, L), {
+                keyboard: true,
+                title: `${entry.leads.length} lead${entry.leads.length === 1 ? '' : 's'} at ${entry.name}`,
+                zIndexOffset: 500,
+                icon: L.divIcon({
+                    className: 'neoterra-map-lead',
+                    html: `<span class="neoterra-map-lead-pin" data-risk="${escapeLabel(entry.risk)}">${entry.leads.length > 1 ? entry.leads.length : '!'}</span>`,
+                    iconSize: [0, 0],
+                }),
+            });
+            marker.bindPopup(() => leadPopupHtml(currentLeadMarkers.find((item) => item.locationId === entry.locationId) ?? entry), {
+                className: 'neoterra-map-popup',
+                closeButton: true,
+                minWidth: 200,
+                maxWidth: 300,
+            });
+            marker.addTo(layers.leads);
+        }
+    }
+    setLeadMarkers(leadMarkers);
+
+    for (const layerName of ['districts', 'bridges', 'keyLocations', 'namedLocations', 'labels', 'leads', 'fog']) {
         // The panel passes a visibility map (keys `districts…fog`); a settings
         // object uses `showFogOfWar`. Accept both.
         const visible = layerName === 'fog'
@@ -725,6 +793,14 @@ export function createCityMap({
 
     map.on('popupopen', (event) => {
         const root = event?.popup?.getElement?.();
+        for (const follow of root?.querySelectorAll?.('[data-neoterra-popup-follow]') ?? []) {
+            follow.addEventListener('click', (click) => {
+                click.preventDefault?.();
+                const leadId = follow.getAttribute('data-neoterra-popup-follow');
+                map.closePopup?.();
+                onFollowRequest(leadId);
+            });
+        }
         const button = root?.querySelector?.('[data-neoterra-popup-travel]');
         if (!button) {
             return;
@@ -749,6 +825,7 @@ export function createCityMap({
         highlight,
         applyFog,
         setPlayerLocation,
+        setLeadMarkers,
         showRoute,
         syncLabelTiers,
         focus,

@@ -23,6 +23,7 @@ import {
     validateRegistry,
 } from '../src/data/schema.js';
 import { validateSeasonDefinition } from '../src/data/seasons.js';
+import { normalizeMethods } from '../src/data/methods.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY_PATH = join(ROOT, 'data', 'characters', 'index.json');
@@ -31,6 +32,7 @@ const OVERRIDES_PATH = join(ROOT, 'data', 'characters', 'overrides.json');
 const POWERS_PATH = join(ROOT, 'data', 'characters', 'powers.json');
 const FORM_GROUPS_PATH = join(ROOT, 'data', 'form-groups.json');
 const FORM_RULES_PATH = join(ROOT, 'data', 'form-rules.json');
+const METHODS_PATH = join(ROOT, 'data', 'corruption', 'methods.json');
 const SEASON_DIR_PATH = join(ROOT, 'data', 'seasons');
 const SEASON_INDEX_PATH = join(SEASON_DIR_PATH, 'index.json');
 
@@ -842,6 +844,40 @@ export function validateFormCoverage(registry, formRules, documents = []) {
     return errors;
 }
 
+/**
+ * Check `data/corruption/methods.json`: every entry normalizes, ids are
+ * unique, and every character / faction it names exists. The file is authored
+ * by hand and is never rewritten by the build.
+ */
+export function validateCorruptionMethods(document, registry, factions) {
+    const errors = [];
+    const { methods, errors: normalizeErrors } = normalizeMethods(document);
+    for (const error of normalizeErrors) {
+        errors.push(`corruption/methods.json: ${error.path}: ${error.message}`);
+    }
+    const characterIds = new Set((registry?.entries ?? []).map((entry) => entry.id));
+    const factionIds = new Set((factions?.factions ?? []).map((faction) => faction.id));
+    for (const method of methods) {
+        const where = `corruption/methods.json: method "${method.id}"`;
+        const checkCharacter = (id, field) => {
+            if (!characterIds.has(id)) {
+                errors.push(`${where}: ${field} "${id}" is not in the character registry`);
+            }
+        };
+        checkCharacter(method.ownerId, 'ownerId');
+        method.helperIds.forEach((id) => checkCharacter(id, 'helperIds'));
+        (method.cure?.byIds ?? []).forEach((id) => checkCharacter(id, 'cure.byIds'));
+        if (method.factionId !== null && !factionIds.has(method.factionId)) {
+            errors.push(`${where}: factionId "${method.factionId}" is not in factions.json`);
+        }
+        const rawEntry = (document?.methods ?? []).find((entry) => entry?.id === method.id);
+        if (rawEntry && (!Array.isArray(rawEntry.stageWords) || rawEntry.stageWords.length !== 3)) {
+            errors.push(`${where}: stageWords must be exactly three words`);
+        }
+    }
+    return errors;
+}
+
 function validateSeasonDocuments(documents, registry) {    const errors = [];
     const factions = readJson(join(ROOT, 'data', 'factions.json'));
     const locations = readJson(join(ROOT, 'data', 'locations.json'));
@@ -905,6 +941,12 @@ function buildAndValidate() {
     const rulesValidation = validateFormRules(formRules, registry);
     if (!rulesValidation.ok) {
         errors.push(...formatValidationErrors('form-rules.json', rulesValidation));
+    }
+
+    try {
+        errors.push(...validateCorruptionMethods(readJson(METHODS_PATH), registry, readJson(join(ROOT, 'data', 'factions.json'))));
+    } catch (error) {
+        errors.push(`corruption/methods.json: cannot read (${error instanceof Error ? error.message : String(error)})`);
     }
 
     const { documents, errors: seasonErrors } = readSeasonDocuments();

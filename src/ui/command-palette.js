@@ -6,6 +6,8 @@
  * in the Extensions drawer; the palette never exposes them.
  */
 
+import { downtimeActionFor } from '../flows/downtime.js';
+
 export const PALETTE_ACTIONS = Object.freeze([
     { id: 'travel', label: 'Travel', words: 'map move district bridge location', command: '/neoterra map' },
     { id: 'cast', label: 'Cast', words: 'characters codex people', command: '/neoterra characters' },
@@ -22,6 +24,24 @@ export const PALETTE_ACTIONS = Object.freeze([
     { id: 'new-timeline', label: 'New timeline', words: 'new chat restart season', command: '/neoterra new-timeline' },
     { id: 'settings', label: 'Settings', words: 'settings options agents connections profiles config', command: null },
 ]);
+
+/** The actions as this season names them (Prowl and Keep up appearances for villains). */
+export function paletteActionsFor(state = null) {
+    return PALETTE_ACTIONS.map((entry) => {
+        if (entry.id !== 'patrol' && entry.id !== 'work') {
+            return entry;
+        }
+        const named = downtimeActionFor(entry.id, state);
+        if (named.label === entry.label) {
+            return entry;
+        }
+        const command = entry.id === 'patrol' ? '/neoterra downtime prowl' : '/neoterra downtime appearances';
+        const words = entry.id === 'patrol'
+            ? `${entry.words} prowl convert`
+            : `${entry.words} cover disguise`;
+        return { ...entry, label: named.label, words, command };
+    });
+}
 
 export function escapePaletteHtml(value) {
     return String(value ?? '')
@@ -93,13 +113,13 @@ function hasDom() {
  * Mount a single palette overlay. Arrow keys move, Enter runs, Escape closes.
  * The returned controller can be disposed by a chat switch or the shell teardown.
  */
-export function mountCommandPalette({ onAction = null, onClose = null } = {}) {
+export function mountCommandPalette({ onAction = null, onClose = null, actions = PALETTE_ACTIONS } = {}) {
     if (!hasDom()) {
         return null;
     }
     document.getElementById('neoterra-command-palette')?.remove();
     let query = '';
-    let results = filterPaletteActions(query);
+    let results = filterPaletteActions(query, actions);
     let selectedIndex = 0;
 
     const wrapper = document.createElement('div');
@@ -116,7 +136,7 @@ export function mountCommandPalette({ onAction = null, onClose = null } = {}) {
     };
 
     const select = (id) => {
-        const action = PALETTE_ACTIONS.find((entry) => entry.id === id);
+        const action = actions.find((entry) => entry.id === id);
         if (!action) {
             return;
         }
@@ -177,7 +197,7 @@ export function mountCommandPalette({ onAction = null, onClose = null } = {}) {
             return;
         }
         query = event.target.value ?? '';
-        results = filterPaletteActions(query);
+        results = filterPaletteActions(query, actions);
         selectedIndex = 0;
         paint();
     });

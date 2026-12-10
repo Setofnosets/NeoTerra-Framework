@@ -17,6 +17,7 @@ import { createLogger } from '../core/logger.js';
 import { buildPreviouslyOn as buildDeterministicRecap } from './session-home.js';
 import { readOpenLeads } from '../agents/tracker-ops.js';
 import { discoveredWeaknesses } from '../core/attempt-contract.js';
+import { describeLead } from '../flows/leads.js';
 
 const logger = createLogger('journal');
 
@@ -248,7 +249,10 @@ export function buildJournalLeads(state) {
     const open = readOpenLeads({ flags: { leads: all } });
     const resolved = all.filter((lead) => lead.status === 'resolved');
     const stale = all.filter((lead) => lead.status === 'stale');
-    const toView = (lead) => {
+    const toView = (rawLead) => {
+        // Old leads (no destination, setup or reward) normalize to the same shape.
+        const described = describeLead(state, rawLead) ?? {};
+        const lead = { ...rawLead, ...described };
         const status = lead.status;
         const turn = status === 'resolved'
             ? finiteOrNull(lead.resolvedTurn) ?? finiteOrNull(lead.createdTurn)
@@ -266,6 +270,14 @@ export function buildJournalLeads(state) {
             locationId: lead.locationId ?? null,
             locationName: lead.locationId ? locationName(state, lead.locationId) : null,
             resolution: status === 'resolved' ? leadText(lead.resolution) : '',
+            destinationId: described.destinationId ?? null,
+            destinationName: described.destinationName ?? '',
+            setup: leadText(described.setup),
+            riskWord: described.destinationId || described.setup || described.reward?.kind !== 'none'
+                ? (described.riskWord ?? '')
+                : '',
+            rewardWords: described.rewardWords ?? '',
+            canFollow: status === 'open' && Boolean(described.destinationId),
         };
     };
     return [
@@ -380,6 +392,10 @@ function renderLead(lead) {
         </div>
         <p class="neoterra-journal-lead-title">${escapeJournalHtml(lead.title)}</p>
         ${lead.detail ? `<p class="neoterra-journal-text">${escapeJournalHtml(lead.detail)}</p>` : ''}
+        ${lead.destinationName ? `<p class="neoterra-journal-text neoterra-journal-lead-where">Points to: ${escapeJournalHtml(lead.destinationName)}</p>` : ''}
+        ${lead.setup ? `<p class="neoterra-journal-text neoterra-journal-lead-setup">${escapeJournalHtml(lead.setup)}</p>` : ''}
+        ${lead.riskWord || lead.rewardWords ? `<p class="neoterra-journal-text neoterra-journal-lead-stakes">${[lead.riskWord, lead.rewardWords].filter(Boolean).map(escapeJournalHtml).join(' · ')}</p>` : ''}
+        ${lead.canFollow ? `<button type="button" class="menu_button neoterra-journal-follow" data-neoterra-journal-follow="${escapeJournalHtml(lead.id)}">Follow</button>` : ''}
         ${lead.resolution ? `<p class="neoterra-journal-text neoterra-journal-resolution">Resolution: ${escapeJournalHtml(lead.resolution)}</p>` : ''}
     </li>`;
 }
@@ -492,6 +508,8 @@ export function mountJournal({
     getSeason = () => null,
     getRecap = null,
     onClose = null,
+    /** `(leadId) => void`: the Follow button on an open lead with a destination. */
+    onFollow = null,
     initialView = 'timeline',
 } = {}) {
     if (!hasDom()) {
@@ -564,6 +582,13 @@ export function mountJournal({
     root.addEventListener('click', (event) => {
         if (event.target.closest?.('[data-neoterra-journal-close]')) {
             onClose?.();
+            return;
+        }
+        const follow = event.target.closest?.('[data-neoterra-journal-follow]')?.dataset.neoterraJournalFollow;
+        if (follow) {
+            if (typeof onFollow === 'function') {
+                void onFollow(follow);
+            }
             return;
         }
         const nextView = event.target.closest?.('[data-neoterra-journal-view]')?.dataset.neoterraJournalView;

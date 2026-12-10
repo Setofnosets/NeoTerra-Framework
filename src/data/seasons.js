@@ -896,6 +896,11 @@ export async function getSeasonEntryMenu(options = {}) {
     return Object.values(seasons).map(toEntryMenuCard);
 }
 
+/** A season already loaded in this session (sync), or null. */
+export function getLoadedSeason(id) {
+    return typeof id === 'string' ? cache.get(id) ?? null : null;
+}
+
 export function clearSeasonsCache() {
     cache.clear();
     inFlight.clear();

@@ -81,6 +81,38 @@
       "tags": ["fashion", "superhero-support", "matic-family"]
     },
     {
+      "id": "ginnys-regime",
+      "name": "Ginny's Regime",
+      "aliases": ["The Regime", "Ginny's Sentinels"],
+      "side": "villain",
+      "description": "Ginny Aylesworth's wartime dictatorship: Avalanche and the Sentinel Fleet hold the skies and declare martial law over Neo Terra. Its Winter Rebirth Program numbs captured heroes into obedient, coldhearted soldiers.",
+      "goals": [
+        "Destroy Noah Atropos and his hivemind",
+        "Hold Neo Terra under martial law",
+        "Recondition captured heroes into obedient soldiers",
+        "Bury the city in snow and order"
+      ],
+      "influence": 55,
+      "headquartersLocationId": "rust-yard",
+      "tags": ["regime", "winter-rebirth", "sentinels"]
+    },
+    {
+      "id": "kitsune-corporation",
+      "name": "Kitsune Corporation",
+      "aliases": ["Kitsune Corp"],
+      "side": "villain",
+      "description": "A Japanese-themed tech company led by Akui Koden, a long-time rival of Noah. Its staff build cyborg suits and rebuild captured heroes into weapons for Ginny's Regime.",
+      "goals": [
+        "Support Ginny's Regime against Noah",
+        "Spread Akui's cybernetic hivemind",
+        "Rebuild captured heroes into machine weapons",
+        "Rise above the lower classes"
+      ],
+      "influence": 25,
+      "headquartersLocationId": "gold-paradise-casino",
+      "tags": ["megacorporation", "cybernetics", "hivemind"]
+    },
+    {
       "id": "sensational-sirens",
       "name": "The Sensational Sirens",
       "aliases": ["Sirens"],

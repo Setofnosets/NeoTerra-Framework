@@ -259,7 +259,7 @@ export function createTravelFlow({
     /**
      * Plan (never apply) a trip. Returns `{ ok, reason, path, bridges, turns }`.
      */
-    async function planTravel({ to = null, ability = null } = {}) {
+    async function planTravel({ to = null, ability = null, viaLead = false } = {}) {
         const state = readState();
         const from = state.scene?.locationId ?? null;
         if (!from) {
@@ -277,7 +277,8 @@ export function createTravelFlow({
         }
         const exploration = getExploration(state);
         const fogOn = settingsNow?.map?.showFogOfWar === true;
-        if (fogOn && exploration && to) {
+        // A lead that points at a place names it: fog does not gate that trip.
+        if (fogOn && exploration && to && viaLead !== true) {
             const destination = graph.getNode(to);
             const visited = Object.entries(state.locations ?? {})
                 .filter(([, location]) => location?.visited === true)
@@ -419,7 +420,7 @@ export function createTravelFlow({
      * combat, unknown nodes, blocked/disconnected routes, or a failed
      * validation. A successful move is committed before the tracker runs.
      */
-    async function travel({ to = null, ability = null, signal = null, runTracker = true } = {}) {
+    async function travel({ to = null, ability = null, signal = null, runTracker = true, viaLead = false } = {}) {
         const state = readState();
         if (isTravelBlockedByCombat(state)) {
             return { ok: false, reason: 'in-combat', to, message: 'Travel is disabled during combat.' };
@@ -441,7 +442,7 @@ export function createTravelFlow({
                 };
             }
         }
-        const plan = await planTravel({ to, ability });
+        const plan = await planTravel({ to, ability, viaLead });
         if (!plan.ok) {
             return {
                 ok: false,

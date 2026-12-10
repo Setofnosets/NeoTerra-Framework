@@ -81,6 +81,8 @@ export const AGENT_LABELS = Object.freeze({
     sceneDescriber: 'Scene describer',
     adjudicator: 'Adjudicator',
     techniqueWriter: 'Technique writer',
+    sceneOffer: 'Scene offers',
+    methodDrafter: 'Method drafter',
 });
 
 /** Default values restored by the per-prompt reset buttons. */

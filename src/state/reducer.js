@@ -14,6 +14,8 @@ import { FACTION_STATUSES } from '../data/factions.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { applyFormProfileOverlay, FORM_PROFILE_FIELDS } from './form-profiles.js';
 import { LOCATION_STATUSES } from '../data/locations.js';
+import { SIDES } from '../data/schema.js';
+import { PROGRESS_PER_STAGE, addCorruption, appendLead, normalizeConversion } from '../core/phase5-contract.js';
 import {
     BAD_END_STATUS,
     BAD_END_TYPES,
@@ -400,7 +402,14 @@ const HANDLERS = Object.freeze({
         // A generated form still needs a declared rule unless the flow already
         // validated the transition (the reducer accepts only a complete,
         // pre-validated dynamicForm payload).
-        if (!dynamicForm && !isLegalTransform(context.formRules, character.formId, formId)) {
+        // A cure may return a character to their own base or cleansed card in
+        // the same group with no declared rule back (most conversions have none).
+        const cureReturn = event.cure === true
+            && Boolean(targetEntry)
+            && Boolean(targetGroup)
+            && (!currentGroup || currentGroup.id === targetGroup.id)
+            && (targetGroup.base?.id === formId || targetEntry.formKind === 'cleansed');
+        if (!dynamicForm && !cureReturn && !isLegalTransform(context.formRules, character.formId, formId)) {
             fail(`TRANSFORM rejected: no declared rule from "${character.formId}" to "${formId}"`);
         }
 
@@ -485,6 +494,50 @@ const HANDLERS = Object.freeze({
         syncPlayerMirror(state);
     },
 
+    /**
+     * Record or clear a conversion (phase 5). `conversion` is
+     * `{ methodId, ownerId, turn }` or null; `side` moves the character to
+     * their converter's side (or back); `corruption` is the player's
+     * `{ stage, progress, source }` when the target is the player
+     * (`characterId` "player" is the custom persona, or the canon player).
+     */
+    SET_CONVERSION(state, event) {
+        const wantsPlayer = event.characterId === 'player';
+        const target = wantsPlayer
+            ? (state.player?.identity === 'canon' ? requireCharacter(state, state.player.characterId) : state.player)
+            : requireCharacter(state, event.characterId);
+        if (!isObject(target)) {
+            fail('SET_CONVERSION requires a character');
+        }
+        if (event.conversion !== undefined) {
+            if (event.conversion === null) {
+                delete target.conversion;
+            } else {
+                const conversion = normalizeConversion(event.conversion);
+                if (!conversion) {
+                    fail('SET_CONVERSION conversion must be { methodId, ownerId, turn } or null');
+                }
+                target.conversion = conversion;
+            }
+        }
+        if (event.side !== undefined) {
+            if (!SIDES.includes(event.side)) {
+                fail(`SET_CONVERSION side "${String(event.side)}" is not a side`);
+            }
+            target.side = event.side;
+        }
+        if (event.corruption !== undefined) {
+            const { stage, progress, source } = isObject(event.corruption) ? event.corruption : {};
+            if (!Number.isInteger(stage) || stage < 0 || !Number.isFinite(progress)
+                || (source !== null && typeof source !== 'string')) {
+                fail('SET_CONVERSION corruption must be { stage, progress, source }');
+            }
+            target.corruption = { ...(isObject(target.corruption) ? target.corruption : {}), stage, progress: clamp(progress, 0, 100), source };
+        }
+        target.lastUpdatedTurn = state.meta.turn;
+        syncPlayerMirror(state);
+    },
+
     ADVANCE_THREAT(state, event) {
         const threat = requireThreat(state, event.threatId);
         const stageCount = Math.max(1, threat.stages.length);
@@ -557,7 +610,8 @@ const HANDLERS = Object.freeze({
         }
         const affinityDelta = event.affinityDelta ?? 0;
         const tensionDelta = event.tensionDelta ?? 0;
-        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta)) {
+        const affectionDelta = event.affectionDelta ?? 0;
+        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta) || !Number.isFinite(affectionDelta)) {
             fail('RELATIONSHIP_DELTA deltas must be numbers');
         }
         // `event.type` is the envelope discriminator, so the relationship kind
@@ -579,6 +633,7 @@ const HANDLERS = Object.freeze({
             }
             existing.affinity = clamp(existing.affinity + affinityDelta, -100, 100);
             existing.tension = clamp(existing.tension + tensionDelta, -100, 100);
+            existing.affection = clamp((Number.isFinite(existing.affection) ? existing.affection : 0) + affectionDelta, 0, 100);
             if (event.notes !== undefined) {
                 existing.notes = String(event.notes);
             }
@@ -592,6 +647,7 @@ const HANDLERS = Object.freeze({
                 type: relationshipType !== null ? String(relationshipType) : 'neutral',
                 affinity: clamp(affinityDelta, -100, 100),
                 tension: clamp(tensionDelta, -100, 100),
+                affection: clamp(affectionDelta, 0, 100),
                 notes: event.notes !== undefined ? String(event.notes) : '',
                 sinceTurn: Number.isInteger(event.sinceTurn) ? event.sinceTurn : state.meta.turn,
             });
@@ -769,8 +825,9 @@ const HANDLERS = Object.freeze({
                 ...(isObject(state.flags) ? state.flags : {}),
                 badEndContinuation: {
                     characterId: character.charId,
-                    choice: 'self',
+                    choice: event.converted === true ? 'converted' : 'self',
                     turn,
+                    ...(event.converted === true && typeof event.methodId === 'string' ? { methodId: event.methodId } : {}),
                 },
             };
             return;
@@ -940,6 +997,18 @@ const HANDLERS = Object.freeze({
             reversedTurn: null,
             reversalReason: null,
         };
+        // A corruption bad end by a method (phase 5): who did it and what
+        // victims of it become.
+        if (typeof event.methodId === 'string' && event.methodId.length > 0) {
+            record.methodId = event.methodId;
+            record.methodName = typeof event.methodName === 'string' ? event.methodName : '';
+            if (isObject(event.becomes)) {
+                record.becomes = {
+                    formKind: typeof event.becomes.formKind === 'string' ? event.becomes.formKind : null,
+                    text: typeof event.becomes.text === 'string' ? event.becomes.text : '',
+                };
+            }
+        }
 
         if (existing) {
             const prior = { ...existing };
@@ -1245,6 +1314,12 @@ const HANDLERS = Object.freeze({
             }
             character.allegiance = event.allegiance;
         }
+        if (event.side !== undefined) {
+            if (!SIDES.includes(event.side)) {
+                fail(`SET_CHARACTER_FIELDS side must be one of ${SIDES.join(', ')}`);
+            }
+            character.side = event.side;
+        }
         if (event.mood !== undefined) {
             if (typeof event.mood !== 'string') {
                 fail('SET_CHARACTER_FIELDS mood must be a string');
@@ -1379,7 +1454,8 @@ const HANDLERS = Object.freeze({
         }
         const affinityDelta = event.affinityDelta ?? 0;
         const tensionDelta = event.tensionDelta ?? 0;
-        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta)) {
+        const affectionDelta = event.affectionDelta ?? 0;
+        if (!Number.isFinite(affinityDelta) || !Number.isFinite(tensionDelta) || !Number.isFinite(affectionDelta)) {
             fail('PLAYER_RELATIONSHIP_DELTA deltas must be numbers');
         }
         const relationships = Array.isArray(player.relationships)
@@ -1392,6 +1468,7 @@ const HANDLERS = Object.freeze({
             existing.type = event.relationshipType ?? existing.type ?? 'neutral';
             existing.affinity = clamp(existing.affinity + affinityDelta, -100, 100);
             existing.tension = clamp(existing.tension + tensionDelta, -100, 100);
+            existing.affection = clamp((Number.isFinite(existing.affection) ? existing.affection : 0) + affectionDelta, 0, 100);
             if (event.notes !== undefined) {
                 existing.notes = String(event.notes);
             }
@@ -1401,6 +1478,7 @@ const HANDLERS = Object.freeze({
                 type: event.relationshipType ?? 'neutral',
                 affinity: clamp(affinityDelta, -100, 100),
                 tension: clamp(tensionDelta, -100, 100),
+                affection: clamp(affectionDelta, 0, 100),
                 notes: event.notes !== undefined ? String(event.notes) : '',
                 sinceTurn: Number.isInteger(event.sinceTurn) ? event.sinceTurn : state.meta.turn,
             });
@@ -1458,6 +1536,16 @@ const HANDLERS = Object.freeze({
             case 'corruption.progress':
                 player.corruption.progress = clamp(numeric(path), 0, 100);
                 break;
+            case 'corruption.source':
+                // A method id, or null to clear it (a cure).
+                if (value !== null && (typeof value !== 'string' || value.trim().length === 0)) {
+                    fail('SET_PLAYER_STAT corruption.source requires a method id or null');
+                }
+                player.corruption.source = value === null ? null : value.trim();
+                break;
+            case 'ascension.progress':
+                player.ascension = { ...(isObject(player.ascension) ? player.ascension : {}), progress: clamp(numeric(path), 0, 100) };
+                break;
             case 'mood':
             case 'outfit':
             case 'notes':
@@ -1480,6 +1568,8 @@ const HANDLERS = Object.freeze({
                     character.willpower = { ...player.willpower };
                 } else if (path.startsWith('corruption.')) {
                     character.corruption = { ...player.corruption };
+                } else if (path.startsWith('ascension.')) {
+                    character.ascension = { ...player.ascension };
                 } else if (path === 'mood' || path === 'outfit' || path === 'notes') {
                     character[path] = player[path];
                 }
@@ -1487,6 +1577,72 @@ const HANDLERS = Object.freeze({
             }
         }
     },
+    /**
+     * Corruption progress arriving from the story (a defeat, a pushed power,
+     * the tracker): 100 progress rolls into a stage, the first source sticks
+     * (see `addCorruption` in the phase 5 contract). Manual edits use
+     * SET_PLAYER_STAT instead.
+     */
+    ADD_PLAYER_CORRUPTION(state, event) {
+        const player = state.player;
+        if (!isObject(player)) {
+            fail('ADD_PLAYER_CORRUPTION requires a player state');
+        }
+        if (!Number.isFinite(event.amount)) {
+            fail('ADD_PLAYER_CORRUPTION requires a numeric amount');
+        }
+        if (event.methodId !== undefined && event.methodId !== null
+            && (typeof event.methodId !== 'string' || event.methodId.trim().length === 0)) {
+            fail('ADD_PLAYER_CORRUPTION methodId must be a method id or null');
+        }
+        const before = isObject(player.corruption) ? player.corruption : { stage: 0, progress: 0, source: null };
+        player.corruption = { ...before, ...addCorruption(before, event.amount, event.methodId?.trim() ?? null) };
+        player.lastUpdatedTurn = state.meta.turn;
+        if (player.identity === 'canon') {
+            const character = state.characters[player.characterId];
+            if (character) {
+                character.corruption = { ...player.corruption };
+                character.lastUpdatedTurn = state.meta.turn;
+            }
+        }
+    },
+
+    /**
+     * Ascension (villain seasons): a separate 0..100 meter. When it first
+     * reaches the top, the optional `lead` (the season's villain-victory
+     * scene, built by the caller from the season) is added once.
+     */
+    ADD_PLAYER_ASCENSION(state, event) {
+        const player = state.player;
+        if (!isObject(player)) {
+            fail('ADD_PLAYER_ASCENSION requires a player state');
+        }
+        if (!Number.isFinite(event.amount)) {
+            fail('ADD_PLAYER_ASCENSION requires a numeric amount');
+        }
+        const before = Number.isFinite(player.ascension?.progress) ? player.ascension.progress : 0;
+        const progress = clamp(before + event.amount, 0, PROGRESS_PER_STAGE);
+        player.ascension = { ...(isObject(player.ascension) ? player.ascension : {}), progress };
+        player.lastUpdatedTurn = state.meta.turn;
+        if (player.identity === 'canon') {
+            const character = state.characters[player.characterId];
+            if (character) {
+                character.ascension = { ...player.ascension };
+                character.lastUpdatedTurn = state.meta.turn;
+            }
+        }
+        const flags = isObject(state.flags) ? state.flags : {};
+        const claimed = isObject(flags.ascension) && flags.ascension.victoryLead === true;
+        if (progress >= PROGRESS_PER_STAGE && !claimed && isObject(event.lead)) {
+            const { leads } = appendLead(flags.leads, { ...event.lead, source: 'ascension' }, state.meta.turn);
+            state.flags = {
+                ...flags,
+                leads,
+                ascension: { ...(isObject(flags.ascension) ? flags.ascension : {}), victoryLead: true, turn: state.meta.turn },
+            };
+        }
+    },
+
     SET_CHARACTER_STAT(state, event) {
         const character = requireCharacter(state, event.characterId);
         const path = event.path;

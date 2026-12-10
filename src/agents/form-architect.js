@@ -11,6 +11,7 @@
 import { AgentAbortedError } from './client.js';
 import { applyContentGateToPrompt } from '../core/content-gate.js';
 import { buildFormProfileOverlay, FORM_PROFILE_FIELDS } from '../state/form-profiles.js';
+import { contentToneLine } from '../core/phase5-contract.js';
 
 export const MAX_FORM_FIELD = 1200;
 export const MAX_FORM_LIST_ITEMS = 12;
@@ -224,6 +225,8 @@ export function buildFormArchitectPrompt({
     trigger = null,
     recentScene = null,
     otherCast = [],
+    method = null,
+    references = [],
 } = {}) {
     const threats = asArray(season?.threats).slice(0, 6).map((threat) => ({
         name: threat.name,
@@ -256,6 +259,7 @@ export function buildFormArchitectPrompt({
         'Respect the content gate and keep all fields concise. Return JSON only.',
         `Every string field is capped at ${MAX_FORM_FIELD} characters; list fields hold at most ${MAX_FORM_LIST_ITEMS} items.`,
         `skills holds at most ${MAX_FORM_SKILL_ITEMS} short capabilities and traits at most ${MAX_FORM_TRAIT_ITEMS} short passives.`,
+        contentToneLine(settings),
         '',
         '## Transform',
         JSON.stringify({
@@ -276,6 +280,17 @@ export function buildFormArchitectPrompt({
         '## Other cast',
         JSON.stringify(asArray(otherCast).slice(0, 8)),
         '',
+        ...(isObject(method)
+            ? [
+                '## Corruption method',
+                'The change comes from this method. Make the form match what it does to people; the same person, remade by it.',
+                JSON.stringify(method),
+                '',
+                '## Reference cards (others changed the same way; match their kind, not their identity)',
+                JSON.stringify(asArray(references).slice(0, 3)),
+                '',
+            ]
+            : []),
         '## Recent scene',
         JSON.stringify(recentScene ?? null),
         '',
@@ -315,6 +330,8 @@ export function createFormArchitect({ runner = null, getSettings = null, log = n
             trigger: request.trigger,
             recentScene: request.recentScene,
             otherCast: request.otherCast,
+            method: request.method,
+            references: request.references,
         });
         if (settings?.agents?.formArchitect?.enabled === false
             || typeof runner?.runAgent !== 'function') {
@@ -408,6 +425,8 @@ export async function generateFormProfile({
     trigger = null,
     signal,
     adjust = null,
+    method = null,
+    references = null,
 } = {}) {
     if (typeof formArchitect?.run !== 'function') {
         return { ok: false, reason: 'unavailable' };
@@ -423,6 +442,7 @@ export async function generateFormProfile({
             trigger,
             recentScene: state?.recentEvents?.slice?.(-3) ?? null,
             otherCast: castFor(state, character?.charId),
+            ...(method ? { method, references: references ?? [] } : {}),
             signal,
         });
     } catch (error) {

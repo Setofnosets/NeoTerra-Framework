@@ -9,6 +9,7 @@
  */
 
 import { DEFAULT_CONTEXT_DEPTH } from '../core/constants.js';
+import { narratorToneNote } from '../core/phase5-contract.js';
 import { createLogger } from '../core/logger.js';
 import { getSettings } from '../core/settings.js';
 import { loadRegistry } from '../data/registry.js';
@@ -206,7 +207,7 @@ export function createGenerationInterceptor(options = {}) {
             // copies their headers, so they never reach the prompt.
             stripLegacySceneFrames(chat);
             const contextText = typeof result?.text === 'string' && result.text.trim().length > 0
-                ? `${result.text}\n\n${buildNarrationRules({ pov: season?.narrationPov })}`
+                ? `${result.text}\n\n${buildNarrationRules({ pov: season?.narrationPov, tone: settings })}`
                 : '';
             injectContextPrompt(chat, contextText, {
                 depth,
@@ -254,13 +255,15 @@ const POV_RULES = Object.freeze({
  * The narrator's standing rules. A season may set `narrationPov: 'third'`;
  * the default keeps the player in the second person.
  */
-export function buildNarrationRules({ pov = 'second' } = {}) {
+export function buildNarrationRules({ pov = 'second', tone = null } = {}) {
     return [
         '[NEOTERRA_RULES]',
         'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
         'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
         'The framework shows game information in its own interface; you turn the facts above into prose.',
         POV_RULES[pov] ?? POV_RULES.second,
+        // The content tone setting (phase 5): one short line, only when settings are supplied.
+        ...(tone === null || tone === undefined ? [] : [narratorToneNote(tone)]),
     ].join('\n');
 }
 
