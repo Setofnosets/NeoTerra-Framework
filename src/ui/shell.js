@@ -42,7 +42,7 @@ import {
 } from './player-panel.js';
 import { mountHud, disposeHud } from './hud.js';
 import { createWindowManager } from './window-manager.js';
-import { mountJournal } from './journal.js';
+import { mountJournal, resolveJournalOpenView } from './journal.js';
 import { mountCommandPalette } from './command-palette.js';
 import { mountTurnStatus } from './turn-status.js';
 import { buildArrivalToast, buildErrorToasts, diffWorldState, mountToasts } from './toasts.js';
@@ -117,6 +117,7 @@ import {
     surrenderEncounterCombat,
 } from './encounter-bar.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
+import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
 import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
 import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
 import { applyWorldEvents } from '../state/reducer.js';
@@ -2415,9 +2416,9 @@ function setCastView(view) {
     applyCastView();
 }
 
-async function mountJournalTab() {
+async function mountJournalTab({ opening = false } = {}) {
     const host = document.querySelector('[data-neoterra-journal-host]');
-    return mountJournalPanelComponent(refreshContext() ?? ctx, host);
+    return mountJournalPanelComponent(refreshContext() ?? ctx, host, { opening });
 }
 
 let newsTab = null;
@@ -2457,7 +2458,7 @@ function remountSecondaryTabs() {
     if (tab === 'newspaper') mountNewsTab();
 }
 
-async function mountJournalPanelComponent(context, host = null) {
+async function mountJournalPanelComponent(context, host = null, { opening = false } = {}) {
     if (!hasDom()) {
         return null;
     }
@@ -2472,8 +2473,14 @@ async function mountJournalPanelComponent(context, host = null) {
     const requestedView = pendingJournalView;
     pendingJournalView = null;
     if (journalPanel) {
-        if (requestedView && journalPanel.setView) {
-            journalPanel.setView(requestedView);
+        // Only the leads link lands on Leads; a plain open starts on Timeline.
+        const view = resolveJournalOpenView({
+            requested: requestedView,
+            current: journalPanel.getView?.() ?? null,
+            opening,
+        });
+        if (journalPanel.setView && view !== journalPanel.getView?.()) {
+            journalPanel.setView(view);
         } else {
             journalPanel.refresh();
         }
@@ -2482,7 +2489,7 @@ async function mountJournalPanelComponent(context, host = null) {
     try {
         journalPanel = mountJournal({
             root: host,
-            initialView: requestedView ?? 'timeline',
+            initialView: resolveJournalOpenView({ requested: requestedView, opening: true }),
             getState: () => liveWorldState(),
             getSeason: () => currentSeasonDefinition(),
             onClose: () => {
@@ -2745,44 +2752,14 @@ let interactionSubscription = null;
 let choicesBar = null;
 let encounterBar = null;
 
+/** Encounter / combat actions: the second section of the interaction strip. */
 function ensureEncounterHost() {
-    let host = document.getElementById('neoterra-encounter-host');
-    if (host) {
-        return host;
-    }
-    host = document.createElement('div');
-    host.id = 'neoterra-encounter-host';
-    host.className = 'neoterra-encounter-host';
-    const form = document.getElementById('send_form');
-    if (form) {
-        // Directly above the CYOA host (and therefore above the input).
-        const choicesHost = document.getElementById('neoterra-choices-host');
-        if (choicesHost?.parentNode === form) {
-            form.insertBefore(host, choicesHost);
-        } else {
-            form.prepend(host);
-        }
-    } else {
-        document.body.append(host);
-    }
-    return host;
+    return ensureStripSection('encounter');
 }
 
+/** Choices: the last section of the interaction strip. */
 function ensureChoicesHost() {
-    let host = document.getElementById('neoterra-choices-host');
-    if (host) {
-        return host;
-    }
-    host = document.createElement('div');
-    host.id = 'neoterra-choices-host';
-    host.className = 'neoterra-choices-host';
-    const form = document.getElementById('send_form');
-    if (form) {
-        form.prepend(host);
-    } else {
-        document.body.append(host);
-    }
-    return host;
+    return ensureStripSection('choices');
 }
 
 function ensureEndingHost() {
@@ -3471,6 +3448,7 @@ async function refreshInteractionUi(context = null) {
     }
     paintEncounterBar(runtime, live);
     paintConfirmations(runtime, live);
+    syncStrip();
     return runtime;
 }
 
@@ -4166,7 +4144,7 @@ export function setActiveTab(tabId) {
         applyCastView(root);
     }
     if (tabId === 'journal') {
-        void mountJournalTab();
+        void mountJournalTab({ opening: true });
     }
     if (tabId === 'newspaper') {
         mountNewsTab();
@@ -4445,6 +4423,15 @@ function buildDebugTools() {
             return list.map((entry) => entry.id);
         },
         swipe: () => document.querySelector('#chat .last_mes .swipe_right')?.click?.(),
+        // The encounter strip's model and its click path (Talk / Avoid roll
+        // on their own action line, exactly as a click on the button does).
+        encounter: () => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const state = runtime?.store?.get?.() ?? null;
+            return state ? buildEncounterBarModel({ state, settings: getSettings(live) }) : { visible: false };
+        },
+        encounterAction: (id) => handleEncounterAction(id),
         edit: async (index, text) => {
             const live = refreshContext();
             const message = live?.chat?.[index];
@@ -4748,6 +4735,7 @@ export function dispose() {
     disposeBadEndPanel();
     document.getElementById('neoterra-choices-host')?.remove();
     document.getElementById('neoterra-encounter-host')?.remove();
+    disposeStrip();
     document.getElementById('neoterra-turn-status-host')?.remove();
     document.getElementById('neoterra-ending-host')?.remove();
     document.getElementById('neoterra-bad-end-host')?.remove();

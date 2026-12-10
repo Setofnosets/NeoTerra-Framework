@@ -89,6 +89,18 @@ function cleanText(value) {
     return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
 
+/**
+ * Skills to show on the Skills card: card-derived characters list their
+ * powers as skills too, so a skill named like a power (case-insensitive) is
+ * left out here. Display only; the stored skills are untouched.
+ */
+export function skillsWithoutPowers(skills, powers) {
+    const powerNames = new Set(asArray(powers)
+        .map((power) => cleanText(typeof power === 'string' ? power : power?.name).toLowerCase())
+        .filter(Boolean));
+    return asArray(skills).filter((skill) => !powerNames.has(cleanText(skill).toLowerCase()));
+}
+
 /** Typed powers ({ name, description, type, cost }); bare strings become names. */
 export function playerPowers(role) {
     return asArray(role?.powers)
@@ -223,6 +235,7 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
         agenda: role.agenda ?? '',
         goals: asArray(role.goals),
         skills: asArray(role.skills),
+        shownSkills: skillsWithoutPowers(role.skills, playerPowers(role)),
         traits: asArray(role.traits),
         injuries: asArray(role.injuries),
         powers: playerPowers(role),
@@ -389,7 +402,7 @@ export function renderPlayerPanelMarkup(sheet, { editable = true } = {}) {
         <div class="neoterra-player-grid">
             <section class="neoterra-player-card">
                 <h5>${escapeHtml(sheet.labels.skills)}</h5>
-                ${listMarkup(sheet.skills)}
+                ${listMarkup(sheet.shownSkills ?? sheet.skills)}
             </section>
             <section class="neoterra-player-card">
                 <h5>Traits</h5>

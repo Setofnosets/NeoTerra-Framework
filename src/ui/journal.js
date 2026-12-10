@@ -196,6 +196,21 @@ export function normalizeJournalView(view) {
     return JOURNAL_VIEWS.includes(view) ? view : 'timeline';
 }
 
+/**
+ * The view a Journal open or refresh lands on. A requested view (the HUD's
+ * leads link) wins; a plain open of the Journal tab starts on the Timeline;
+ * a refresh of an already-open Journal keeps what the player is looking at.
+ */
+export function resolveJournalOpenView({ requested = null, current = null, opening = false } = {}) {
+    if (requested) {
+        return normalizeJournalView(requested);
+    }
+    if (opening || !current) {
+        return 'timeline';
+    }
+    return normalizeJournalView(current);
+}
+
 const LEAD_STATUS_LABELS = Object.freeze({
     open: 'Open',
     resolved: 'Resolved',

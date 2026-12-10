@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runSmoke, waitForReply } from '../src/debug/smoke.js';
+import { judgeEncounterCheck, pickEncounterApproach, runSmoke, waitForReply } from '../src/debug/smoke.js';
 
 /** A tiny simulated chat + world that behaves like the timeline should. */
-function fakeWorld({ breakDelete = false, leak = false, noNeighbours = false } = {}) {
+function fakeWorld({ breakDelete = false, leak = false, noNeighbours = false, encounter = 'open', noRoll = false } = {}) {
     const history = [];
     const state = {
         scene: { locationId: 'plaza' },
@@ -49,6 +49,32 @@ function fakeWorld({ breakDelete = false, leak = false, noNeighbours = false } =
         isSettled: () => true,
         sleep: async () => {},
     };
+    if (encounter) {
+        hooks.encounter = () => (encounter === 'none'
+            ? { visible: false }
+            : {
+                visible: true,
+                mode: encounter === 'combat' ? 'combat' : 'encounter',
+                key: 'enc.1',
+                actions: [
+                    { id: 'engage', enabled: false },
+                    { id: 'talk', enabled: true },
+                    { id: 'avoid', enabled: encounter !== 'avoid-tried' },
+                ],
+            });
+        hooks.encounterAction = async (id) => {
+            history.push(snapshot());
+            const record = { approach: id, key: 'enc.1', chance: 70, label: 'likely', roll: 42, outcome: 'success', cost: null };
+            state.flags.encounter = { checks: { 'enc.1': { [id]: record } } };
+            state.meta.turn += 1;
+            chat.push({
+                is_user: true,
+                mes: `*[${id}]*`,
+                extra: { neoterra: { action: { kind: 'encounter', directives: [{ text: 'Engine check' }] }, ...(noRoll ? {} : { check: record }) } },
+            });
+            chat.push(reply('You slip past.'));
+        };
+    }
     return { hooks, chat, state };
 }
 
@@ -65,7 +91,79 @@ test('the smoke run passes every step on a world that rolls back correctly', asy
         ['encounter', true],
     ]);
     assert.equal(result.ok, true);
+    // The encounter step really runs now (it was a skipped placeholder).
+    const last = result.steps.at(-1);
+    assert.equal(last.skipped, undefined);
+    assert.equal(last.detail.approach, 'avoid');
+    assert.equal(last.detail.roll, 42);
+    assert.equal(last.detail.outcome, 'success');
+    assert.equal(last.detail.undone, true);
+});
+
+test('no encounter in the scene skips the encounter step with a reason, not a pass', async () => {
+    const { hooks } = fakeWorld({ encounter: 'none' });
+    const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
+    const last = result.steps.at(-1);
+    assert.equal(last.step, 'encounter');
+    assert.equal(last.skipped, true);
+    assert.equal(last.detail.reason, 'no encounter in the scene');
+});
+
+test('without encounter hooks the step is skipped with a reason', async () => {
+    const { hooks } = fakeWorld({ encounter: null });
+    const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
     assert.equal(result.steps.at(-1).skipped, true);
+    assert.equal(result.steps.at(-1).detail.reason, 'no encounter hooks');
+});
+
+test('a check with no roll on the action line fails the encounter step', async () => {
+    const { hooks } = fakeWorld({ noRoll: true });
+    const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
+    const last = result.steps.at(-1);
+    assert.equal(last.step, 'encounter');
+    assert.equal(last.ok, false);
+    assert.ok(last.detail.problems.includes('no roll recorded on the action line'));
+});
+
+test('a check that deleting does not take back fails the encounter step', async () => {
+    const { hooks } = fakeWorld();
+    let deletes = 0;
+    const original = hooks.deleteLast;
+    hooks.deleteLast = async (count) => {
+        deletes += 1;
+        if (deletes === 2) {
+            hooks.getChat().splice(-count, count);
+            return;
+        }
+        await original(count);
+    };
+    const result = await runSmoke(hooks, { timeoutMs: 1000, settleMs: 0, pollMs: 1 });
+    assert.equal(result.steps.at(-1).ok, false);
+    assert.equal(result.steps.at(-1).detail.undone, false);
+});
+
+test('pickEncounterApproach prefers Avoid, falls back to Talk, explains a skip', () => {
+    assert.deepEqual(pickEncounterApproach({ visible: false }), { approach: null, reason: 'no encounter in the scene' });
+    assert.equal(pickEncounterApproach({ visible: true, mode: 'combat', actions: [] }).approach, null);
+    const actions = (avoid, talk) => [{ id: 'talk', enabled: talk }, { id: 'avoid', enabled: avoid }];
+    assert.equal(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(true, true) }).approach, 'avoid');
+    assert.equal(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(false, true) }).approach, 'talk');
+    assert.match(pickEncounterApproach({ visible: true, mode: 'encounter', actions: actions(false, false) }).reason, /already tried/);
+});
+
+test('judgeEncounterCheck needs the roll on the action line, in state, and a narration after it', () => {
+    const check = { approach: 'talk', key: 'k', roll: 7, outcome: 'cost', chance: 40 };
+    const chat = [
+        { is_user: false, mes: 'Before.' },
+        { is_user: true, mes: '*[Talk]*', extra: { neoterra: { action: { directives: [{ text: 'x' }] }, check } } },
+        { is_user: false, mes: 'They listen, for a price.' },
+    ];
+    const state = { flags: { encounter: { checks: { k: { talk: check } } } } };
+    assert.equal(judgeEncounterCheck({ chat, state, length: 1, approach: 'talk' }).ok, true);
+    const noState = judgeEncounterCheck({ chat, state: {}, length: 1, approach: 'talk' });
+    assert.ok(noState.problems.includes('roll not recorded in the world state'));
+    const noReply = judgeEncounterCheck({ chat: chat.slice(0, 2), state, length: 1, approach: 'talk' });
+    assert.ok(noReply.problems.includes('no narration right after the action line'));
 });
 
 test('a delete that does not roll the world back fails the delete step', async () => {

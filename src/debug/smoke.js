@@ -1,6 +1,6 @@
 /**
  * Live smoke playthrough: drives the real chat through the Foundation loop
- * (dialogue → travel → swipe → edit → delete) and checks the world state after
+ * (dialogue → travel → swipe → edit → delete → encounter) and checks the world state after
  * each step. It is the regression gate before a phase is called done.
  *
  * Everything that touches SillyTavern comes in through `hooks`, so the runner
@@ -13,6 +13,8 @@
  *   travel(to): Promise<{ok}>            the map's travel path
  *   neighbours(): Promise<string[]>      locations reachable from here
  *   swipe(): void                        swipe the last reply (new generation)
+ *   encounter(): model                   the encounter bar model (optional)
+ *   encounterAction(id): Promise         click an encounter action (optional)
  *   edit(index, text): Promise<void>     edit a message and emit MESSAGE_EDITED
  *   deleteLast(count): Promise<void>     delete the last N messages
  *   isSettled(): boolean                 no generation running, no world work,
@@ -204,7 +206,106 @@ export async function runSmoke(hooks, { timeoutMs = 240000, settleMs = 1000, pol
         return finish();
     }
 
-    // 6. Encounter outcomes arrive in phase 2 step 5.
-    record('encounter', true, { reason: 'pending phase 2 step 5' }, { skipped: true });
+    // 6. Encounter: one Talk / Avoid check rolls on its own action line, the
+    //    Director narrates the outcome, and deleting the line undoes it.
+    await runEncounterStep(hooks, wait, record);
     return finish();
+}
+
+const CHECK_OUTCOMES = new Set(['success', 'cost', 'failure']);
+
+/**
+ * Which check the smoke run tries on the scene's encounter: Avoid first, then
+ * Talk, whichever is still open. Pure.
+ *
+ * @returns {{ approach: 'avoid'|'talk'|null, reason?: string }}
+ */
+export function pickEncounterApproach(model) {
+    if (!model?.visible) {
+        return { approach: null, reason: 'no encounter in the scene' };
+    }
+    if (model.mode === 'combat') {
+        return { approach: null, reason: 'a fight is running; checks are only offered before one' };
+    }
+    const actions = Array.isArray(model.actions) ? model.actions : [];
+    for (const id of ['avoid', 'talk']) {
+        const action = actions.find((entry) => entry?.id === id);
+        if (action && action.enabled !== false) {
+            return { approach: id };
+        }
+    }
+    return { approach: null, reason: 'Talk and Avoid were already tried on this encounter' };
+}
+
+/**
+ * Judge the chat after one encounter check. `length` is the chat length
+ * before the check. Pure.
+ */
+export function judgeEncounterCheck({ chat = [], state = null, length = 0, approach, encounterKey = null } = {}) {
+    const actionLine = chat[length] ?? null;
+    const action = actionLine?.extra?.neoterra?.action ?? null;
+    const check = actionLine?.extra?.neoterra?.check ?? null;
+    const reply = lastReply(chat);
+    const key = encounterKey ?? check?.key ?? null;
+    const stored = key ? state?.flags?.encounter?.checks?.[key]?.[approach] ?? null : null;
+    const problems = [];
+    if (actionLine?.is_user !== true || !action) problems.push('no action line');
+    if ((action?.directives?.length ?? 0) === 0) problems.push('no outcome directive on the action line');
+    if (!check) problems.push('no roll recorded on the action line');
+    if (check && check.approach !== approach) problems.push(`roll is for ${check.approach}, not ${approach}`);
+    if (check && !(Number.isInteger(check.roll) && check.roll >= 1 && check.roll <= 100)) problems.push('roll out of range');
+    if (check && !CHECK_OUTCOMES.has(check.outcome)) problems.push('unknown outcome');
+    if (!stored || stored.roll !== check?.roll) problems.push('roll not recorded in the world state');
+    if (reply.index !== length + 1) problems.push('no narration right after the action line');
+    if (LEAK_PATTERN.test(reply.message?.mes ?? '')) problems.push('frame text leaked into the reply');
+    return {
+        ok: problems.length === 0,
+        problems,
+        roll: check?.roll ?? null,
+        outcome: check?.outcome ?? null,
+        chance: check?.chance ?? null,
+        key,
+    };
+}
+
+async function runEncounterStep(hooks, wait, record) {
+    if (typeof hooks.encounter !== 'function' || typeof hooks.encounterAction !== 'function') {
+        return record('encounter', true, { reason: 'no encounter hooks' }, { skipped: true });
+    }
+    const model = await hooks.encounter();
+    const picked = pickEncounterApproach(model);
+    if (!picked.approach) {
+        return record('encounter', true, { reason: picked.reason }, { skipped: true });
+    }
+    const approach = picked.approach;
+    const before = summary(hooks.getState());
+    const length = hooks.getChat().length;
+    await hooks.encounterAction(approach);
+    if (!(await waitForReply(hooks, { afterLength: length + 1, ...wait }))) {
+        return record('encounter', false, { reason: 'no narration of the check', approach });
+    }
+    const judged = judgeEncounterCheck({
+        chat: hooks.getChat(),
+        state: hooks.getState(),
+        length,
+        approach,
+        encounterKey: model.key ?? null,
+    });
+    if (!judged.ok) {
+        return record('encounter', false, { approach, ...judged });
+    }
+    // Deleting the narration and the action line takes the roll back.
+    await hooks.deleteLast(2);
+    await hooks.sleep(500);
+    const afterUndo = hooks.getState();
+    const undone = !afterUndo?.flags?.encounter?.checks?.[judged.key]?.[approach]
+        && summary(afterUndo).turn === before.turn;
+    return record('encounter', undone, {
+        approach,
+        roll: judged.roll,
+        outcome: judged.outcome,
+        chance: judged.chance,
+        undone,
+        ...(undone ? {} : { reason: 'deleting the check did not take it back', after: summary(afterUndo) }),
+    });
 }

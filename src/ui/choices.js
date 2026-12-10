@@ -315,6 +315,17 @@ export function createChoicesController({
     };
 }
 
+/**
+ * Identity of one set of choices: a new reply (or a regenerate) is a new set,
+ * which reopens the folded choices on phones. Pure.
+ */
+export function choicesSetKey(view) {
+    const base = typeof view?.messageKey === 'string' && view.messageKey.length > 0
+        ? view.messageKey
+        : asArray(view?.choices).map((choice) => choice?.label ?? '').join('|');
+    return `${base}#${Number.isInteger(view?.regenerate) ? view.regenerate : 0}`;
+}
+
 export function renderChoicesMarkup(view) {
     if (!view?.visible || asArray(view.choices).length === 0) {
         return '';
@@ -334,10 +345,10 @@ export function renderChoicesMarkup(view) {
             : kind === 'combat' && choice.targetName
                 ? `Fight: ${choice.targetName}`
                 : '';
-        const title = routingHint
-            || choice.tone
-            || choice.intent
-            || '';
+        // The label wraps to at most two lines; the tooltip always carries the
+        // whole label, so a clamped label never loses text.
+        const hint = routingHint || choice.tone || choice.intent || '';
+        const title = hint && hint !== choice.label ? `${choice.label} — ${hint}` : choice.label;
         return `<button type="button" class="neoterra-choice-chip menu_button"
             data-neoterra-choice-index="${index}"
             data-neoterra-choice-kind="${escapeHtml(kind)}"
@@ -345,12 +356,13 @@ export function renderChoicesMarkup(view) {
             data-neoterra-choice-action="${escapeHtml(choice.action ?? '')}"
             data-neoterra-choice-risk="${escapeHtml(choice.risk ?? '')}"
             title="${escapeHtml(title)}">
-            ${escapeHtml(choice.label)}
+            <span class="neoterra-choice-label">${escapeHtml(choice.label)}</span>
             ${risk}${action}
         </button>`;
     }).join('');
     return `
-    <div class="neoterra-choices" data-neoterra-choices data-mode="${escapeHtml(view.mode)}">
+    <div class="neoterra-choices" data-neoterra-choices data-mode="${escapeHtml(view.mode)}"
+        data-neoterra-choices-key="${escapeHtml(choicesSetKey(view))}">
         <div class="neoterra-choice-row" role="group" aria-label="Suggested actions">${chips}</div>
         <div class="neoterra-choice-actions">
             <button type="button" class="menu_button" data-neoterra-choice-regenerate>Regenerate</button>

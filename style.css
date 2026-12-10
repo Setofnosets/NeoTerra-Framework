@@ -5091,3 +5091,208 @@ body.neoterra-settings-open {
     color: var(--nt-text-muted);
     font-style: italic;
 }
+
+/* ------------------------------------------------------------------ *
+ * Interaction strip (phase 3 step 5): one container above the input,
+ * sections in a fixed order (waiting changes, encounter, choices).
+ * ------------------------------------------------------------------ */
+
+.neoterra-strip {
+    flex: 1 1 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 100%;
+    max-height: 35dvh;
+    min-width: 0;
+    padding: 0.3rem 0.4rem 0.2rem;
+    box-sizing: border-box;
+    overflow: hidden;
+    font-family: var(--nt-font);
+}
+
+.neoterra-strip[hidden],
+.neoterra-strip-section[hidden],
+.neoterra-strip .neoterra-choices-host[hidden],
+.neoterra-strip .neoterra-encounter-host[hidden],
+.neoterra-strip .neoterra-confirm-host[hidden] {
+    display: none !important;
+}
+
+/* Waiting changes and encounter actions always stay in view. */
+.neoterra-strip-confirm,
+.neoterra-strip-encounter {
+    flex: none;
+}
+
+/* The choices take what is left and scroll inside the strip. */
+.neoterra-strip-choices {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choices-host {
+    min-height: 0;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Waiting changes: the thing the player must not miss. */
+.neoterra-strip .neoterra-confirm-bar {
+    gap: 0.2rem;
+    padding: 0.35rem 0.55rem;
+    color: var(--nt-text);
+    background: var(--nt-warning-soft);
+    border: 1px solid var(--nt-warning);
+    border-left-width: 4px;
+    border-radius: var(--nt-radius-sm);
+}
+
+.neoterra-confirm-head {
+    color: var(--nt-warning);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.neoterra-strip .neoterra-confirm-row .menu_button {
+    margin: 0;
+    width: auto;
+    white-space: nowrap;
+}
+
+/* Encounter / combat: one line of buttons; reasons live in the tooltip. */
+.neoterra-strip .neoterra-encounter-bar {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    padding: 0.25rem 0.45rem;
+    border-left-color: var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+    background: var(--nt-bg-elevated);
+    min-width: 0;
+}
+
+.neoterra-strip .neoterra-encounter-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--nt-text);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.neoterra-strip .neoterra-encounter-actions {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.neoterra-strip .neoterra-encounter-actions .menu_button {
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.neoterra-strip .neoterra-encounter-status {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 0.75rem;
+}
+
+/* Choices: compact rows of at most two lines, never an ellipsis. */
+.neoterra-strip .neoterra-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choice-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 0.25rem;
+}
+
+.neoterra-strip .neoterra-choice-chip {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0.25rem 0.55rem;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    text-overflow: clip;
+    overflow: visible;
+    border-radius: var(--nt-radius-sm);
+    line-height: 1.25;
+}
+
+.neoterra-choice-label {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.neoterra-strip .neoterra-choice-risk,
+.neoterra-strip .neoterra-choice-action {
+    flex: none;
+}
+
+.neoterra-strip .neoterra-choice-actions .menu_button {
+    width: auto;
+    margin: 0;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.74rem;
+}
+
+/* The "Choices (N)" toggle only exists on phones. */
+.neoterra-strip-toggle {
+    display: none !important;
+}
+
+@media (max-width: 720px) {
+    .neoterra-strip {
+        padding-inline: 0.25rem;
+    }
+
+    .neoterra-strip-toggle {
+        display: inline-flex !important;
+        align-self: flex-start;
+        width: auto;
+        margin: 0;
+        padding: 0.15rem 0.55rem;
+        font-size: 0.76rem;
+    }
+
+    .neoterra-strip-toggle::after {
+        content: ' \25B4';
+    }
+
+    .neoterra-strip[data-choices-open='false'] .neoterra-strip-toggle::after {
+        content: ' \25BE';
+    }
+
+    .neoterra-strip[data-choices-open='false'] .neoterra-choices-host {
+        display: none !important;
+    }
+
+    .neoterra-strip .neoterra-encounter-title {
+        font-size: 0.72rem;
+    }
+}
