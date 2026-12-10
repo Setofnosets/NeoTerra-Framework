@@ -20,7 +20,7 @@ import { renderJournalMarkup, buildJournalEntries } from '../src/ui/journal.js';
 import { windowMarkup, clampWindowGeometry } from '../src/ui/window-manager.js';
 import { readLastTab, rememberLastTab, hasWorldInChat } from '../src/ui/shell.js';
 import { SHELL_TABS } from '../src/core/constants.js';
-import { buildDowntimePlan, createDowntimeFlow, DOWNTIME_ACTIONS } from '../src/flows/downtime.js';
+import { buildDowntimePlan, createDowntimeFlow, DOWNTIME_ACTIONS, socializeOptions } from '../src/flows/downtime.js';
 import { resolveIdentitySelection } from '../src/flows/season-start.js';
 import { buildGeneratedFormsExport } from '../src/ui/codex-data.js';
 import { resolveAvatarForEntry } from '../src/data/avatars.js';
@@ -340,7 +340,12 @@ test('downtime actions are deterministic, bounded, and agent-free', async () => 
     assert.equal(result.ok, true);
     assert.equal(store.get().meta.turn, before + 1);
     for (const action of DOWNTIME_ACTIONS) {
-        const plan = buildDowntimePlan({ actionId: action.id, state: store.get(), season });
+        const plan = buildDowntimePlan({
+            actionId: action.id,
+            state: store.get(),
+            season,
+            characterId: socializeOptions(store.get())[0]?.id ?? null,
+        });
         assert.equal(plan.ok, true, action.id);
     }
 });
@@ -378,6 +383,7 @@ test('the content gate is honoured by generated downtime text and shipped defaul
         actionId: 'socialize',
         state,
         season,
+        characterId: socializeOptions(state)[0]?.id ?? null,
         settings: { contentGate: 'strict', contentLimits: {} },
         events: ['An explicit sex scene and graphic violence unfold in {location}.'],
     });
