@@ -1,43 +1,25 @@
 /**
- * Combat state flow: start, resolve, end.
+ * Combat state flow: start, apply an attempt, end.
  *
- * The flow is the authority for conflict resources. It resolves actions through
- * the pure resolver, converts outcomes into bounded reducer events, writes the
- * compact action log, and ends the conflict deterministically. The narrator
- * only describes what this flow already decided.
- *
- * SillyTavern integration (function tool + slash command) lives here too so the
- * standalone extension can opt in without a panel or a new agent.
+ * A fight is a run of action checks (`src/flows/action-check.js`). The flow is
+ * the authority for the fight's bookkeeping: it opens the fight (optionally
+ * with an opening edge), applies the fight part of each resolved check (edges
+ * gained and consumed, the failure streak, injuries, the attempt log, defeat,
+ * a finisher's win, an escape, the stalemate cap), and closes it, carrying the
+ * injuries taken into the player's `injuries` list. There are no hit points
+ * and no enemy turns: opponents act through the player's failures and costs.
+ * The narrator only describes what the engine already decided.
  */
 
 import { applyWorldEvents } from '../state/reducer.js';
-import { cloneWorldState } from '../state/world-state.js';
-import {
-    COMBAT_ACTIONS,
-    normalizeCombatAction,
-    resolveAction,
-    rollD20,
-} from './resolver.js';
-import { buildOutcome, outcomeEvents, OUTCOME_TIERS } from './outcome.js';
+import { cloneWorldState, validateWorldState } from '../state/world-state.js';
+import { playerRole } from '../core/attempt-contract.js';
+import { FIGHT_ROUND_CAP } from '../flows/action-check.js';
 
-const DEFAULT_MAX_ROUNDS = 8;
-const MIN_MAX_ROUNDS = 3;
-const MAX_MAX_ROUNDS = 20;
-const MAX_ACTION_LOG = 50;
-
-// Registration handles mirror the `/neoterra` shell pattern: unregister before
-// re-register on every enable. A hot reload creates a new module instance, so
-// callers should still run `dispose` before reloading the extension.
-let registeredTool = null;
-let registeredCommand = null;
-let registeredContext = null;
+const SERIOUS_SUFFIX = ' (serious)';
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function clamp(value, min, max) {
-    return Math.min(max, Math.max(min, value));
 }
 
 function failure(reason, message) {
@@ -64,40 +46,11 @@ function characterName(state, characterId) {
     return character?.displayName ?? character?.charId ?? characterId;
 }
 
-function staminaOf(state, characterId) {
-    if (characterId === 'player' && state?.player?.identity !== 'canon') {
-        return Number(state?.player?.stamina?.current ?? 0);
-    }
-    return Number(state?.characters?.[characterId]?.stamina?.current ?? 0);
-}
-
 function defaultActorId(state) {
     if (state?.player?.identity === 'canon' && state.player.characterId) {
         return state.player.characterId;
     }
     return 'player';
-}
-
-function formatSigned(value) {
-    const number = Number(value);
-    if (!Number.isFinite(number)) {
-        return '—';
-    }
-    return number >= 0 ? `+${number}` : String(number);
-}
-
-function maxRoundsFrom(getSettings) {
-    let settings = null;
-    try {
-        settings = typeof getSettings === 'function' ? getSettings() : null;
-    } catch {
-        settings = null;
-    }
-    const raw = Number(settings?.combat?.maxRounds);
-    if (!Number.isFinite(raw)) {
-        return DEFAULT_MAX_ROUNDS;
-    }
-    return clamp(Math.round(raw), MIN_MAX_ROUNDS, MAX_MAX_ROUNDS);
 }
 
 /** Combat auto-hold setting; a settings read failure defaults to holding. */
@@ -113,17 +66,6 @@ function combatAutoHoldFrom(getSettings) {
     } catch {
         return true;
     }
-}
-
-function appendAction(state, record) {
-    const combat = state.scene?.combat;
-    if (!isObject(combat)) {
-        return;
-    }
-    const actions = Array.isArray(combat.actions) ? combat.actions.slice() : [];
-    actions.push(record);
-    combat.actions = actions.slice(-MAX_ACTION_LOG);
-    combat.round = record.round;
 }
 
 function sidesFor(participants, sides) {
@@ -150,6 +92,28 @@ function inferWinnerSide(participants, sides, loserIds) {
     return [...allSides].find((side) => side !== losing) ?? null;
 }
 
+/** The injuries a fight took, as the plain strings the player's list holds. */
+function injuryStrings(combat) {
+    return (Array.isArray(combat?.injuries) ? combat.injuries : [])
+        .filter((injury) => isObject(injury) && typeof injury.text === 'string' && injury.text.trim())
+        .map((injury) => (injury.serious ? `${injury.text}${SERIOUS_SUFFIX}` : injury.text));
+}
+
+/** The event that carries a fight's injuries into the player's list (or null). */
+function carryInjuriesEvent(state, combat) {
+    const taken = injuryStrings(combat);
+    if (taken.length === 0) {
+        return null;
+    }
+    const role = playerRole(state);
+    const held = Array.isArray(role.injuries) ? role.injuries : [];
+    const merged = [...held];
+    for (const injury of taken) {
+        if (!merged.includes(injury)) merged.push(injury);
+    }
+    return merged.length === held.length ? null : { type: 'SET_PLAYER_FIELDS', injuries: merged };
+}
+
 /** End the active fight in a state copy (the story ended it). Pure. */
 export function endCombatInState(state, { endReason = 'narrated', loserIds = [] } = {}) {
     return finishCombat({ ...state }, { endReason, loserIds });
@@ -166,12 +130,13 @@ function finishCombat(state, { endReason, loserIds = [], extra = {} } = {}) {
         participants,
         sides: isObject(combat.sides) ? { ...combat.sides } : null,
         round: Number.isInteger(combat.round) ? combat.round : 0,
-        maxRounds: Number.isInteger(combat.maxRounds) ? combat.maxRounds : DEFAULT_MAX_ROUNDS,
+        maxRounds: Number.isInteger(combat.maxRounds) ? combat.maxRounds : FIGHT_ROUND_CAP,
         endReason,
         reason: endReason,
         endedTurn: state.meta?.turn ?? 0,
         winnerSide: inferWinnerSide(participants, combat.sides, loserIds),
         loserIds: loserIds.slice(),
+        injuries: injuryStrings(combat),
         summary: `${combat.kind ?? 'skirmish'} ended: ${endReason}`,
         ...extra,
     };
@@ -179,11 +144,133 @@ function finishCombat(state, { endReason, loserIds = [], extra = {} } = {}) {
         ...(isObject(state.flags) ? state.flags : {}),
         lastCombat,
     };
-    return applyWorldEvents(state, [{ type: 'COMBAT_END' }]);
+    const events = [];
+    const carry = carryInjuriesEvent(state, combat);
+    if (carry) {
+        events.push(carry);
+    }
+    events.push({ type: 'COMBAT_END' });
+    return applyWorldEvents(state, events);
+}
+
+/**
+ * Add the fight to a state: the COMBAT_START event with the new fight fields.
+ * Pure; returns `{ ok, state }` or a failure.
+ */
+function startInState(state, {
+    participants,
+    sides = null,
+    stakes = '',
+    intent = '',
+    kind = 'skirmish',
+    locationId = null,
+    seed = null,
+    openingEdge = null,
+    hold = true,
+    now = Date.now,
+} = {}) {
+    if (!isObject(state)) {
+        return failure('no-state', 'No seeded WorldState');
+    }
+    if (isObject(state.scene?.combat)) {
+        return failure('combat-active', 'A conflict is already active');
+    }
+    if (!Array.isArray(participants) || participants.length < 2) {
+        return failure('invalid-participants', 'A conflict requires at least two participants');
+    }
+    const unique = [];
+    for (const participantId of participants) {
+        if (typeof participantId !== 'string' || participantId.length === 0) {
+            return failure('invalid-participants', 'Participant ids must be non-empty strings');
+        }
+        if (unique.includes(participantId)) {
+            return failure('duplicate-participant', `Duplicate participant "${participantId}"`);
+        }
+        if (participantId === 'player') {
+            if (state.player?.identity !== 'custom') {
+                return failure(
+                    'invalid-participant',
+                    'The "player" participant is only valid for a custom persona; use the canon character id',
+                );
+            }
+        } else if (!state.characters?.[participantId]) {
+            return failure('unknown-participant', `Unknown participant "${participantId}"`);
+        }
+        unique.push(participantId);
+    }
+
+    let resolvedSides;
+    if (sides !== null && sides !== undefined) {
+        if (!isObject(sides)) {
+            return failure('invalid-sides', 'sides must map participant ids to "a" or "b"');
+        }
+        resolvedSides = {};
+        for (const participantId of unique) {
+            const side = sides[participantId];
+            if (side !== 'a' && side !== 'b') {
+                return failure(
+                    'unknown-side',
+                    `Participant "${participantId}" has no valid side`,
+                );
+            }
+            resolvedSides[participantId] = side;
+        }
+        const values = new Set(Object.values(resolvedSides));
+        if (!values.has('a') || !values.has('b')) {
+            return failure('invalid-sides', 'Both sides must have at least one participant');
+        }
+    } else {
+        resolvedSides = sidesFor(unique, null);
+    }
+
+    const resolvedSeed = Number.isFinite(Number(seed)) && seed !== null ? Number(seed) : now();
+    const edges = { player: [], opponents: [] };
+    if (isObject(openingEdge) && typeof openingEdge.text === 'string' && openingEdge.text.trim()) {
+        const side = openingEdge.side === 'opponents' ? 'opponents' : 'player';
+        edges[side].push({ id: `${side === 'player' ? 'p' : 'o'}0-1`, text: openingEdge.text.trim() });
+    }
+    try {
+        return {
+            ok: true,
+            state: applyWorldEvents(state, [{
+                type: 'COMBAT_START',
+                participants: unique,
+                kind: typeof kind === 'string' && kind.length > 0 ? kind : 'skirmish',
+                locationId: locationId ?? state.scene?.locationId ?? null,
+                id: `combat-${resolvedSeed}`,
+                stakes: typeof stakes === 'string' ? stakes : '',
+                intent: typeof intent === 'string' ? intent : '',
+                seed: resolvedSeed,
+                sides: resolvedSides,
+                round: 0,
+                maxRounds: FIGHT_ROUND_CAP,
+                status: 'active',
+                edges,
+                failStreak: 0,
+                injuries: [],
+                log: [],
+                hold,
+            }]),
+        };
+    } catch (error) {
+        return failure('rejected', error?.message ?? String(error));
+    }
 }
 
 /**
  * Create a combat flow bound to one WorldState store.
+ *
+ *   start({ participants, sides?, stakes?, intent?, kind?, locationId?, seed?, openingEdge? })
+ *       -> { ok, combat, state } | { ok: false, reason, message }
+ *       `openingEdge` is `{ side: 'player'|'opponents', text }`.
+ *   applyAttempt({ checkResult })
+ *       -> { ok, before, state, started, ended, endReason, result, combat }
+ *       Applies a whole `resolveCheck` result in one write: its events, its
+ *       flags patch, and the fight part (combat patch, a started fight, an
+ *       ended fight with injuries carried out).
+ *   surrender({ characterId? }) -> { ok, ended, endReason, state }
+ *   end({ reason? })            -> { ok, ended, endReason, state }
+ *   activeCombat()              -> scene.combat | null
  *
  * @param {{
  *   store: { get(): object, replace(state: object): object },
@@ -202,319 +289,129 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
         return isObject(state?.scene?.combat) ? state.scene.combat : null;
     }
 
-    function start({
-        participants,
-        sides = null,
-        stakes = '',
-        intent = '',
-        kind = 'skirmish',
-        locationId = null,
-        seed = null,
-    } = {}) {
+    function start(options = {}) {
         const state = store.get();
-        if (!isObject(state)) {
-            return failure('no-state', 'No seeded WorldState');
-        }
-        if (isObject(state.scene?.combat)) {
-            return failure('combat-active', 'A conflict is already active');
-        }
-        if (!Array.isArray(participants) || participants.length < 2) {
-            return failure('invalid-participants', 'A conflict requires at least two participants');
-        }
-        const unique = [];
-        for (const participantId of participants) {
-            if (typeof participantId !== 'string' || participantId.length === 0) {
-                return failure('invalid-participants', 'Participant ids must be non-empty strings');
-            }
-            if (unique.includes(participantId)) {
-                return failure('duplicate-participant', `Duplicate participant "${participantId}"`);
-            }
-            if (participantId === 'player') {
-                if (state.player?.identity !== 'custom') {
-                    return failure(
-                        'invalid-participant',
-                        'The "player" participant is only valid for a custom persona; use the canon character id',
-                    );
-                }
-            } else if (!state.characters?.[participantId]) {
-                return failure('unknown-participant', `Unknown participant "${participantId}"`);
-            }
-            unique.push(participantId);
-        }
-
-        let resolvedSides;
-        if (sides !== null && sides !== undefined) {
-            if (!isObject(sides)) {
-                return failure('invalid-sides', 'sides must map participant ids to "a" or "b"');
-            }
-            resolvedSides = {};
-            for (const participantId of unique) {
-                const side = sides[participantId];
-                if (side !== 'a' && side !== 'b') {
-                    return failure(
-                        'unknown-side',
-                        `Participant "${participantId}" has no valid side`,
-                    );
-                }
-                resolvedSides[participantId] = side;
-            }
-            const values = new Set(Object.values(resolvedSides));
-            if (!values.has('a') || !values.has('b')) {
-                return failure('invalid-sides', 'Both sides must have at least one participant');
-            }
-        } else {
-            resolvedSides = sidesFor(unique, null);
-        }
-
-        const resolvedSeed = Number.isFinite(Number(seed)) && seed !== null
-            ? Number(seed)
-            : now();
-        const resolvedLocation = locationId ?? state.scene?.locationId ?? null;
-        try {
-            const next = applyWorldEvents(state, [{
-                type: 'COMBAT_START',
-                participants: unique,
-                kind: typeof kind === 'string' && kind.length > 0 ? kind : 'skirmish',
-                locationId: resolvedLocation,
-                id: `combat-${resolvedSeed}`,
-                stakes: typeof stakes === 'string' ? stakes : '',
-                intent: typeof intent === 'string' ? intent : '',
-                seed: resolvedSeed,
-                sides: resolvedSides,
-                round: 0,
-                maxRounds: maxRoundsFrom(getSettings),
-                status: 'active',
-                actions: [],
-                hold: combatAutoHoldFrom(getSettings),
-            }]);
-            store.replace(next);
-            return { ok: true, combat: store.get().scene.combat, state: store.get() };
-        } catch (error) {
-            logWarning(log, 'Combat start rejected; state unchanged', error);
-            return failure('rejected', error?.message ?? String(error));
-        }
-    }
-
-    function surrenderConflict(state, combat, { actorId, targetId, action }) {
-        const record = {
-            round: (Number.isInteger(combat.round) ? combat.round : 0) + 1,
-            actorId,
-            targetId: targetId ?? null,
-            action,
-            risk: 'low',
-            tier: 'surrender',
-            roll: null,
-            total: null,
-            margin: null,
-            contract: 'The actor yields; the conflict ends without another roll.',
-        };
-        let next = applyWorldEvents(state, [{
-            type: 'ADD_EVENT',
-            summary: `${characterName(state, actorId)} yields, ending the conflict.`,
-            actors: [actorId].filter((id) => Boolean(state.characters?.[id])),
-            tags: ['combat', 'surrender'],
-        }]);
-        appendAction(next, record);
-        if (state.player?.identity === 'canon'
-            && actorId === state.player.characterId
-            && state.characters?.[actorId]) {
-            next = applyWorldEvents(next, [{
-                type: 'SET_STATUS',
-                characterId: actorId,
-                status: 'captured',
-            }]);
-        }
-        next = finishCombat(next, {
-            endReason: 'surrender',
-            loserIds: [actorId],
-            extra: {
-                lastAction: 'surrender',
-                lastTier: 'surrender',
-                lastMargin: null,
-            },
+        const result = startInState(state, {
+            ...options,
+            hold: combatAutoHoldFrom(getSettings),
+            now,
         });
-        store.replace(next);
-        return {
-            ok: true,
-            outcome: null,
-            action: record,
-            ended: true,
-            endReason: 'surrender',
-            state: store.get(),
-        };
+        if (!result.ok) {
+            if (result.reason === 'rejected') {
+                logWarning(log, 'Combat start rejected; state unchanged', result.message);
+            }
+            return result;
+        }
+        store.replace(result.state);
+        return { ok: true, combat: store.get().scene.combat, state: store.get() };
     }
 
-    function resolve({
-        actorId = null,
-        targetId = null,
-        action = null,
-        attribute,
-        skill,
-        situational,
-        targetDefense,
-        roll = null,
-        seed = null,
-    } = {}) {
+    function applyAttempt({ checkResult = null } = {}) {
         const state = store.get();
         if (!isObject(state)) {
             return failure('no-state', 'No seeded WorldState');
         }
-        const combat = state.scene?.combat;
-        if (!isObject(combat)) {
-            return failure('no-combat', 'No conflict is active');
+        if (!isObject(checkResult) || !isObject(checkResult.record) || checkResult.blocked) {
+            return failure('invalid-check', 'There is no resolved check to apply');
         }
-        const normalized = normalizeCombatAction(action);
-        if (!normalized) {
-            return failure('invalid-action', `Unknown combat action "${String(action)}"`);
-        }
-        const participants = Array.isArray(combat.participants) ? combat.participants : [];
-        if (!participants.includes(actorId)) {
-            return failure('unknown-actor', `"${String(actorId)}" is not a participant`);
-        }
-
-        let resolvedTarget = targetId ?? null;
-        if (normalized === 'defend') {
-            // Defend is always a self-guard; ignore an explicit opponent target.
-            resolvedTarget = actorId;
-        } else if (normalized !== 'surrender' && !resolvedTarget) {
-            return failure('target-required', `Action "${normalized}" requires a target`);
-        }
-        if (resolvedTarget !== null) {
-            if (!participants.includes(resolvedTarget)) {
-                return failure('unknown-target', `"${String(resolvedTarget)}" is not a participant`);
-            }
-            if (resolvedTarget === actorId && normalized !== 'defend') {
-                return failure('self-target', `Action "${normalized}" requires a different target`);
-            }
-        }
-
-        if (normalized === 'surrender') {
-            try {
-                return surrenderConflict(state, combat, {
-                    actorId,
-                    targetId: resolvedTarget,
-                    action: normalized,
-                });
-            } catch (error) {
-                logWarning(log, 'Combat surrender rejected; state unchanged', error);
-                return failure('rejected', error?.message ?? String(error));
-            }
-        }
-
-        const roundNumber = (Number.isInteger(combat.round) ? combat.round : 0) + 1;
-        let result;
         try {
-            result = resolveAction({
-                seed: seed ?? combat.seed ?? 0,
-                round: roundNumber,
-                actorId,
-                targetId: resolvedTarget,
-                action: normalized,
-                roll,
-                attribute,
-                skill,
-                situational,
-                targetDefense,
-            });
-        } catch (error) {
-            return failure('invalid-input', error?.message ?? String(error));
-        }
-
-        let outcome;
-        try {
-            outcome = buildOutcome(result);
-        } catch (error) {
-            return failure('invalid-outcome', error?.message ?? String(error));
-        }
-
-        // A self-targeted defend is a guard, not damage to the defender.
-        const deltaTarget = normalized === 'defend' && resolvedTarget === actorId
-            ? null
-            : resolvedTarget;
-        const record = {
-            round: roundNumber,
-            actorId,
-            targetId: resolvedTarget,
-            action: normalized,
-            risk: result.risk,
-            tier: result.tier,
-            roll: result.roll,
-            total: result.total,
-            margin: result.margin,
-            contract: outcome.contract,
-        };
-
-        try {
-            const deltaEvents = outcomeEvents({
-                outcome,
-                actorId,
-                targetId: deltaTarget,
-                state,
-            });
-            const summaryTarget = resolvedTarget
-                ? ` against ${characterName(state, resolvedTarget)}`
-                : '';
-            const event = {
-                type: 'ADD_EVENT',
-                summary: `${characterName(state, actorId)} attempts to ${normalized}${summaryTarget} — ${result.tier}.`,
-                actors: [actorId, resolvedTarget]
-                    .filter((id) => Boolean(id) && Boolean(state.characters?.[id])),
-                tags: ['combat'],
-            };
-            let next = applyWorldEvents(state, [...deltaEvents, event]);
-            appendAction(next, record);
-
-            const maxRounds = Number.isInteger(combat.maxRounds)
-                ? combat.maxRounds
-                : DEFAULT_MAX_ROUNDS;
-            const downed = participants.filter((id) => staminaOf(next, id) <= 0);
-            let endReason = null;
-            if (downed.length > 0) {
-                endReason = 'stamina-zero';
-            } else if (record.round >= maxRounds) {
-                endReason = 'round-cap';
+            let next = applyWorldEvents(state, Array.isArray(checkResult.events) ? checkResult.events : []);
+            const flagsPatch = isObject(checkResult.flagsPatch) ? checkResult.flagsPatch : {};
+            if (Object.keys(flagsPatch).length > 0) {
+                next = { ...next, flags: { ...(isObject(next.flags) ? next.flags : {}), ...flagsPatch } };
             }
-
-            if (endReason) {
-                next = finishCombat(next, {
-                    endReason,
-                    loserIds: downed,
-                    extra: {
-                        lastTier: result.tier,
-                        lastAction: record.action,
-                        lastMargin: record.margin,
-                    },
-                });
-                store.replace(next);
-                return {
-                    ok: true,
-                    outcome,
-                    action: record,
-                    ended: true,
-                    endReason,
-                    state: store.get(),
-                };
+            const fight = isObject(checkResult.fight) ? checkResult.fight : {};
+            const patch = isObject(checkResult.combatPatch) ? checkResult.combatPatch : null;
+            let started = false;
+            let ended = false;
+            if (isObject(next.scene?.combat)) {
+                if (patch) {
+                    next = {
+                        ...next,
+                        scene: { ...next.scene, combat: { ...next.scene.combat, ...structuredClone(patch) } },
+                    };
+                }
+                if (fight.ended === true) {
+                    const combat = next.scene.combat;
+                    const actorId = defaultActorId(next);
+                    const opponents = (Array.isArray(combat.participants) ? combat.participants : [])
+                        .filter((id) => id !== actorId
+                            && (!isObject(combat.sides) || combat.sides[id] !== combat.sides[actorId]));
+                    const result = typeof fight.result === 'string' ? fight.result : 'defeat';
+                    next = finishCombat({ ...next }, {
+                        endReason: fight.endReason ?? 'ended',
+                        loserIds: result === 'victory' ? opponents : (result === 'defeat' ? [actorId] : []),
+                        extra: { result },
+                    });
+                    ended = true;
+                }
+            } else if (fight.started === true && isObject(fight.start)) {
+                const opened = startInState(next, { ...fight.start, hold: combatAutoHoldFrom(getSettings), now });
+                if (!opened.ok) {
+                    return opened;
+                }
+                next = opened.state;
+                started = true;
             }
-
+            const validation = validateWorldState(next);
+            if (!validation.ok) {
+                throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
+            }
             store.replace(next);
             return {
                 ok: true,
-                outcome,
-                action: record,
-                ended: false,
-                endReason: null,
+                before: state,
                 state: store.get(),
+                started,
+                ended,
+                endReason: ended ? (fight.endReason ?? 'ended') : null,
+                result: ended ? (fight.result ?? null) : null,
+                combat: store.get().scene?.combat ?? null,
             };
         } catch (error) {
-            logWarning(log, 'Combat resolution rejected; state unchanged', error);
+            logWarning(log, 'Combat attempt rejected; state unchanged', error);
             return failure('rejected', error?.message ?? String(error));
         }
     }
 
     function surrender({ characterId = null } = {}) {
         const state = store.get();
+        const combat = state?.scene?.combat;
+        if (!isObject(combat)) {
+            return failure('no-combat', 'No conflict is active');
+        }
         const actorId = characterId ?? defaultActorId(state);
-        return resolve({ actorId, action: 'surrender' });
+        const participants = Array.isArray(combat.participants) ? combat.participants : [];
+        if (!participants.includes(actorId)) {
+            return failure('unknown-actor', `"${String(actorId)}" is not a participant`);
+        }
+        try {
+            let next = applyWorldEvents(state, [{
+                type: 'ADD_EVENT',
+                summary: `${characterName(state, actorId)} yields, ending the conflict.`,
+                actors: [actorId].filter((id) => Boolean(state.characters?.[id])),
+                tags: ['combat', 'surrender'],
+            }]);
+            if (state.player?.identity === 'canon'
+                && actorId === state.player.characterId
+                && state.characters?.[actorId]) {
+                next = applyWorldEvents(next, [{
+                    type: 'SET_STATUS',
+                    characterId: actorId,
+                    status: 'captured',
+                }]);
+            }
+            next = finishCombat({ ...next }, {
+                endReason: 'surrender',
+                loserIds: [actorId],
+                extra: { lastAction: 'surrender', result: 'defeat' },
+            });
+            store.replace(next);
+            return { ok: true, ended: true, endReason: 'surrender', state: store.get() };
+        } catch (error) {
+            logWarning(log, 'Combat surrender rejected; state unchanged', error);
+            return failure('rejected', error?.message ?? String(error));
+        }
     }
 
     function end({ reason = 'ended' } = {}) {
@@ -541,231 +438,10 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
 
     return {
         start,
-        resolve,
+        applyAttempt,
         surrender,
         end,
         activeCombat,
         getState: () => store.get(),
     };
 }
-
-const FUNCTION_TOOL_NAME = 'neoterra_roll';
-
-function functionToolParameters() {
-    return {
-        type: 'object',
-        additionalProperties: false,
-        required: ['action'],
-        properties: {
-            action: { type: 'string', enum: [...COMBAT_ACTIONS] },
-            actorId: { type: 'string' },
-            targetId: { type: 'string' },
-            attribute: { type: 'number' },
-            skill: { type: 'number' },
-            situational: { type: 'number' },
-            targetDefense: { type: 'number' },
-            seed: { type: 'number' },
-        },
-    };
-}
-
-function toolStatus(result) {
-    if (!result) {
-        return JSON.stringify({ ok: false, reason: 'no-combat' });
-    }
-    return JSON.stringify({
-        ok: result.ok === true,
-        tier: result.outcome?.tier ?? null,
-        contract: result.outcome?.contract ?? null,
-        ended: result.ended === true,
-        endReason: result.endReason ?? null,
-        reason: result.reason ?? null,
-    });
-}
-
-function parseRollArguments(value) {
-    const tokens = String(value ?? '').trim().split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) {
-        return null;
-    }
-    const action = normalizeCombatAction(tokens[0]);
-    let targetId = null;
-    let modifier = 0;
-    for (const token of tokens.slice(1)) {
-        const numeric = Number(token);
-        if (Number.isFinite(numeric)) {
-            modifier = numeric;
-        } else if (targetId === null) {
-            targetId = token;
-        }
-    }
-    return { action, targetId, modifier };
-}
-
-/**
- * Register the function tool and `/neoterra-roll` command.
- * Re-registering is safe: any previous registration is removed first.
- */
-export function registerCombatIntegrations({
-    ctx,
-    getCombat = null,
-    getSettings = null,
-    log = null,
-} = {}) {
-    if (!ctx || typeof ctx !== 'object') {
-        return { ok: false, reason: 'no-context' };
-    }
-    unregisterCombatIntegrations({ ctx });
-    registeredContext = ctx;
-
-    const resolveCombat = typeof getCombat === 'function' ? getCombat : () => null;
-
-    if (typeof ctx.registerFunctionTool === 'function') {
-        const tool = {
-            name: FUNCTION_TOOL_NAME,
-            displayName: 'Neo Terra Roll',
-            description: 'Resolve one Neo Terra combat action through the deterministic dice resolver.',
-            parameters: functionToolParameters(),
-            action: async (args = {}) => {
-                try {
-                    const flow = resolveCombat();
-                    const state = flow?.getState?.() ?? null;
-                    const actorId = typeof args.actorId === 'string'
-                        ? args.actorId
-                        : defaultActorId(state);
-                    const result = flow?.resolve?.({
-                        actorId,
-                        targetId: args.targetId ?? null,
-                        action: args.action,
-                        attribute: args.attribute,
-                        skill: args.skill,
-                        situational: args.situational,
-                        targetDefense: args.targetDefense,
-                        seed: Number.isFinite(Number(args.seed)) ? Number(args.seed) : null,
-                    });
-                    return toolStatus(result);
-                } catch (error) {
-                    logWarning(log, 'Function tool roll failed', error);
-                    return JSON.stringify({
-                        ok: false,
-                        reason: 'error',
-                        error: error?.message ?? String(error),
-                    });
-                }
-            },
-        };
-        try {
-            ctx.registerFunctionTool(tool);
-            registeredTool = tool;
-        } catch (error) {
-            logWarning(log, 'Could not register the neoterra_roll function tool', error);
-        }
-    }
-
-    const { SlashCommand, SlashCommandParser, SlashCommandArgument, ARGUMENT_TYPE } = ctx;
-    if (SlashCommand?.fromProps && SlashCommandParser?.addCommandObject) {
-        const command = SlashCommand.fromProps({
-            name: 'neoterra-roll',
-            callback: async (_args, value) => {
-                try {
-                    const parsed = parseRollArguments(value);
-                    if (!parsed || !parsed.action) {
-                        return `Usage: /neoterra-roll <${COMBAT_ACTIONS.join('|')}> [targetId] [modifier]`;
-                    }
-                    const flow = resolveCombat();
-                    const state = flow?.getState?.() ?? null;
-                    if (flow?.activeCombat?.()) {
-                        const result = flow.resolve({
-                            actorId: defaultActorId(state),
-                            targetId: parsed.targetId,
-                            action: parsed.action,
-                            attribute: parsed.modifier,
-                        });
-                        if (!result?.ok) {
-                            return `Combat rejected: ${result?.reason ?? 'unknown'}`;
-                        }
-                        const tier = result.outcome?.tier ?? result.action?.tier ?? 'resolved';
-                        const margin = formatSigned(result.action?.margin);
-                        const ended = result.ended ? ` (ended: ${result.endReason})` : '';
-                        return `${tier} — margin ${margin}${ended}`;
-                    }
-                    const die = rollD20({
-                        seed: nowSeed(),
-                        round: 0,
-                        actorId: defaultActorId(state),
-                        targetId: parsed.targetId,
-                        action: parsed.action,
-                    });
-                    const total = die + parsed.modifier;
-                    return `Seeded d20: ${die} (no active conflict; check ${formatSigned(parsed.modifier)} → ${total})`;
-                } catch (error) {
-                    logWarning(log, 'Slash command roll failed', error);
-                    return `Combat error: ${error?.message ?? String(error)}`;
-                }
-            },
-            helpString: 'Roll a Neo Terra combat action, or a seeded d20 check outside combat.',
-            returns: 'result string',
-            unnamedArgumentList: SlashCommandArgument?.fromProps
-                ? [
-                    SlashCommandArgument.fromProps({
-                        description: 'action [targetId] [modifier]',
-                        isRequired: true,
-                        typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
-                    }),
-                ]
-                : [],
-        });
-        try {
-            SlashCommandParser.addCommandObject(command);
-            registeredCommand = command;
-        } catch (error) {
-            logWarning(log, 'Could not register /neoterra-roll', error);
-        }
-    }
-
-    return { ok: true };
-}
-
-function nowSeed() {
-    try {
-        return Date.now();
-    } catch {
-        return 0;
-    }
-}
-
-/**
- * Remove the function tool and slash command. Safe to call repeatedly and with
- * a different context than the one used to register.
- */
-export function unregisterCombatIntegrations({ ctx } = {}) {
-    const context = ctx ?? registeredContext;
-    if (registeredTool && context) {
-        try {
-            if (typeof context.unregisterFunctionTool === 'function') {
-                context.unregisterFunctionTool(registeredTool.name);
-            }
-        } catch (error) {
-            logWarning(null, 'Could not unregister the neoterra_roll function tool', error);
-        }
-    }
-    registeredTool = null;
-
-    if (registeredCommand && context) {
-        const parser = context.SlashCommandParser;
-        const commands = parser?.commands;
-        if (commands && typeof commands === 'object') {
-            for (const name of [registeredCommand.name, ...(registeredCommand.aliases ?? [])]) {
-                if (commands[name] === registeredCommand) {
-                    delete commands[name];
-                }
-            }
-        }
-    }
-    registeredCommand = null;
-    registeredContext = null;
-    return { ok: true };
-}
-
-/** Re-export the tier list for callers that only import the flow. */
-export { OUTCOME_TIERS };

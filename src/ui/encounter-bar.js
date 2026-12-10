@@ -14,7 +14,8 @@
 import { createLogger } from '../core/logger.js';
 import { encounterKey, isCombatActive, isSurprisedCombat } from '../flows/encounter.js';
 import { SCENE_KINDS, buildSceneChatMessage, buildSceneKey } from './chat-output.js';
-import { encounterOdds, previousCheck } from '../flows/encounter-check.js';
+import { fallbackAdjudication } from '../core/attempt-contract.js';
+import { previewCheck, previousCheck } from '../flows/action-check.js';
 
 const logger = createLogger('encounter-bar');
 
@@ -191,9 +192,15 @@ export function buildEncounterBarModel(options = {}) {
     }
 }
 
+/**
+ * The label the chip shows: the engine's preview of the plain Talk / Avoid /
+ * Engage attempt, judged by the fallback (risky) until the Adjudicator weighs
+ * the player's own words.
+ */
 function oddsOf(state, encounter, approach) {
     try {
-        return encounterOdds({ state, encounter, approach }).label;
+        const adjudication = fallbackAdjudication({ approach }, { inFight: false });
+        return previewCheck({ state, encounter, adjudication }).label;
     } catch {
         return null;
     }
@@ -262,6 +269,7 @@ export function startEncounterCombat({
     encounter,
     kind = 'skirmish',
     stakes = '',
+    openingEdge = null,
 } = {}) {
     try {
         if (!flow || typeof flow.start !== 'function') {
@@ -293,6 +301,7 @@ export function startEncounterCombat({
             kind,
             stakes: resolvedStakes,
             intent: `Encounter at ${locationNameOf(state, locationId)}.`,
+            ...(openingEdge ? { openingEdge } : {}),
         });
         if (!result?.ok) {
             return {

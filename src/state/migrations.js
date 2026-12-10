@@ -11,6 +11,7 @@ export const CURRENT_WORLD_STATE_VERSION = 2;
 import { abilitySummaryLines } from '../data/card-facets.js';
 import { isUsableGoal } from '../data/goals.js';
 import { isPlayerCharacter } from './selectors.js';
+import { applyWorldEvents } from './reducer.js';
 const STATUSES = Object.freeze([
     'active',
     'offscreen',
@@ -358,6 +359,48 @@ export function refreshCanonPowers(raw, profiles) {
     return updated.length > 0
         ? { state: { ...raw, characters }, changed: true, updated }
         : { state: raw, changed: false, updated };
+}
+
+/** Journal note left when an old-format fight is closed on load. */
+export const LEGACY_FIGHT_NOTE = 'An unfinished fight from an older version was closed.';
+
+/**
+ * Close a fight left open by an older version. Fights now carry `edges`
+ * (the action check's advantages); one without them was running on the retired
+ * d20 resolver and cannot continue, so it is closed on load with a Journal
+ * note. Idempotent: a state with no fight, or a new-format fight, is returned
+ * untouched.
+ *
+ * @param {object} raw
+ * @returns {{ state: object, changed: boolean }}
+ */
+export function closeLegacyFight(raw) {
+    const combat = raw?.scene?.combat;
+    if (!isObject(combat) || isObject(combat.edges)) {
+        return { state: raw, changed: false };
+    }
+    const locationId = typeof combat.locationId === 'string' && raw.locations?.[combat.locationId]
+        ? combat.locationId
+        : null;
+    try {
+        const state = applyWorldEvents(raw, [
+            { type: 'COMBAT_END' },
+            {
+                type: 'ADD_EVENT',
+                summary: LEGACY_FIGHT_NOTE,
+                ...(locationId ? { locationId } : {}),
+                tags: ['combat'],
+            },
+        ]);
+        return { state, changed: true };
+    } catch {
+        const state = clone(raw);
+        state.scene.combat = null;
+        if (isObject(state.meta)) {
+            state.meta.inCombat = false;
+        }
+        return { state, changed: true };
+    }
 }
 
 /**

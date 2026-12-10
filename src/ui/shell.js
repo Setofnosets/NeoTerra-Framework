@@ -64,7 +64,7 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
-import { refreshCanonPowers } from '../state/migrations.js';
+import { closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -118,9 +118,11 @@ import { createChoicesController, dispatchChoiceRoute, mountChoicesBar, disposeC
 import {
     avoidEncounter,
     buildCombatResolutionFrameText,
+    buildCombatStartFrameText,
     buildEncounterBarModel,
     disposeEncounterBar,
     encounterFromCombat,
+    encounterActorId,
     endEncounterCombat,
     engageEncounter,
     markAmbushOpening,
@@ -133,9 +135,8 @@ import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './conf
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
 import { resolvePendingOp } from '../agents/tracker-ops.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
-import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
-import { applyWorldEvents } from '../state/reducer.js';
-import { validateWorldState } from '../state/world-state.js';
+import { previousCheck, resolveCheck } from '../flows/action-check.js';
+import { fallbackAdjudication } from '../core/attempt-contract.js';
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
@@ -157,11 +158,7 @@ import {
     decorateSceneElement,
     extractSceneMeta,
 } from './scene-decorator.js';
-import {
-    createCombatFlow,
-    registerCombatIntegrations,
-    unregisterCombatIntegrations,
-} from '../combat/combat-state.js';
+import { createCombatFlow } from '../combat/combat-state.js';
 
 const logger = createLogger('shell');
 
@@ -1774,6 +1771,7 @@ export async function postTravelOutcome(context, runtime, result, {
                 flow,
                 state: result?.state ?? null,
                 encounter,
+                openingEdge: { side: 'opponents', text: 'they struck first' },
             });
             if (started.ok) {
                 markAmbushOpening(runtime?.store ?? null, {
@@ -2819,6 +2817,19 @@ async function refreshStoredPowers(store, chatId) {
     }
 }
 
+/** A fight left open by an older version is closed on load, with a Journal note. */
+function closeOldFight(store) {
+    try {
+        const result = closeLegacyFight(store?.get?.());
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug('Closed an unfinished fight from an older version');
+        }
+    } catch (error) {
+        logger.debug('Could not close an old fight', error);
+    }
+}
+
 let interactionRuntime = null;
 let interactionSubscription = null;
 let choicesBar = null;
@@ -3258,6 +3269,7 @@ function buildInteractionRuntime(context) {
         now: Date.now,
         log: (message, error) => logger.warn(message, error),
     });
+    closeOldFight(store);
     void refreshStoredPowers(store, chatId);
     interactionRuntime = {
         chatId,
@@ -3353,28 +3365,31 @@ async function engageEncounterWithRuntime(runtime, live, encounter) {
  */
 /**
  * Roll one encounter check, apply its state as the open action line's delta,
- * and attach the outcome directive (and the roll record) to that line.
+ * and attach the outcome directive (and the roll record) to that line. The
+ * attempt is the plain Talk / Avoid / Engage chip, judged by the fallback
+ * (risky); an engage that works opens the fight through the combat flow.
  */
-async function runEncounterCheck(runtime, live, approach, encounter, { state: stateBefore = null } = {}) {
+async function runEncounterCheck(runtime, live, approach, encounter) {
     const current = runtime.store.get();
-    const check = resolveEncounterCheck({
-        // Engage rolls against the pre-fight picture (combat clears the encounter).
-        state: stateBefore ? { ...current, flags: stateBefore.flags, characters: current.characters } : current,
+    const attempt = { text: approach, source: 'chip', approach };
+    const check = resolveCheck({
+        state: current,
         encounter,
-        approach,
+        attempt,
+        adjudication: fallbackAdjudication(attempt, { inFight: false }),
         settings: getSettings(live),
     });
-    let next = applyWorldEvents(current, check.events, {});
-    next = { ...next, flags: { ...(next.flags ?? {}), encounter: recordCheckFlags(next, check) } };
-    const validation = validateWorldState(next);
-    if (!validation.ok) {
-        throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
+    if (check.blocked) {
+        throw new Error(check.blocked);
     }
-    runtime.store.replace(next);
+    const applied = runtime.combat.applyAttempt({ checkResult: check });
+    if (!applied.ok) {
+        throw new Error(applied.message ?? applied.reason);
+    }
     // The outcome toasts once; its routine side effects (standing, costs) wait
     // in the summary for the reply that narrates them.
     try {
-        notify(diffWorldState(current, next), {
+        notify(diffWorldState(current, applied.state), {
             key: `check:${check.record.key ?? 'encounter'}:${approach}`,
             carry: true,
         });
@@ -3385,7 +3400,41 @@ async function runEncounterCheck(runtime, live, approach, encounter, { state: st
     const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
     message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
     await postSceneMessage(live, message, { dedupeKey: key });
-    return check;
+    return { ...check, applied };
+}
+
+/** Post the one combat frame for a fight an engage check just opened, and ask for combat choices. */
+async function announceFightStart(runtime, live) {
+    const combat = runtime.store.get().scene?.combat;
+    if (!combat) {
+        return;
+    }
+    const participants = Array.isArray(combat.participants) ? combat.participants : [];
+    const key = buildSceneKey('combat', runtime.chatId, combat.id ?? participants.join('-'));
+    const message = buildSceneChatMessage({
+        kind: SCENE_KINDS.COMBAT,
+        text: buildCombatStartFrameText({
+            state: runtime.store.get(),
+            participants,
+            locationId: combat.locationId ?? null,
+            stakes: combat.stakes ?? '',
+        }),
+        key,
+        extra: { participants, locationId: combat.locationId ?? null },
+    });
+    const posted = await postSceneMessage(live, message, {
+        dedupeKey: key,
+        avatarUrl: resolveSceneAvatar(live),
+    });
+    decorateSceneAt(live, posted?.index);
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'combat-start' });
+    if (posted?.posted || posted?.deduped) {
+        try {
+            await requestChoicesFor(live, posted.index, { mode: 'combat' });
+        } catch (error) {
+            logger.warn('Could not request combat choices', error);
+        }
+    }
 }
 
 async function handleEncounterAction(actionId) {
@@ -3424,26 +3473,27 @@ async function handleEncounterAction(actionId) {
     }
 
     if (actionId === 'engage') {
-        // Anchor the fight on the player's action line (deleting it undoes it).
-        await beginSceneAction(live, { kind: 'combat', label: 'Engage' });
-        const outcome = await engageEncounterWithRuntime(runtime, live, model.encounter);
-        if (!outcome.ok) {
-            await abandonSceneAction(refreshContext() ?? live);
-            encounterBar?.setStatus(outcome.message, 'error');
+        const hostiles = (model.encounter?.characterIds ?? [])
+            .filter((characterId) => characterId !== encounterActorId(state));
+        if (hostiles.length === 0) {
+            encounterBar?.setStatus('No individual opponent — resolve this in prose.', 'error');
             return;
         }
-        // The opening is rolled: a failure hands them the first move.
+        // Anchor the fight on the player's action line (deleting it undoes it).
+        // The engage check opens the fight: a success gives the player the
+        // opening edge, a failure gives it to the opposition.
+        await beginSceneAction(live, { kind: 'combat', label: 'Engage' });
+        let check = null;
         try {
-            const check = await runEncounterCheck(runtime, refreshContext() ?? live, 'engage', model.encounter, { state });
-            if (check.openingSurprised) {
-                const actorId = model.encounter?.characterIds?.[0] ?? null;
-                markAmbushOpening(runtime.store, {
-                    actorId,
-                    actorName: actorId ? runtime.store.get()?.characters?.[actorId]?.displayName ?? actorId : null,
-                });
-            }
+            check = await runEncounterCheck(runtime, refreshContext() ?? live, 'engage', model.encounter);
         } catch (error) {
-            logger.warn('Engage check failed; the fight opens evenly', error);
+            logger.warn('Engage check failed; nothing changed', error);
+            await abandonSceneAction(refreshContext() ?? live);
+            encounterBar?.setStatus('The check could not be resolved.', 'error');
+            return;
+        }
+        if (check.fight?.started) {
+            await announceFightStart(runtime, refreshContext() ?? live);
         }
         // Paint the combat controls (Surrender/End) before the choices round-trip.
         await refreshInteractionUi(live);
@@ -4815,12 +4865,6 @@ export async function initialize(options = {}) {
         refreshHud(ctx);
         void mountSeasonPanel(ctx);
         registerSlashCommand(ctx);
-        registerCombatIntegrations({
-            ctx,
-            getCombat: () => buildInteractionRuntime(refreshContext() ?? ctx)?.combat ?? null,
-            getSettings: () => getSettings(ctx),
-            log: (message, error) => logger.warn(message, error),
-        });
         subscribeChatChanges(ctx);
         startWorldTimeline(ctx);
         subscribeInteractionEvents(ctx);
@@ -4977,7 +5021,6 @@ export function dispose() {
     mapMounted = false;
 
     unregisterSlashCommand(ctx);
-    unregisterCombatIntegrations({ ctx });
     stopWorldTimeline();
     unsubscribeChatChanges();
     unsubscribeInteractionEvents();

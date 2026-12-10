@@ -1132,6 +1132,23 @@ const HANDLERS = Object.freeze({
         if (Array.isArray(event.actions)) {
             combat.actions = event.actions.map((entry) => (isObject(entry) ? { ...entry } : entry));
         }
+        // Fight bookkeeping (action check): edges per side, the failure streak,
+        // injuries taken in this fight, and the capped attempt log.
+        const copyList = (list) => (Array.isArray(list)
+            ? list.filter(isObject).map((entry) => ({ ...entry }))
+            : []);
+        if (isObject(event.edges)) {
+            combat.edges = { player: copyList(event.edges.player), opponents: copyList(event.edges.opponents) };
+        }
+        if (Number.isInteger(event.failStreak) && event.failStreak >= 0) {
+            combat.failStreak = event.failStreak;
+        }
+        if (Array.isArray(event.injuries)) {
+            combat.injuries = copyList(event.injuries);
+        }
+        if (Array.isArray(event.log)) {
+            combat.log = copyList(event.log);
+        }
         state.scene.combat = combat;
         state.meta.inCombat = true;
         // Combat freezes fiction time unless a hold already belongs to another

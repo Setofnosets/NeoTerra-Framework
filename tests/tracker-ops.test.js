@@ -231,7 +231,8 @@ test('the narrator sees the sub-scene, open leads, items and unconfirmed changes
 import { salvageJsonValue } from '../src/agents/client.js';
 import { STATE_TRACKER_SCHEMA as TRACKER_SCHEMA } from '../src/agents/state-tracker.js';
 import { locationNamedIn, titleOverlap, MAX_OPEN_LEADS } from '../src/agents/tracker-ops.js';
-import { encounterOdds } from '../src/flows/encounter-check.js';
+import { previewCheck } from '../src/flows/action-check.js';
+import { fallbackAdjudication } from '../src/core/attempt-contract.js';
 
 function inCombat(state, who) {
     return {
@@ -318,7 +319,7 @@ test('B7: talking down a group of hostiles is not "likely"', () => {
     const state = makeStore().get();
     const ids = Object.keys(state.characters).filter((id) => state.characters[id].controlledBy !== 'player').slice(0, 3);
     const encounter = { locationId: state.scene.locationId, characterIds: ids, threatNames: [], source: 'scene' };
-    const odds = encounterOdds({ state, encounter, approach: 'talk' });
+    const odds = previewCheck({ state, encounter, adjudication: fallbackAdjudication({ approach: 'talk' }) });
     assert.notEqual(odds.label, 'likely');
     assert.ok(odds.factors.some((factor) => factor.name === 'outnumbered'));
 });

@@ -801,6 +801,50 @@ function requireStringArray(errors, path, value) {
     return true;
 }
 
+/**
+ * The fight fields of the action check: edges per side, the failure streak,
+ * injuries taken in this fight, and the attempt log. All optional (an older
+ * fight has none of them); when present they must have the right shape.
+ */
+function validateCombatBookkeeping(errors, combat) {
+    if (combat.edges !== undefined) {
+        if (!isObject(combat.edges)) {
+            add(errors, 'scene.combat.edges', 'must be an object');
+        } else {
+            for (const side of ['player', 'opponents']) {
+                const list = combat.edges[side];
+                if (list === undefined) continue;
+                if (!Array.isArray(list)) {
+                    add(errors, `scene.combat.edges.${side}`, 'must be an array');
+                    continue;
+                }
+                list.forEach((edge, index) => {
+                    if (!isObject(edge) || typeof edge.id !== 'string' || typeof edge.text !== 'string') {
+                        add(errors, `scene.combat.edges.${side}[${index}]`, 'must be { id, text }');
+                    }
+                });
+            }
+        }
+    }
+    if (combat.failStreak !== undefined) {
+        requireInteger(errors, 'scene.combat.failStreak', combat.failStreak, { min: 0 });
+    }
+    if (combat.injuries !== undefined) {
+        if (!Array.isArray(combat.injuries)) {
+            add(errors, 'scene.combat.injuries', 'must be an array');
+        } else {
+            combat.injuries.forEach((injury, index) => {
+                if (!isObject(injury) || typeof injury.text !== 'string' || typeof injury.serious !== 'boolean') {
+                    add(errors, `scene.combat.injuries[${index}]`, 'must be { text, serious }');
+                }
+            });
+        }
+    }
+    if (combat.log !== undefined && !Array.isArray(combat.log)) {
+        add(errors, 'scene.combat.log', 'must be an array');
+    }
+}
+
 function validateResource(errors, path, resource) {
     if (!isObject(resource)) {
         add(errors, path, 'must be an object');
@@ -1353,6 +1397,7 @@ function validateInner(state, errors) {
                         }
                     }
                 }
+                validateCombatBookkeeping(errors, state.scene.combat);
             }
         }
         requireString(errors, 'scene.framing', state.scene.framing, { nonEmpty: false });
