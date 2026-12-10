@@ -150,6 +150,11 @@ function inferWinnerSide(participants, sides, loserIds) {
     return [...allSides].find((side) => side !== losing) ?? null;
 }
 
+/** End the active fight in a state copy (the story ended it). Pure. */
+export function endCombatInState(state, { endReason = 'narrated', loserIds = [] } = {}) {
+    return finishCombat({ ...state }, { endReason, loserIds });
+}
+
 function finishCombat(state, { endReason, loserIds = [], extra = {} } = {}) {
     const combat = isObject(state.scene?.combat) ? state.scene.combat : {};
     const participants = Array.isArray(combat.participants) ? combat.participants.slice() : [];

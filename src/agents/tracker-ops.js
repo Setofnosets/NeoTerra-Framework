@@ -22,9 +22,10 @@
  */
 
 import { applyWorldEvents } from '../state/reducer.js';
+import { endCombatInState } from '../combat/combat-state.js';
 
 export const OP_KINDS = Object.freeze([
-    'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate',
+    'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate', 'combat',
 ]);
 
 export const FATE_OUTCOMES = Object.freeze([
@@ -39,6 +40,26 @@ const MAX_PENDING = 6;
 const MAX_LEADS = 24;
 const MAX_ITEMS = 24;
 const MAX_INFLUENCE_STEP = 10;
+/** New leads need more certainty than other ops; one per reply at most. */
+export const LEAD_CONFIDENCE = 0.75;
+const LEAD_OVERLAP = 0.5;
+export const MAX_OPEN_LEADS = 8;
+const STOP_WORDS = new Set(['the', 'a', 'an', 'of', 'and', 'to', 'in', 'on', 'at', 'for', 'with', 'from', 's']);
+
+function titleWords(title) {
+    return new Set(String(title ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 1 && !STOP_WORDS.has(word)));
+}
+
+/** Share of the shorter title's words that the other title also has. */
+export function titleOverlap(a, b) {
+    const left = titleWords(a);
+    const right = titleWords(b);
+    const smaller = Math.min(left.size, right.size);
+    if (smaller === 0) return 0;
+    let shared = 0;
+    for (const word of left) if (right.has(word)) shared += 1;
+    return shared / smaller;
+}
 
 /** One op as the tracker returns it (flat: fields per kind are optional). */
 export const TRACKER_OP_SCHEMA = Object.freeze({
@@ -52,7 +73,8 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         to: { type: 'string' },
         place: { type: 'string', maxLength: 160 },
         characterId: { type: 'string' },
-        action: { type: 'string', enum: ['enter', 'leave', 'add', 'resolve', 'gain', 'lose'] },
+        action: { type: 'string', enum: ['enter', 'leave', 'add', 'resolve', 'gain', 'lose', 'end'] },
+        byPlayer: { type: 'boolean' },
         path: { type: 'string' },
         value: { anyOf: [{ type: 'number' }, { type: 'string' }, { type: 'array', items: { type: 'string' } }] },
         withCharacterId: { type: 'string' },
@@ -105,6 +127,24 @@ function districtOf(state, locationId) {
     return state?.locations?.[locationId]?.district ?? null;
 }
 
+function nameKey(value) {
+    return String(value ?? '').toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** A known location (not the current one) whose name appears in `text`. */
+export function locationNamedIn(state, value, exceptId = null) {
+    const haystack = ` ${nameKey(value)} `;
+    let best = null;
+    for (const [id, location] of Object.entries(state?.locations ?? {})) {
+        if (id === exceptId) continue;
+        const key = nameKey(location?.name ?? id);
+        if (key.length >= 4 && haystack.includes(` ${key} `) && (!best || key.length > best.length)) {
+            best = { id, length: key.length };
+        }
+    }
+    return best?.id ?? null;
+}
+
 /**
  * Validate one raw op against the world. Returns `{ ok, op }` with a clean
  * op, or `{ ok: false, reason }`.
@@ -124,14 +164,20 @@ export function normalizeOp(raw, state) {
 
     switch (raw.kind) {
         case 'move': {
-            const to = text(raw.to, 120);
+            let to = text(raw.to, 120);
             const place = text(raw.place, 160);
+            const byPlayer = raw.byPlayer === true ? { byPlayer: true } : {};
+            if (!to && place) {
+                // A "room" that names another known location is a trip there.
+                const named = locationNamedIn(state, place, currentLocation);
+                if (named) to = named;
+            }
             if (to) {
                 if (!state?.locations?.[to]) return { ok: false, reason: `unknown-location:${to}` };
                 if (to === currentLocation) {
                     return place ? { ok: true, op: { ...base, place } } : { ok: false, reason: 'already-there' };
                 }
-                return { ok: true, op: { ...base, to } };
+                return { ok: true, op: { ...base, to, ...byPlayer } };
             }
             if (place) return { ok: true, op: { ...base, place } };
             return { ok: false, reason: 'move-needs-to-or-place' };
@@ -175,6 +221,9 @@ export function normalizeOp(raw, state) {
             if (!title) return { ok: false, reason: 'lead-needs-title' };
             const id = slug(title);
             if (leads.some((entry) => entry.id === id)) return { ok: false, reason: 'duplicate-lead' };
+            if (leads.some((entry) => entry.status === 'open' && titleOverlap(entry.title, title) >= LEAD_OVERLAP)) {
+                return { ok: false, reason: 'similar-lead' };
+            }
             return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail) } };
         }
         case 'item': {
@@ -195,6 +244,11 @@ export function normalizeOp(raw, state) {
             const allegiance = raw.allegiance === 'join' || raw.allegiance === factionId ? factionId : null;
             if (influenceDelta === 0 && !allegiance) return { ok: false, reason: 'no-change' };
             return { ok: true, op: { ...base, factionId, influenceDelta, ...(allegiance ? { allegiance } : {}) } };
+        }
+        case 'combat': {
+            const active = state?.meta?.inCombat === true || isObject(state?.scene?.combat);
+            if (!active) return { ok: false, reason: 'no-combat' };
+            return { ok: true, op: { ...base, action: 'end' } };
         }
         case 'fate': {
             const characterId = text(raw.characterId, 160) || 'player';
@@ -217,6 +271,8 @@ export function isMajorOp(op, state) {
     if (op.kind === 'fate') return true;
     if (op.kind === 'faction' && op.allegiance) return true;
     if (op.kind === 'move' && op.to) {
+        // The player chose to go there: nothing to confirm.
+        if (op.byPlayer === true) return false;
         if (op.unreachable === true) return true;
         const from = districtOf(state, state?.scene?.locationId);
         const to = districtOf(state, op.to);
@@ -228,6 +284,8 @@ export function isMajorOp(op, state) {
 /** One line a person reads on a chip or in the Journal. */
 export function describeOp(op, state) {
     switch (op.kind) {
+        case 'combat':
+            return 'The fight is over';
         case 'move':
             return op.to
                 ? `Go to ${locationName(state, op.to)}`
@@ -271,11 +329,12 @@ export function describeOp(op, state) {
  * Sort normalized ops into apply / pending / ignored by confidence and size.
  * `rejected` carries the ops that failed validation.
  */
-export function planOps({ ops = [], state, settings = {} } = {}) {
+export function planOps({ ops = [], state, settings = {}, playerMessage = '' } = {}) {
     const threshold = Number.isFinite(Number(settings?.agents?.stateTracker?.opConfidence))
         ? Number(settings.agents.stateTracker.opConfidence)
         : DEFAULT_OP_CONFIDENCE;
     const plan = { apply: [], pending: [], ignored: [], rejected: [] };
+    let newLead = null;
     for (const raw of asArray(ops).slice(0, MAX_OPS)) {
         const normalized = normalizeOp(raw, state);
         if (!normalized.ok) {
@@ -286,6 +345,26 @@ export function planOps({ ops = [], state, settings = {} } = {}) {
         if (op.confidence < threshold) {
             plan.ignored.push({ op, reason: 'low-confidence' });
             continue;
+        }
+        if (op.kind === 'lead' && op.action === 'add') {
+            if (op.confidence < LEAD_CONFIDENCE) {
+                plan.ignored.push({ op, reason: 'low-confidence' });
+                continue;
+            }
+            // One new thread per reply: keep the surest.
+            if (newLead) {
+                const [keep, drop] = op.confidence > newLead.confidence ? [op, newLead] : [newLead, op];
+                plan.ignored.push({ op: drop, reason: 'one-lead-per-reply' });
+                if (keep === op) plan.apply.splice(plan.apply.indexOf(newLead), 1, op);
+                newLead = keep;
+                continue;
+            }
+            newLead = op;
+        }
+        // The player's own words named the destination: it is their move.
+        if (op.kind === 'move' && op.to && !op.byPlayer && playerMessage
+            && locationNamedIn(state, playerMessage) === op.to) {
+            op.byPlayer = true;
         }
         (isMajorOp(op, state) ? plan.pending : plan.apply).push(op);
     }
@@ -314,6 +393,12 @@ function opEffect(op, state) {
     const turn = state?.meta?.turn ?? 0;
     const playerId = playerCharacterId(state);
     switch (op.kind) {
+        case 'combat':
+            return {
+                replace: endCombatInState(state, { endReason: 'narrated' }),
+                events: [{ type: 'ADD_EVENT', summary: 'The fight ended in the story.', tags: ['combat', 'narrated'] }],
+                flags: {},
+            };
         case 'move': {
             if (!op.to) {
                 return {
@@ -378,6 +463,12 @@ function opEffect(op, state) {
                 createdTurn: turn,
                 locationId: state?.scene?.locationId ?? null,
             });
+            // Too many open threads: the oldest goes cold.
+            const open = leads.filter((entry) => entry.status === 'open');
+            for (const stale of open.slice(0, Math.max(0, open.length - MAX_OPEN_LEADS))) {
+                stale.status = 'stale';
+                stale.staleTurn = turn;
+            }
             return {
                 events: [{ type: 'ADD_EVENT', summary: `New lead: ${op.title}.`, tags: ['lead'] }],
                 flags: { leads: leads.slice(-MAX_LEADS) },
@@ -441,7 +532,8 @@ export function applyOps(state, ops, { context = {} } = {}) {
         }
         try {
             const effect = opEffect(op, working);
-            let next = effect.events.length > 0 ? applyWorldEvents(working, effect.events, context) : working;
+            const start = effect.replace ?? working;
+            let next = effect.events.length > 0 ? applyWorldEvents(start, effect.events, context) : start;
             if (Object.keys(effect.flags).length > 0) {
                 const patch = { ...effect.flags };
                 if (patch.subScene === null) {

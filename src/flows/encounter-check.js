@@ -28,6 +28,8 @@ export const COST_KINDS = Object.freeze(['stamina', 'injury', 'exposure', 'stand
 const CLEAN_SHARE = 0.65;
 const COST_BAND = 0.3;
 const STAMINA_COST = 15;
+/** Standing a hostile with no relationship record starts from. */
+const HOSTILE_BASELINE = -30;
 const HEAT_ORDER = Object.freeze(['peaceful', 'patrolled', 'contested', 'hostile']);
 
 function isObject(value) {
@@ -78,7 +80,8 @@ function disposition(state, ids) {
             ? selectRelationshipBetween(state, self, id)
             : (Array.isArray(state?.player?.relationships) ? state.player.relationships : [])
                 .find((entry) => entry?.withCharacterId === id) ?? null;
-        const affinity = Number(record?.affinity ?? 0);
+        // Hostiles with no history start wary of the player.
+        const affinity = Number(record?.affinity ?? HOSTILE_BASELINE);
         const tension = Number(record?.tension ?? 0);
         return (Number.isFinite(affinity) ? affinity : 0) - (Number.isFinite(tension) ? tension : 0) / 2;
     });
@@ -121,8 +124,8 @@ export function encounterOdds({ state, encounter, approach } = {}) {
         chance += add('noticed first', { talk: -0.05, avoid: -0.2, engage: -0.1 }[approach]);
     }
     const extra = Math.max(0, ids.length - 1);
-    if (extra > 0 && approach !== 'talk') {
-        chance += add('outnumbered', -(approach === 'avoid' ? 0.05 : 0.08) * extra);
+    if (extra > 0) {
+        chance += add('outnumbered', -({ talk: 0.05, avoid: 0.05, engage: 0.08 }[approach]) * extra);
     }
     if (ids.length === 0 && approach === 'talk') {
         chance += add('no one to reason with', -0.15);

@@ -234,7 +234,7 @@ function buildOpReference(state) {
 }
 
 /** Deterministic prompt for the player-only tracker. */
-export function buildStateTrackerPrompt({ state, message = '', recentMessages = [] } = {}) {
+export function buildStateTrackerPrompt({ state, message = '', recentMessages = [], playerMessage = '' } = {}) {
     const view = playerView(state);
     const role = view?.role ?? {};
     const locationId = role.locationId ?? state?.scene?.locationId ?? null;
@@ -285,6 +285,11 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('## Manual paths protected this pass');
     lines.push(getManualEditPaths(state).join(', ') || '(none)');
     lines.push('');
+    if (String(playerMessage ?? '').trim()) {
+        lines.push("## The player's latest message");
+        lines.push(String(playerMessage).slice(0, 2000));
+        lines.push('');
+    }
     lines.push('## Latest assistant message');
     lines.push(String(message ?? '').slice(0, 6000) || '(none)');
     lines.push('');
@@ -314,6 +319,8 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- move: the scene now plays somewhere else. `to` = a known location id; or `place` = the room or');
     lines.push('  spot inside the current location where the player now is (an archive room, the roof). Emit it');
     lines.push('  whenever the message opens in or arrives at a new spot. Not for looking or pointing.');
+    lines.push('  A spot in another known location is a `to` move, never a `place`. Set `byPlayer` true when');
+    lines.push("  the player's own message chose to go there.");
     lines.push('- present: a character `characterId` entered (`action` "enter") or left ("leave") the scene.');
     lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
     lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
@@ -323,6 +330,10 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('  openly joined it (`allegiance` "join").');
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
     lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
+    lines.push('- combat: the fight is over (`action` "end"): the other side is down, surrendered, or fled, or');
+    lines.push('  the player got away. Only while a fight is on (see Combat above).');
+    lines.push('Leads: only a concrete, new thread worth a trip (a name, a place, a time). At most one per message;');
+    lines.push('never a variant of an open lead.');
     lines.push('Return JSON only. No prose.');
     lines.push('');
     lines.push('## Response shape');
@@ -608,7 +619,7 @@ export const NARRATED_MOVE_MINUTES = Object.freeze({ sameDistrict: 15, crossDist
  * queue big ones for the player. One validated replace; a failure leaves
  * the state unchanged. Returns a report for toasts and the chips.
  */
-export function applyTrackerOps(store, result, { settings = {}, context = {}, log = null } = {}) {
+export function applyTrackerOps(store, result, { settings = {}, context = {}, log = null, playerMessage = '' } = {}) {
     const base = store?.get?.();
     const empty = { ok: true, applied: [], pending: [], lapsed: [], ignored: [], rejected: [], failed: [], minMinutes: 0 };
     if (!isObject(base) || typeof store.replace !== 'function') {
@@ -620,7 +631,7 @@ export function applyTrackerOps(store, result, { settings = {}, context = {}, lo
     }
     try {
         const expired = expirePendingOps(base, { context });
-        const plan = planOps({ ops, state: expired.state, settings });
+        const plan = planOps({ ops, state: expired.state, settings, playerMessage });
         const from = expired.state?.scene?.locationId;
         const fromDistrict = expired.state?.locations?.[from]?.district ?? null;
         let minMinutes = 0;
@@ -786,11 +797,13 @@ export function createStateTracker({
         const state = request.state ?? null;
         const message = request.message ?? request.text ?? '';
         const recentMessages = request.recentMessages ?? [];
+        const playerMessage = request.playerMessage ?? '';
         return {
             state,
             message,
             recentMessages,
-            prompt: buildStateTrackerPrompt({ state, message, recentMessages }),
+            playerMessage,
+            prompt: buildStateTrackerPrompt({ state, message, recentMessages, playerMessage }),
         };
     }
 
@@ -873,6 +886,7 @@ export async function runTurnPipeline({
     getSettings = null,
     message = '',
     recentMessages = [],
+    playerMessage = '',
     tickTurns = 1,
     elapsedMinutes = undefined,
     worldTick = null,
@@ -963,9 +977,10 @@ export async function runTurnPipeline({
                 state: store.get(),
                 message,
                 recentMessages,
+                playerMessage,
             });
             const applied = applyStateTrackerResult(store, result, { log });
-            const opsReport = applyTrackerOps(store, result, { settings, log });
+            const opsReport = applyTrackerOps(store, result, { settings, log, playerMessage });
             trackerElapsedMinutes = Number.isFinite(result?.elapsedMinutes) ? result.elapsedMinutes : null;
             if (opsReport.minMinutes > 0) {
                 // A narrated trip costs travel time even when the estimate is short.

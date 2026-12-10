@@ -1940,6 +1940,20 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     }
     if (!result.ok) {
         logger.info('Travel rejected', { reason: result.reason, message: result.message });
+        // Never refuse silently: say why (a fight still on, an uncharted place).
+        try {
+            ensureToasts().push([{
+                id: `travel-refused:${result.reason}:${to}`,
+                type: 'travel',
+                title: 'Cannot travel',
+                message: result.reason === 'in-combat'
+                    ? 'You are still in a fight. End combat first (above the input).'
+                    : (result.message ?? 'That trip is not possible right now.'),
+                tone: 'warning',
+            }]);
+        } catch (error) {
+            logger.debug('Could not show the travel refusal', error);
+        }
         bus.emit(EVENTS.MAP_UPDATED, { travel: result });
         return { ok: false, reason: result.reason ?? 'rejected', result };
     }
@@ -3360,6 +3374,23 @@ function paintConfirmations(runtime, live) {
     }
 }
 
+/** The player's own words that this reply answers (empty for an action line). */
+function playerMessageBefore(messages, messageIndex) {
+    if (!Array.isArray(messages) || !Number.isInteger(messageIndex)) {
+        return '';
+    }
+    for (let index = messageIndex - 1; index >= 0; index -= 1) {
+        const entry = messages[index];
+        if (entry?.is_user !== true) {
+            if (entry?.extra?.neoterra?.context === true || entry?.is_system === true) continue;
+            return '';
+        }
+        if (entry?.extra?.neoterra?.action) continue;
+        return typeof entry.mes === 'string' ? entry.mes : '';
+    }
+    return '';
+}
+
 function recentMessagesBefore(messages, messageIndex) {
     if (!Array.isArray(messages) || !Number.isInteger(messageIndex) || messageIndex <= 0) {
         return [];
@@ -3547,6 +3578,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 getSettings: () => getSettings(live),
                 message: typeof message?.mes === 'string' ? message.mes : '',
                 recentMessages: recentMessagesBefore(messages, messageIndex),
+                playerMessage: playerMessageBefore(messages, messageIndex),
                 tickTurns: 1,
                 // An opening or an arrival was already timed by the action
                 // that produced it; its narration costs no extra time.
