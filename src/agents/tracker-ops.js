@@ -23,6 +23,7 @@
 
 import { applyWorldEvents } from '../state/reducer.js';
 import { endCombatInState } from '../combat/combat-state.js';
+import { findKnightForm } from '../data/knights.js';
 
 export const OP_KINDS = Object.freeze([
     'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate', 'combat',
@@ -388,8 +389,57 @@ function withFlags(state, patch) {
     return { ...state, flags: { ...(state.flags ?? {}), ...patch } };
 }
 
+/**
+ * A knighting: mark the character, then move them into a knight form. The
+ * tracker rarely names the card, so the engine looks one up in the target's
+ * form group; with none, it asks for one to be generated (`followUps`).
+ */
+function knightEffect(op, state, targetId, context) {
+    const followUps = [];
+    const knightKind = typeof context?.knightFormKind === 'string' ? context.knightFormKind : null;
+    const character = state?.characters?.[targetId] ?? null;
+    if (!knightKind || !character) {
+        // A season without knights: the named card, else only the status.
+        return {
+            events: op.formId && character
+                ? [{ type: 'TRANSFORM', characterId: targetId, formId: op.formId }]
+                : [{ type: 'SET_STATUS', characterId: targetId, status: 'corrupted' }],
+            followUps,
+        };
+    }
+    const events = [{ type: 'SET_STATUS', characterId: targetId, status: 'corrupted' }];
+    const found = findKnightForm({
+        state,
+        characterId: targetId,
+        registry: context.registry,
+        formGroups: context.formGroups,
+        formRules: context.formRules,
+        formKind: knightKind,
+    });
+    // The engine finds the card itself; a `formId` the tracker named is only a hint.
+    if (found?.source === 'registry' || found?.source === 'generated') {
+        if (found.source === 'registry' && found.legal === false) {
+            events.push({
+                type: 'ADD_EVENT',
+                summary: `${nameOf(state, targetId)} is knighted, but no declared path leads from their current form to ${found.entry.displayName ?? found.formId}.`,
+                tags: ['fate', 'knight'],
+            });
+        } else {
+            events.unshift({
+                type: 'TRANSFORM',
+                characterId: targetId,
+                formId: found.formId,
+                ...(found.source === 'generated' ? { dynamicForm: found.record } : {}),
+            });
+        }
+    } else if (!found) {
+        followUps.push({ type: 'generate-knight-form', characterId: targetId, formKind: knightKind });
+    }
+    return { events, followUps };
+}
+
 /** Reducer events plus a flags patch for one op. Throws when it cannot apply. */
-function opEffect(op, state) {
+function opEffect(op, state, context = {}) {
     const turn = state?.meta?.turn ?? 0;
     const playerId = playerCharacterId(state);
     switch (op.kind) {
@@ -496,11 +546,14 @@ function opEffect(op, state) {
         case 'fate': {
             const targetId = op.characterId === 'player' ? playerId : op.characterId;
             const events = [];
-            if (op.outcome === 'transformed' || op.outcome === 'knighted') {
+            let followUps = [];
+            if (op.outcome === 'knighted' && targetId) {
+                const knight = knightEffect(op, state, targetId, context);
+                events.push(...knight.events);
+                followUps = knight.followUps;
+            } else if (op.outcome === 'transformed' || op.outcome === 'knighted') {
                 if (op.formId && targetId) {
                     events.push({ type: 'TRANSFORM', characterId: targetId, formId: op.formId });
-                } else if (op.outcome === 'knighted' && targetId) {
-                    events.push({ type: 'SET_STATUS', characterId: targetId, status: 'corrupted' });
                 }
             } else if (FATE_STATUS[op.outcome]) {
                 if (targetId) {
@@ -509,8 +562,12 @@ function opEffect(op, state) {
                     events.push({ type: 'SET_PLAYER_FIELDS', status: FATE_STATUS[op.outcome] });
                 }
             }
-            events.push({ type: 'ADD_EVENT', summary: `${describeOp(op, state)}.`, tags: ['fate'] });
-            return { events, flags: {} };
+            events.push({
+                type: 'ADD_EVENT',
+                summary: `${describeOp(op, state)}.`,
+                tags: op.outcome === 'knighted' ? ['fate', 'knight'] : ['fate'],
+            });
+            return { events, flags: {}, followUps };
         }
         default:
             throw new Error(`no effect for ${op.kind}`);
@@ -518,20 +575,50 @@ function opEffect(op, state) {
 }
 
 /**
+ * A knighting whose form change was refused still counts: the character is
+ * marked corrupted and the Journal says why they kept their form.
+ */
+function applyKnightingWithoutForm(state, op, context, cause) {
+    try {
+        const targetId = op.characterId === 'player' ? playerCharacterId(state) : op.characterId;
+        if (!targetId || !state?.characters?.[targetId]) {
+            return null;
+        }
+        return applyWorldEvents(state, [
+            { type: 'SET_STATUS', characterId: targetId, status: 'corrupted' },
+            { type: 'ADD_EVENT', summary: `${describeOp(op, state)}.`, tags: ['fate', 'knight'] },
+            {
+                type: 'ADD_EVENT',
+                summary: `${nameOf(state, targetId)} keeps their current form (${cause?.message ?? 'the change was refused'}).`,
+                tags: ['knight'],
+            },
+        ], context);
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Apply ops one by one: a failing op is reported and skipped, never sinks
  * the batch. `condition` ops are not handled here (they go through the
- * tracker's player-path normalizer). Returns `{ state, applied, failed }`.
+ * tracker's player-path normalizer). Returns `{ state, applied, failed,
+ * followUps }`; a follow-up is work the engine owes after the state change
+ * (a knighted character with no knight card needs one generated).
+ *
+ * `context` is the reducer's form context (`registry`, `formGroups`,
+ * `formRules`) plus `knightFormKind` for villain seasons.
  */
 export function applyOps(state, ops, { context = {} } = {}) {
     let working = state;
     const applied = [];
     const failed = [];
+    const followUps = [];
     for (const op of asArray(ops)) {
         if (op.kind === 'condition') {
             continue;
         }
         try {
-            const effect = opEffect(op, working);
+            const effect = opEffect(op, working, context);
             const start = effect.replace ?? working;
             let next = effect.events.length > 0 ? applyWorldEvents(start, effect.events, context) : start;
             if (Object.keys(effect.flags).length > 0) {
@@ -547,11 +634,20 @@ export function applyOps(state, ops, { context = {} } = {}) {
             }
             working = next;
             applied.push(op);
+            followUps.push(...asArray(effect.followUps));
         } catch (error) {
-            failed.push({ op, error: error?.message ?? String(error) });
+            const retried = op.kind === 'fate' && op.outcome === 'knighted'
+                ? applyKnightingWithoutForm(working, op, context, error)
+                : null;
+            if (retried) {
+                working = retried;
+                applied.push(op);
+            } else {
+                failed.push({ op, error: error?.message ?? String(error) });
+            }
         }
     }
-    return { state: working, applied, failed };
+    return { state: working, applied, failed, followUps };
 }
 
 /* ------------------------------------------------------------------ */
@@ -601,7 +697,7 @@ export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
     if (result.failed.length > 0) {
         return { ok: false, state: next, error: result.failed[0].error, entry };
     }
-    return { ok: true, state: result.state, accepted: true, entry };
+    return { ok: true, state: result.state, accepted: true, entry, followUps: result.followUps };
 }
 
 /** Drop pending ops past their turn; each lapse is noted in the Journal. */

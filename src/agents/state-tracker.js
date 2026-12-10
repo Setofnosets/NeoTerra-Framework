@@ -207,7 +207,7 @@ function formatErrors(validation) {
 const MAX_REFERENCE_CHARACTERS = 40;
 
 /** Ids the tracker may use in ops: places, people, factions, leads, items. */
-function buildOpReference(state) {
+function buildOpReference(state, knightForms = null) {
     const lines = ['## Reference (ids for ops)'];
     const here = state?.scene?.locationId ?? null;
     const sub = state?.flags?.subScene;
@@ -229,12 +229,18 @@ function buildOpReference(state) {
     lines.push(`Open leads: ${leads.join('; ') || '(none)'}`);
     const items = asArray(state?.flags?.inventory).map((item) => item.name);
     lines.push(`Carried items: ${items.join(', ') || '(none)'}`);
+    const knights = Object.entries(isObject(knightForms) ? knightForms : {})
+        .filter(([id, formId]) => state?.characters?.[id] && typeof formId === 'string')
+        .map(([id, formId]) => `${id} -> ${formId}`);
+    if (knights.length > 0) {
+        lines.push(`Knight forms (a \`knighted\` fate op's \`formId\`): ${knights.join('; ')}`);
+    }
     lines.push('');
     return lines;
 }
 
 /** Deterministic prompt for the player-only tracker. */
-export function buildStateTrackerPrompt({ state, message = '', recentMessages = [], playerMessage = '' } = {}) {
+export function buildStateTrackerPrompt({ state, message = '', recentMessages = [], playerMessage = '', knightForms = null } = {}) {
     const view = playerView(state);
     const role = view?.role ?? {};
     const locationId = role.locationId ?? state?.scene?.locationId ?? null;
@@ -281,7 +287,7 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
         lines.push('The combat resolver owns stamina, willpower, and corruption during a conflict. Do not report those resources.');
         lines.push('');
     }
-    lines.push(...buildOpReference(state));
+    lines.push(...buildOpReference(state, knightForms));
     lines.push('## Manual paths protected this pass');
     lines.push(getManualEditPaths(state).join(', ') || '(none)');
     lines.push('');
@@ -330,6 +336,7 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('  openly joined it (`allegiance` "join").');
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
     lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
+    lines.push('  For a knighting, give `formId` only when the reference lists a knight form for that character.');
     lines.push('- combat: the fight is over (`action` "end"): the other side is down, surrendered, or fled, or');
     lines.push('  the player got away. Only while a fight is on (see Combat above).');
     lines.push('Leads: only a concrete, new thread worth a trip (a name, a place, a time). At most one per message;');
@@ -791,8 +798,19 @@ function isAbortError(error) {
 export function createStateTracker({
     runner = null,
     getSettings = null,
+    getKnightForms = null,
     log = null,
 } = {}) {
+    // Knight card ids for the characters in the scene, when the season has knights.
+    function knightFormsFor(state) {
+        try {
+            return typeof getKnightForms === 'function' ? getKnightForms(state) : null;
+        } catch (error) {
+            logWarning(log, 'Could not list knight forms for the tracker', error);
+            return null;
+        }
+    }
+
     function prepare(request = {}) {
         const state = request.state ?? null;
         const message = request.message ?? request.text ?? '';
@@ -803,7 +821,9 @@ export function createStateTracker({
             message,
             recentMessages,
             playerMessage,
-            prompt: buildStateTrackerPrompt({ state, message, recentMessages, playerMessage }),
+            prompt: buildStateTrackerPrompt({
+                state, message, recentMessages, playerMessage, knightForms: knightFormsFor(state),
+            }),
         };
     }
 
