@@ -727,6 +727,7 @@ async function handleSeasonEntered(result) {
             state: result?.state ?? null,
             season: live?.chatMetadata?.neoterra?.seasonDefinition ?? null,
             opening: result?.opening ?? null,
+            choices: getSettings(live)?.cyoa?.enabled === true,
         }),
         key,
         extra: { seasonId, turn },

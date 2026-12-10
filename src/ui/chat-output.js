@@ -208,8 +208,16 @@ const NEUTRAL_SITUATION = 'The city is quiet. Nothing has happened yet.';
  * Deterministic and short: what season started, who the player is, their goals,
  * the current situation, and the explicit invitation to act. This is the start
  * signal the chat was missing.
+ *
+ * The invitation only mentions suggestions when choices (the CYOA setting
+ * `cyoa.enabled`) are on: with them off nothing is shown below the chat.
  */
-export function buildKickoffLines({ state, season, opening = null } = {}) {
+export function buildKickoffLines({
+    state,
+    season,
+    opening = null,
+    choices = false,
+} = {}) {
     const player = state?.player ?? {};
     const canon = player.identity === 'canon' && player.characterId
         ? state?.characters?.[player.characterId] ?? null
@@ -256,14 +264,16 @@ export function buildKickoffLines({ state, season, opening = null } = {}) {
         `Goals: ${goals}`,
         `Current situation: ${situation}`,
         'Current action: none yet — the opening is yours.',
-        'Your move: describe your first action, or pick a suggestion below.',
+        choices === true
+            ? 'Your move: describe your first action, or pick a suggestion below.'
+            : 'Your move: describe your first action.',
     ];
 }
 
 /** Opening frame text: the deterministic opening scene, then the kickoff block. */
-export function buildOpeningFrameText({ state, season, opening } = {}) {
+export function buildOpeningFrameText({ state, season, opening, choices = false } = {}) {
     const openingText = typeof opening?.text === 'string' ? opening.text.trim() : '';
-    const kickoff = buildKickoffLines({ state, season, opening }).join('\n');
+    const kickoff = buildKickoffLines({ state, season, opening, choices }).join('\n');
     return openingText.length > 0 ? `${openingText}\n\n${kickoff}` : kickoff;
 }
 
@@ -272,8 +282,13 @@ export function buildOpeningFrameText({ state, season, opening } = {}) {
  * who the player is, where, their goals, and the instruction to open the
  * story. The "your move" kickoff lines belong to the UI, not the prompt.
  */
-export function buildOpeningDirective({ state, season, opening = null } = {}) {
-    const lines = buildKickoffLines({ state, season, opening });
+export function buildOpeningDirective({
+    state,
+    season,
+    opening = null,
+    choices = false,
+} = {}) {
+    const lines = buildKickoffLines({ state, season, opening, choices });
     const facts = [
         typeof opening?.text === 'string' ? opening.text.trim() : '',
         lines[1] ?? '',
