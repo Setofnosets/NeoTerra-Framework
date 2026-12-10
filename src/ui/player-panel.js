@@ -100,6 +100,8 @@ export function carriedItems(state) {
     return asArray(state?.flags?.inventory)
         .map((item, index) => ({
             name: cleanText(typeof item === 'string' ? item : item?.name),
+            enables: cleanText(item?.enables),
+            damaged: item?.status === 'damaged',
             gainedTurn: Number.isFinite(item?.gainedTurn) ? item.gainedTurn : null,
             index,
         }))
@@ -109,7 +111,7 @@ export function carriedItems(state) {
             const turnB = b.gainedTurn ?? Number.NEGATIVE_INFINITY;
             return turnA !== turnB ? turnB - turnA : b.index - a.index;
         })
-        .map(({ name, gainedTurn }) => ({ name, gainedTurn }));
+        .map(({ name, enables, damaged, gainedTurn }) => ({ name, enables, damaged, gainedTurn }));
 }
 
 function relationshipName(state, relationship) {
@@ -297,6 +299,8 @@ function carryingMarkup(items) {
     return `<ul class="neoterra-player-carrying">${items.map((item) => `
         <li>
             <span class="neoterra-player-item-name">${escapeHtml(item.name)}</span>
+            ${item.damaged ? '<span class="neoterra-player-item-damaged">damaged</span>' : ''}
+            ${item.enables ? `<span class="neoterra-player-item-enables">${escapeHtml(item.enables)}</span>` : ''}
             ${item.gainedTurn !== null ? `<span class="neoterra-player-item-turn">turn ${item.gainedTurn}</span>` : ''}
         </li>`).join('')}</ul>`;
 }

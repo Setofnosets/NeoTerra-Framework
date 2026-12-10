@@ -15,6 +15,7 @@ import {
     effectiveStoryTurn,
     isClockHeld,
 } from '../core/world-clock.js';
+import { discoveredWeaknessIds, normalizeItem, normalizeWeakness } from '../core/attempt-contract.js';
 import { applyWorldEvents } from '../state/reducer.js';
 import { validateWorldState } from '../state/world-state.js';
 import { analyzePacing, recordPacing } from '../flows/pacing.js';
@@ -206,6 +207,37 @@ function formatErrors(validation) {
 
 const MAX_REFERENCE_CHARACTERS = 40;
 
+/**
+ * Undiscovered weaknesses (ids and hints only) of the characters here or named
+ * by an open lead, so the tracker can recognise when a reply reveals one.
+ */
+function buildIntelReference(state) {
+    const ids = new Set(asArray(state?.scene?.present));
+    const leadText = readOpenLeads(state).map((lead) => `${lead.title ?? ''} ${lead.detail ?? ''}`.toLowerCase()).join(' ');
+    for (const [id, character] of Object.entries(state?.characters ?? {})) {
+        const name = String(character?.displayName ?? '').toLowerCase();
+        if (leadText && (leadText.includes(id.toLowerCase()) || (name.length >= 3 && leadText.includes(name)))) {
+            ids.add(id);
+        }
+    }
+    const playerId = state?.player?.characterId ?? null;
+    const entries = [];
+    for (const id of ids) {
+        const character = state?.characters?.[id];
+        if (!character || id === playerId) continue;
+        const known = new Set(discoveredWeaknessIds(state, id));
+        const open = asArray(character.weaknesses).map(normalizeWeakness).filter((weakness) => weakness && !known.has(weakness.id));
+        if (open.length > 0) {
+            entries.push(`${id}: ${open.map((weakness) => `${weakness.id} (${weakness.hint || 'no hint'})`).join('; ')}`);
+        }
+    }
+    if (entries.length === 0) return [];
+    return [
+        'Undiscovered weaknesses (ids and hints, for `intel` ops):',
+        ...entries.slice(0, 8).map((entry) => `- ${entry}`),
+    ];
+}
+
 /** Ids the tracker may use in ops: places, people, factions, leads, items. */
 function buildOpReference(state, knightForms = null) {
     const lines = ['## Reference (ids for ops)'];
@@ -227,8 +259,10 @@ function buildOpReference(state, knightForms = null) {
     lines.push(`Factions: ${factions.join('; ') || '(none)'}`);
     const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title})`);
     lines.push(`Open leads: ${leads.join('; ') || '(none)'}`);
-    const items = asArray(state?.flags?.inventory).map((item) => item.name);
+    const items = asArray(state?.flags?.inventory).map(normalizeItem).filter(Boolean)
+        .map((item) => (item.status === 'damaged' ? `${item.name} (damaged)` : item.name));
     lines.push(`Carried items: ${items.join(', ') || '(none)'}`);
+    lines.push(...buildIntelReference(state));
     const knights = Object.entries(isObject(knightForms) ? knightForms : {})
         .filter(([id, formId]) => state?.characters?.[id] && typeof formId === 'string')
         .map(([id, formId]) => `${id} -> ${formId}`);
@@ -284,7 +318,7 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
         if (last) {
             lines.push(`Last outcome: ${last.tier ?? 'unknown'}${last.contract ? ` — ${last.contract}` : ''}`);
         }
-        lines.push('The combat resolver owns stamina, willpower, and corruption during a conflict. Do not report those resources.');
+        lines.push('The engine\'s action checks own stamina, willpower, and corruption during a fight. Do not report those resources.');
         lines.push('');
     }
     lines.push(...buildOpReference(state, knightForms));
@@ -331,7 +365,12 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
     lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
     lines.push('  lead was settled (`action` "resolve", `leadId`).');
-    lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`.');
+    lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`. For a gain,');
+    lines.push('  add `description` and `enables` (what it lets the carrier do) when the prose shows what it does.');
+    lines.push('  Gaining a carried item again only updates its text. `action` "repair" when a damaged item is fixed.');
+    lines.push('- intel: the player learned one of a character\'s hidden weaknesses (`characterId`, `weaknessId` from');
+    lines.push('  the reference). Only when the message actually revealed that information to the player; a lead');
+    lines.push('  `resolve` may carry the same `characterId` and `weaknessId`.');
     lines.push('- faction: a faction `factionId` gained or lost ground (influenceDelta -10..10), or the player');
     lines.push('  openly joined it (`allegiance` "join").');
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
