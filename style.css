@@ -1606,6 +1606,18 @@
     gap: 0.5rem;
 }
 
+/* Buttons wrap as whole buttons, never as stacked words. */
+.neoterra-codex .menu_button {
+    flex: 0 0 auto;
+    min-width: max-content;
+    white-space: nowrap;
+}
+
+.neoterra-codex-section .menu_button {
+    display: block;
+    margin-top: 0.4rem;
+}
+
 .neoterra-codex-card-profile-head h5 {
     margin: 0;
 }
@@ -2511,6 +2523,10 @@
 /* ---------- Responsive + motion ---------- */
 
 @media (max-width: 900px) {
+    .neoterra-codex-head-actions {
+        justify-content: flex-start;
+    }
+
     .neoterra-codex-filters {
         grid-template-columns: 1fr 1fr;
     }
