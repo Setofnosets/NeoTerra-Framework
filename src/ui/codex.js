@@ -11,7 +11,10 @@
  */
 
 import { applyWorldEvent } from '../state/reducer.js';
+import { relationshipStageLine } from '../context/descriptors.js';
+import { storedStagesFor } from '../flows/thresholds.js';
 import { resourceLabels } from './resource-labels.js';
+import { corruptionView } from '../flows/player-corruption.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { findFormSection, splitListText } from '../data/card-profile.js';
 import { abilityItems, abilitySummaryLines } from '../data/card-facets.js';
@@ -32,6 +35,18 @@ import {
     sanitizeCardFilename,
 } from '../data/player-card.js';
 import { buildPlayerCardToast } from './toasts.js';
+import {
+    buildMethodsPanel,
+    editMethodFormState,
+    emptyMethodFormState,
+    methodCopyText,
+    methodCureChoices,
+    methodFieldsFromValues,
+    renderMethodsSection,
+} from './codex-methods.js';
+import { dropChatMethod, keepChatMethod, validateMethodForm } from '../flows/methods.js';
+import { allMethods } from '../data/methods.js';
+import { playerOwnerId } from '../core/phase5-contract.js';
 
 const logger = createLogger('codex-ui');
 
@@ -337,6 +352,8 @@ function buildRelationships(state, characterId) {
             type: relationship.type ?? 'neutral',
             affinity: Number.isFinite(relationship.affinity) ? relationship.affinity : 0,
             tension: Number.isFinite(relationship.tension) ? relationship.tension : 0,
+            affection: Number.isFinite(relationship.affection) ? relationship.affection : 0,
+            stages: relationshipStageLine(relationship, storedStagesFor(state, relationship.a, relationship.b)),
             notes: relationship.notes ?? '',
         }));
 }
@@ -913,6 +930,7 @@ function buildDetail({
         status: character?.status ?? 'active',
         alive: character ? character.alive !== false && character.status !== 'dead' : true,
         isPlayer,
+        methods: buildMethodsPanel(state, selectedId, character?.displayName ?? entry?.displayName ?? selectedId),
         nonCanon: !roster.has(selectedId),
         generated: Boolean(generatedRecord),
         portraitUrl: typeof generatedRecord?.portrait === 'string' ? generatedRecord.portrait : null,
@@ -943,6 +961,9 @@ function buildDetail({
             stage: Number(character?.corruption?.stage ?? 0),
             progress: clamp(Number(character?.corruption?.progress ?? 0), 0, 100),
             source: character?.corruption?.source ?? null,
+            // The source method's name and stage word (phase 5).
+            sourceName: corruptionView(state, null, character ?? {}).sourceName,
+            word: corruptionView(state, null, character ?? {}).word,
         },
         profile: {
             aliases: asArray(character?.aliases).length > 0
@@ -1041,6 +1062,7 @@ export function buildCodexView({
     filters = {},
     selectedId = null,
     goalInferenceAvailable = true,
+    methodForm = null,
 } = {}) {
     const index = resolveFormIndex({ registry, formGroups, formIndex });
     const byId = registryIndex(registry);
@@ -1109,6 +1131,10 @@ export function buildCodexView({
                 : state?.player?.displayName ?? 'The Player',
             nonCanon: state?.flags?.nonCanon === true,
         },
+        // The player's own corruption methods: a custom persona has no page of its own, so they show above the list.
+        playerMethods: state?.player?.identity === 'canon' ? null : buildMethodsPanel(state, playerOwnerId(state), state?.player?.displayName ?? 'The Player'),
+        methodForm,
+        methodChoices: methodCureChoices(state),
         filters: normalizedFilters,
         facets: {
             sides: orderFacet(items, 'side', SIDE_ORDER),
@@ -1552,7 +1578,7 @@ function renderPlayerCardBlock(detail, view) {
     </div>`;
 }
 
-function renderDetail(detail, state) {
+function renderDetail(detail, state, view = state) {
     if (!detail) {
         return '<p class="neoterra-empty">Select a character to see their codex entry.</p>';
     }
@@ -1584,7 +1610,7 @@ function renderDetail(detail, state) {
             <li>
                 <span class="neoterra-codex-rel-name">${escapeCodexHtml(relationship.name)}</span>
                 <span class="neoterra-codex-rel-type">${escapeCodexHtml(relationship.type)}</span>
-                <span class="neoterra-hint">affinity ${relationship.affinity}; tension ${relationship.tension}</span>
+                <span class="neoterra-hint">${escapeCodexHtml(relationship.stages ?? '')} (affinity ${relationship.affinity}; tension ${relationship.tension}; affection ${relationship.affection ?? 0})</span>
                 ${relationship.notes ? `<span class="neoterra-hint">${escapeCodexHtml(relationship.notes)}</span>` : ''}
             </li>`).join('')}</ul>`
         : '<p class="neoterra-empty">No tracked relationships.</p>';
@@ -1620,8 +1646,8 @@ function renderDetail(detail, state) {
             </section>
             <section class="neoterra-codex-section">
                 <h5>Corruption</h5>
-                <p>Stage ${detail.corruption.stage} — ${detail.corruption.progress}%</p>
-                <p class="neoterra-hint">Source: ${escapeCodexHtml(detail.corruption.source ?? 'none')}</p>
+                <p>${escapeCodexHtml(detail.corruption.word)} — stage ${detail.corruption.stage} — ${detail.corruption.progress}%</p>
+                <p class="neoterra-hint">Source: ${escapeCodexHtml(detail.corruption.sourceName ?? detail.corruption.source ?? 'none')}</p>
             </section>
             <section class="neoterra-codex-section">
                 <h5>Agenda</h5>
@@ -1716,6 +1742,8 @@ function renderDetail(detail, state) {
                 </details>
             </section>`;
         })()}
+
+        ${renderMethodsSection(detail.methods, { form: view?.methodForm ?? null, choices: view?.methodChoices ?? [] })}
 
         <section class="neoterra-codex-section">
             <h5>Relationships</h5>
@@ -1892,6 +1920,7 @@ export function renderCodexMarkup(view) {
             ${filterSelect('location', 'Location', view.facets.locations, filters.location)}
             ${filterSelect('status', 'Status', view.facets.statuses, filters.status)}
         </div>
+        ${view.playerMethods ? renderMethodsSection(view.playerMethods, { form: view.methodForm, choices: view.methodChoices, title: 'Your corruption methods' }) : ''}
         <div class="neoterra-codex-layout">
             <div class="neoterra-codex-list">
                 ${view.filtered.length > 0
@@ -1899,7 +1928,7 @@ export function renderCodexMarkup(view) {
                     : '<p class="neoterra-empty">No characters match these filters.</p>'}
             </div>
             <div class="neoterra-codex-detail-host">
-                ${renderDetail(view.selected, view)}
+                ${renderDetail(view.selected, view, view)}
             </div>
         </div>
         <div class="neoterra-codex-dialog-host" data-neoterra-codex-dialog-host></div>
@@ -2015,6 +2044,7 @@ export function mountCodex({
         selectedId: null,
         dialog: null,
         creator: null,
+        methodForm: null,
         error: null,
         status: null,
     };
@@ -2053,6 +2083,7 @@ export function mountCodex({
         filters: state.filters,
         selectedId: state.selectedId,
         goalInferenceAvailable: Boolean(goalInference),
+        methodForm: state.methodForm,
     });
 
     const paint = () => {
@@ -2794,6 +2825,84 @@ export function mountCodex({
         downloadJson(`neoterra-generated-forms-${String(current?.chatId ?? 'chat').slice(0, 40).replace(/[^a-zA-Z0-9_-]+/g, '-')}.json`, payload);
     };
 
+    // Corruption methods (phase 5): the editor writes flags.methods straight
+    // through the store (the reducer has no flags event; the same path the
+    // generated-form edits use), validated by validateMethodForm first.
+    const readMethodForm = (form) => {
+        const values = {};
+        for (const field of form.querySelectorAll('[data-neoterra-method-field]')) {
+            const key = field.dataset.neoterraMethodField;
+            if (field.type === 'checkbox') {
+                values[key] = field.checked === true;
+            } else if (field.multiple) {
+                values[key] = [...field.options].filter((option) => option.selected).map((option) => option.value);
+            } else {
+                values[key] = field.value;
+            }
+        }
+        return methodFieldsFromValues(values);
+    };
+    const keepMethodFormFields = (event) => {
+        const form = event.target.closest?.('[data-neoterra-method-form]');
+        if (form && state.methodForm) {
+            state.methodForm.fields = readMethodForm(form);
+        }
+    };
+    const saveMethodForm = (form) => {
+        if (!state.methodForm) {
+            return;
+        }
+        const current = store.get();
+        state.methodForm.fields = readMethodForm(form);
+        const checked = validateMethodForm(state.methodForm.fields, {
+            ownerId: state.methodForm.ownerId,
+            state: current,
+            knownIds: Object.keys(current?.characters ?? {}),
+            existingId: state.methodForm.editingId,
+        });
+        if (!checked.ok) {
+            state.methodForm.errors = checked.errors;
+            paint();
+            return;
+        }
+        const next = store.replace(keepChatMethod(current, checked.method));
+        state.methodForm = null;
+        state.error = null;
+        state.status = `Saved ${checked.method.name}.`;
+        onWorldChange?.({ state: next, characterId: checked.method.ownerId, reason: 'method-save' });
+        paint();
+    };
+    const copyMethodJson = (methodId) => {
+        const json = methodCopyText(store.get(), methodId);
+        const clipboard = typeof navigator === 'undefined' ? null : navigator.clipboard;
+        const settle = (ok) => {
+            if (mounted !== state) {
+                return;
+            }
+            state.error = null;
+            state.status = ok ? 'Copied the method as JSON.' : 'Could not copy the method.';
+            paint();
+        };
+        if (!json || typeof clipboard?.writeText !== 'function') {
+            settle(false);
+            return;
+        }
+        try {
+            Promise.resolve(clipboard.writeText(json)).then(() => settle(true), () => settle(false));
+        } catch {
+            settle(false);
+        }
+    };
+    root.addEventListener('input', keepMethodFormFields, { signal: controller.signal });
+    root.addEventListener('change', keepMethodFormFields, { signal: controller.signal });
+    root.addEventListener('submit', (event) => {
+        const form = event.target.closest?.('[data-neoterra-method-form]');
+        if (form) {
+            event.preventDefault();
+            saveMethodForm(form);
+        }
+    }, { signal: controller.signal });
+
     root.addEventListener('input', (event) => {
         const creatorField = event.target.closest?.('[data-neoterra-creator-field]');
         if (creatorField) {
@@ -2915,6 +3024,57 @@ export function mountCodex({
             state.status = null;
             state.error = null;
             applyInferGoals(characterId);
+            return;
+        }
+        const methodAdd = event.target.closest?.('[data-neoterra-method-add]');
+        if (methodAdd) {
+            state.methodForm = emptyMethodFormState(methodAdd.dataset.neoterraMethodAdd);
+            state.status = null;
+            paint();
+            return;
+        }
+        const methodEdit = event.target.closest?.('[data-neoterra-method-edit]');
+        if (methodEdit) {
+            const method = allMethods(store.get()).find((entry) => entry.id === methodEdit.dataset.neoterraMethodEdit && entry.origin === 'chat');
+            if (method) {
+                state.methodForm = editMethodFormState(method.ownerId, method);
+                state.status = null;
+                paint();
+            }
+            return;
+        }
+        if (event.target.closest?.('[data-neoterra-method-cancel]')) {
+            state.methodForm = null;
+            paint();
+            return;
+        }
+        if (event.target.closest?.('[data-neoterra-method-save]')) {
+            const form = event.target.closest('[data-neoterra-method-form]');
+            if (form) {
+                event.preventDefault?.();
+                saveMethodForm(form);
+            }
+            return;
+        }
+        const methodCopy = event.target.closest?.('[data-neoterra-method-copy]');
+        if (methodCopy) {
+            copyMethodJson(methodCopy.dataset.neoterraMethodCopy);
+            return;
+        }
+        const methodDelete = event.target.closest?.('[data-neoterra-method-delete]');
+        if (methodDelete) {
+            const confirmed = typeof window === 'undefined'
+                || typeof window.confirm !== 'function'
+                || window.confirm('Delete this corruption method? Characters already converted by it stay converted.');
+            if (confirmed) {
+                const current = store.get();
+                const methodId = methodDelete.dataset.neoterraMethodDelete;
+                const owner = allMethods(current).find((entry) => entry.id === methodId)?.ownerId ?? null;
+                const next = store.replace(dropChatMethod(current, methodId));
+                state.status = 'Method deleted.';
+                onWorldChange?.({ state: next, characterId: owner, reason: 'method-delete' });
+                paint();
+            }
             return;
         }
         const resetGoals = event.target.closest?.('[data-neoterra-reset-goals]');

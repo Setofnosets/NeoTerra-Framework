@@ -1,20 +1,28 @@
 /**
  * Pure shell-tab visibility.
  *
- * The Domain tab is authored data driven: it appears only for a villain-POV
- * season that declares a `domain` block. Keeping the rule here (instead of in
+ * The Domain tab is authored data driven: it appears for a villain-POV season
+ * that declares a `domain` block, or whenever the strategy layer is on. Keeping the rule here (instead of in
  * the shell) makes the conditional navigation testable in Node.
  */
 
 import { SHELL_TABS } from '../core/constants.js';
+import { strategyActive } from '../core/phase5-contract.js';
+import { methodsInPlay } from '../data/methods.js';
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Domain is visible only for a villain-POV season with a `domain` block. */
+/**
+ * Domain is visible for a villain-POV season with a `domain` block, and in any
+ * season once the player owns a method and has a convert to give orders to.
+ */
 export function isDomainTabVisible(state, season) {
-    return season?.playerRole === 'villain' && isObject(season?.domain);
+    if (season?.playerRole === 'villain' && isObject(season?.domain)) {
+        return true;
+    }
+    return isObject(state) && strategyActive(state, methodsInPlay(state));
 }
 
 /**

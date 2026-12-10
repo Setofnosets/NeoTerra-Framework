@@ -2,8 +2,10 @@
  * Domain tab (villain-POV sensorium).
  *
  * Everything here is a view over `buildDomainView`: the tab never writes state
- * and never calls an agent. The tab is hidden entirely for hero seasons and
- * for seasons that do not author a `domain` block.
+ * and never calls an agent (the one exception is the order pickers, which hand
+ * a standing order to `onSetOrder`). The tab is hidden for hero seasons and for
+ * seasons that do not author a `domain` block, unless the strategy layer is on:
+ * the player owns a method and has at least one convert (any season).
  */
 
 import { EVENTS, bus } from '../core/events.js';
@@ -38,6 +40,7 @@ function renderKnights(knights) {
             <div class="neoterra-domain-row-head">
                 <strong>${escapeDomainHtml(knight.name)}</strong>
                 <span class="neoterra-overlay-chip">${escapeDomainHtml(knight.active ? 'on duty' : knight.status)}</span>
+                ${knight.converted ? '<span class="neoterra-overlay-chip">converted</span>' : ''}
             </div>
             <span class="neoterra-hint">
                 ${escapeDomainHtml(knight.locationName ?? 'location unknown')}
@@ -49,11 +52,8 @@ function renderKnights(knights) {
 }
 
 function renderCourt(view) {
-    const spread = view.corruptionSpread;
-    const stages = Object.entries(spread.byStage ?? {})
-        .sort(([a], [b]) => Number(a) - Number(b))
-        .map(([stage, count]) => `<span class="neoterra-overlay-chip">stage ${escapeDomainHtml(stage)}: ${count}</span>`)
-        .join('');
+    // Characters other than the player have no corruption stages: a convert
+    // is converted or not, so the card names the method, not a number.
     const court = (view.court ?? []).map((member) => `
         <li class="neoterra-domain-row">
             <div class="neoterra-domain-row-head">
@@ -61,20 +61,12 @@ function renderCourt(view) {
                 <span class="neoterra-overlay-chip">${escapeDomainHtml(member.reasons.join(', '))}</span>
             </div>
             <span class="neoterra-hint">
-                ${escapeDomainHtml(member.locationName ?? 'elsewhere')}
-                · corruption ${member.corruptionStage} (${member.corruptionProgress}%)
+                ${member.methodName ? `${escapeDomainHtml(member.methodName)} · ` : ''}${escapeDomainHtml(member.locationName ?? 'elsewhere')}
             </span>
         </li>`).join('');
-    const top = (spread.top ?? []).map((row) => `
-        <li class="neoterra-domain-meter">
-            <span>${escapeDomainHtml(row.name)}</span>
-            <span class="neoterra-domain-meter-track"><span style="width:${Math.max(0, Math.min(100, row.progress))}%"></span></span>
-            <span>${row.progress}%</span>
-        </li>`).join('');
-    return `
-        <div class="neoterra-domain-chips">${stages || '<span class="neoterra-hint">No corruption recorded.</span>'}</div>
-        ${court ? `<ul class="neoterra-domain-list">${court}</ul>` : '<p class="neoterra-hint">No corrupted or sworn characters yet.</p>'}
-        ${top ? `<ul class="neoterra-domain-meters">${top}</ul>` : ''}`;
+    return court
+        ? `<ul class="neoterra-domain-list">${court}</ul>`
+        : '<p class="neoterra-hint">No corrupted or sworn characters yet.</p>';
 }
 
 function renderTerritory(territory) {
@@ -136,6 +128,69 @@ function renderFeed(feed) {
     return `<ul class="neoterra-domain-feed">${rows}</ul>`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Phase 5: orders and the Dawn Report                                 */
+/* ------------------------------------------------------------------ */
+
+const ORDER_TARGET_GROUPS = Object.freeze({ hunt: 'character', intimidate: 'character', guard: 'location', scout: 'district' });
+const TARGET_LISTS = Object.freeze({ character: 'characters', location: 'locations', district: 'districts' });
+
+function renderTargetSelect(group, options, order, convert) {
+    const wanted = ORDER_TARGET_GROUPS[order.kind] === group ? order.targetId : null;
+    const visible = ORDER_TARGET_GROUPS[order.kind] === group;
+    const choices = options.map((option) => `<option value="${escapeDomainHtml(option.id)}"${option.id === wanted ? ' selected' : ''}>${escapeDomainHtml(option.name)}</option>`).join('');
+    return `<select class="neoterra-order-target" data-neoterra-order-target data-target-for="${group}"
+            aria-label="${escapeDomainHtml(`${convert.name}: target`)}"${visible ? '' : ' hidden'}${convert.canOrder ? '' : ' disabled'}>
+            <option value=""${wanted ? '' : ' selected'}>Choose…</option>${choices}</select>`;
+}
+
+function renderConvertRow(convert, strategy) {
+    const kinds = strategy.kinds.map((kind) => `<option value="${escapeDomainHtml(kind.id)}"${kind.id === convert.order.kind ? ' selected' : ''}>${escapeDomainHtml(kind.label)}</option>`).join('');
+    const targets = ['character', 'location', 'district']
+        .map((group) => renderTargetSelect(group, strategy.targets[TARGET_LISTS[group]] ?? [], convert.order, convert))
+        .join('');
+    return `
+        <li class="neoterra-domain-row neoterra-order-row is-${escapeDomainHtml(convert.status)}" data-neoterra-order-row data-convert-id="${escapeDomainHtml(convert.id)}">
+            <div class="neoterra-domain-row-head">
+                <strong>${escapeDomainHtml(convert.name)}</strong>
+                <span class="neoterra-overlay-chip">${escapeDomainHtml(convert.methodName)}</span>
+                <span class="neoterra-overlay-chip" data-neoterra-order-status>${escapeDomainHtml(convert.statusWords)}</span>
+            </div>
+            <span class="neoterra-hint">${escapeDomainHtml(convert.locationName ?? 'location unknown')} · ${escapeDomainHtml(convert.order.words)}</span>
+            <div class="neoterra-order-controls">
+                <select class="neoterra-order-kind" data-neoterra-order-kind aria-label="${escapeDomainHtml(`${convert.name}: standing order`)}"${convert.canOrder ? '' : ' disabled'}>${kinds}</select>
+                ${targets}
+            </div>
+            <span class="neoterra-hint neoterra-order-note" data-neoterra-order-note role="status" aria-live="polite"></span>
+        </li>`;
+}
+
+function renderStrategy(strategy) {
+    if (!strategy?.active || strategy.converts.length === 0) {
+        return '';
+    }
+    return `<ul class="neoterra-domain-list neoterra-order-list" data-neoterra-orders>${strategy.converts.map((convert) => renderConvertRow(convert, strategy)).join('')}</ul>
+        <p class="neoterra-hint">Orders stand until you change them and play out at dawn. A convert who is with you, held, or hurt sits it out.</p>`;
+}
+
+function renderReportCard(report, { open = false } = {}) {
+    const entries = report.entries.map((entry) => `<li>${escapeDomainHtml(entry.text)}</li>`).join('');
+    return `
+        <details class="neoterra-dawn-report"${open ? ' open' : ''} data-neoterra-dawn-report>
+            <summary>${escapeDomainHtml(report.day ? `Dawn of ${report.day}` : 'At dawn')}</summary>
+            ${entries ? `<ul class="neoterra-dawn-entries">${entries}</ul>` : `<p>${escapeDomainHtml(report.summary)}</p>`}
+            ${report.skippedDawns ? `<p class="neoterra-hint">${escapeDomainHtml(report.summary.split('. ').slice(-1)[0])}</p>` : ''}
+        </details>`;
+}
+
+function renderDawnReports(strategy) {
+    const reports = (strategy?.reports ?? []).filter((report) => report.entries.length > 0 || report.summary);
+    if (!strategy?.active || reports.length === 0) {
+        return '';
+    }
+    return `<div class="neoterra-dawn-reports">${reports.map((report, index) => renderReportCard(report, { open: index === 0 })).join('')}</div>`;
+}
+
 /** Full tab markup. Empty when the domain is not active. */
 export function renderDomainMarkup(view) {
     if (!view?.active) {
@@ -148,15 +203,34 @@ export function renderDomainMarkup(view) {
             <p class="neoterra-hint">${escapeDomainHtml(view.wonderland.description)}</p>
             ${view.wonderland.flavorText ? `<p class="neoterra-domain-flavor">${escapeDomainHtml(view.wonderland.flavorText)}</p>` : ''}
         </header>
-        <div class="neoterra-domain-grid">
+        ${view.strategy?.active ? `<div class="neoterra-domain-grid neoterra-domain-orders">
+            ${section('Dawn report', renderDawnReports(view.strategy), 'Nothing has happened at dawn yet.')}
+            ${section('Your people', renderStrategy(view.strategy))}
+        </div>` : ''}
+        ${view.reason === 'strategy' ? `<div class="neoterra-domain-grid">
+            ${section('Court & corruption', renderCourt(view))}
+        </div>` : `<div class="neoterra-domain-grid">
             ${section('Knights', renderKnights(view.knights), 'No knighted characters are registered.')}
             ${section('Court & corruption', renderCourt(view))}
             ${section('Territory', renderTerritory(view.territory))}
             ${section('The resistance', renderResistance(view.resistance), 'No organized resistance is visible.')}
         </div>
-        ${section('Feed', renderFeed(view.feed), 'No off-screen activity yet.')}
+        ${section('Feed', renderFeed(view.feed), 'No off-screen activity yet.')}`}
     </div>`;
 }
+
+const ORDER_REFUSALS = Object.freeze({
+    'needs-target': 'Choose a target to set this order.',
+    'not-a-convert': 'Only your converts take orders.',
+    'unknown-target': 'That target is not known.',
+    'self-target': 'An order cannot be aimed at you or at the one carrying it out.',
+    'own-convert': 'That is one of your own people.',
+    'target-gone': 'That target is out of reach for good.',
+    'already-held': 'They are already held.',
+    'target-with-you': 'They are here with you.',
+    'unknown-location': 'That place is not known.',
+    'unknown-district': 'That district is not known.',
+});
 
 /**
  * Mount the Domain tab into a host element.
@@ -169,6 +243,8 @@ export function renderDomainMarkup(view) {
  *   getLocations?: () => object|null,
  *   getDistricts?: () => object|null,
  *   getSettings?: () => object,
+ *   getMethods?: () => object[]|null,       // methods in play (default: from the state)
+ *   onSetOrder?: (convertId, { kind, targetId }) => { ok, reason? },
  *   subscribe?: boolean,
  * }} options
  */
@@ -180,6 +256,8 @@ export function mountSensorium({
     getLocations = () => null,
     getDistricts = () => null,
     getSettings = () => ({}),
+    getMethods = () => null,
+    onSetOrder = null,
     subscribe = true,
 } = {}) {
     if (typeof document === 'undefined' || !root) {
@@ -198,10 +276,52 @@ export function mountSensorium({
             locations: typeof getLocations === 'function' ? getLocations() : null,
             districts: typeof getDistricts === 'function' ? getDistricts() : null,
             settings: typeof getSettings === 'function' ? getSettings() : {},
+            methods: typeof getMethods === 'function' ? getMethods() : null,
         });
         root.innerHTML = renderDomainMarkup(view);
         return view;
     }
+
+    /** Hand one convert's order to the shell; say how it went next to the row. */
+    function save(row, raw) {
+        const convertId = row?.dataset?.convertId;
+        const note = row?.querySelector('[data-neoterra-order-note]');
+        if (!convertId || typeof onSetOrder !== 'function') {
+            return null;
+        }
+        const result = onSetOrder(convertId, raw) ?? { ok: false, reason: 'unavailable' };
+        if (result.ok === false) {
+            if (note) note.textContent = ORDER_REFUSALS[result.reason] ?? 'That order cannot be set.';
+            return result;
+        }
+        refresh();
+        return result;
+    }
+
+    function onChange(event) {
+        const row = event.target?.closest?.('[data-neoterra-order-row]');
+        if (!row) {
+            return;
+        }
+        const kindSelect = row.querySelector('[data-neoterra-order-kind]');
+        const kind = kindSelect?.value ?? 'rest';
+        const group = ORDER_TARGET_GROUPS[kind] ?? null;
+        for (const select of row.querySelectorAll('[data-neoterra-order-target]')) {
+            select.hidden = select.dataset.targetFor !== group;
+        }
+        if (kind === 'rest') {
+            save(row, { kind: 'rest' });
+            return;
+        }
+        const target = row.querySelector(`[data-neoterra-order-target][data-target-for="${group}"]`);
+        if (target?.value) {
+            save(row, { kind, targetId: target.value });
+        } else {
+            const note = row.querySelector('[data-neoterra-order-note]');
+            if (note) note.textContent = 'Choose a target to set this order.';
+        }
+    }
+    root.addEventListener('change', onChange);
 
     const offMap = subscribe
         ? bus.on(EVENTS.MAP_UPDATED, () => {
@@ -227,6 +347,7 @@ export function mountSensorium({
                 return;
             }
             disposed = true;
+            root.removeEventListener('change', onChange);
             offMap();
             offTab();
             root.innerHTML = '';

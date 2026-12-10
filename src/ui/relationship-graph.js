@@ -12,6 +12,8 @@
 
 import { buildRegistryIndex } from '../data/registry.js';
 import { selectPresentCast } from '../state/selectors.js';
+import { relationshipStageLine } from '../context/descriptors.js';
+import { storedStagesFor } from '../flows/thresholds.js';
 
 export const RELATIONSHIP_TYPES = Object.freeze([
     'ally',
@@ -157,6 +159,7 @@ function collectEdges(state, playerId) {
         const type = normalizeRelationshipType(raw.type);
         const affinity = clamp(finiteNumber(raw.affinity), -100, 100);
         const tension = clamp(finiteNumber(raw.tension), -100, 100);
+        const affection = clamp(finiteNumber(raw.affection), 0, 100);
         const key = [a, b].sort().join('\u0000');
         const existing = byPair.get(key);
         if (existing) {
@@ -167,6 +170,9 @@ function collectEdges(state, playerId) {
             }
             if (Math.abs(tension) > Math.abs(existing.tension)) {
                 existing.tension = tension;
+            }
+            if (affection > existing.affection) {
+                existing.affection = affection;
             }
             if (type === 'owner/servant' && existing.type !== 'owner/servant') {
                 existing.type = type;
@@ -182,6 +188,7 @@ function collectEdges(state, playerId) {
             type,
             affinity,
             tension,
+            affection,
             directed: type === 'owner/servant',
             notes: typeof raw.notes === 'string' ? raw.notes : '',
         };
@@ -327,7 +334,12 @@ export function buildRelationshipGraph({
         .filter((edge) => (typeFilter ? edge.type === typeFilter : true))
         .filter((edge) => (minAffinity === null ? true : edge.affinity >= minAffinity))
         .filter((edge) => passesNode(edge.a) && passesNode(edge.b))
-        .map((edge) => ({ ...edge, ...nodeStyle(edge) }));
+        .map((edge) => ({
+            ...edge,
+            ...nodeStyle(edge),
+            // The three stage words (trust, friction, warmth), with the last seen stages as hysteresis.
+            stageLine: relationshipStageLine(edge, storedStagesFor(state, edge.a, edge.b)),
+        }));
 
     const nodeIds = new Set();
     for (const edge of edges) {

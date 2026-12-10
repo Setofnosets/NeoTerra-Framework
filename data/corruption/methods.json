@@ -1,0 +1,212 @@
+{
+  "methods": [
+    {
+      "id": "beast-conversion-program",
+      "name": "Beast Conversion Program",
+      "ownerId": "s1.claire.atropos",
+      "helperIds": ["s1.crystal.cat"],
+      "factionId": "clarity",
+      "how": "Clarity abducts metahumans, splices animal genes into them and conditions them until they live only to serve the Atropos couple as animal-themed agents. Claire runs it and facilitates the abductions; her agents hunt down heroes who dig too deep and hand them over.",
+      "requirements": "The victim must be captured and brought to the program's facility; a hero who is simply defeated in the street is not yet converted.",
+      "becomes": {
+        "formKind": "corrupted",
+        "text": "An animal-themed Clarity agent with ears, tails or claws and a conditioned, obedient mind (Redraw, Blood Frenzy, Light Shade): loyal to the Atropos couple and eager to bring in more heroes."
+      },
+      "cure": {
+        "byIds": ["s1.claire.lachesis.cleansed.claire.atropos", "s1.vaiva.colorgarde"],
+        "how": "Claire in her cleansed Lachesis form knows the program inside out and can restore its victims' minds one by one, with Colorgarde's help. The cure needs time and the victim in safe hands."
+      },
+      "stageWords": ["tagged", "spliced", "conditioned"]
+    },
+    {
+      "id": "carols-knighting",
+      "name": "Carol's Knighting",
+      "ownerId": "s1dark.carol.bleeding-heart",
+      "helperIds": [],
+      "factionId": null,
+      "how": "Carol, empowered by Wonderland's magic, knights a defeated opponent. The Knight is bound to Her Majesty and obeys her completely in either form, keeping a personality that is twisted to fit Wonderland's story. To Carol this is an invitation, not slavery.",
+      "requirements": "Only in her Bleeding Heart form, and only on someone she has beaten; she prefers the most striking heroines and any worthy rival.",
+      "becomes": {
+        "formKind": "knighted",
+        "text": "A Knight of Wonderland (Heart Attack, Bittersweet, White Rabbit): powerful, devoted to Her Majesty and obedient, still recognisably themselves but with their thoughts bent toward her view."
+      },
+      "cure": null,
+      "stageWords": ["bowed", "sworn", "knighted"]
+    },
+    {
+      "id": "akuis-overwrite",
+      "name": "Akui's Overwrite",
+      "ownerId": "s1dark.akui.koden.cyber.sakura",
+      "helperIds": [],
+      "factionId": "kitsune-corporation",
+      "how": "Akui floods a victim with the orange energy of her cybernetic hivemind through her katana or touch. Enough of it lets her pilot the victim's body from afar while the victim stays aware, and she can have the body rebuilt as a machine tool by her staff.",
+      "requirements": "The target must be beaten or held still while the energy builds up; a single touch only tints them, and Akui prefers rivals she despises.",
+      "becomes": {
+        "formKind": "infected",
+        "text": "Infected and cybernetically rebuilt (Cyber Heart): a body running on orange energy, speechless or nearly so, worked remotely by Akui while the real mind watches."
+      },
+      "cure": {
+        "byIds": [],
+        "how": "A cure that purges the orange energy and cuts the hivemind link frees the victim, but the rebuilt body takes long to recover."
+      },
+      "stageWords": ["tainted", "linked", "overwritten"]
+    },
+    {
+      "id": "jacquelines-poison",
+      "name": "Jacqueline's Poison",
+      "ownerId": "s1dark.jacqueline.webb.poisoness",
+      "helperIds": [],
+      "factionId": null,
+      "how": "Jacqueline's saliva is a hypnotic poison she can tune to harm or to help. She lures a mark close with the glow and scent of it, then doses them until they settle into a new, enforced way of acting. She treats it as vigilante rehabilitation of villains.",
+      "requirements": "The victim must be lured within reach or defeated; she dislikes losing and will not waste a dose on someone who can walk away.",
+      "becomes": {
+        "formKind": "poisoned",
+        "text": "Poisoned into a vigilante (Phantom Heart): memories intact but not fully themselves, resentful, hunting villains and defiant heroes on her behalf."
+      },
+      "cure": {
+        "byIds": ["s1dark.jacqueline.webb.poisoness"],
+        "how": "An antidote, which Jacqueline can brew since she tunes her poison, lifts the hypnosis; she will do it only if she wants to."
+      },
+      "stageWords": ["tempted", "dazed", "poisoned"]
+    },
+    {
+      "id": "cleansing-redemption",
+      "name": "Cleansing Redemption",
+      "ownerId": "s1dark.aurelia.season-dark-version",
+      "helperIds": ["s1.vaiva.colorgarde"],
+      "factionId": "petrabyte",
+      "how": "A villain who has broken down after a hard fight is cleansed rather than punished: Colorgarde's side and Aurelia keep them close, calm them and turn them toward the light until the old cruelty is gone. The mind is not erased, it is steered toward redemption.",
+      "requirements": "The villain must be defeated, exhausted and willing to be helped by a bonded friend; it cannot be forced on a fresh enemy.",
+      "becomes": {
+        "formKind": "cleansed",
+        "text": "Cleansed into a hero (Beating Heart): the same power used to protect, trying hard to behave, still a little prickly, and dependent on the friend who helped them."
+      },
+      "cure": {
+        "byIds": [],
+        "how": "Only recorruption undoes it: someone must break the bond that holds the cleansed hero steady and lure the old cruelty back."
+      },
+      "stageWords": ["softened", "wavering", "redeemed"]
+    },
+    {
+      "id": "leilas-living-curse",
+      "name": "Leila's Living Curse",
+      "ownerId": "s2.leila.renya",
+      "helperIds": [],
+      "factionId": "renya-clan",
+      "how": "Leila uses the stolen Living Curse to rewrite a victim's morals into loyalty to the Renya Clan. It works slowly: red curse markings spread over the skin and the eyes darken, and given enough time the curse takes hold even without a surrender.",
+      "requirements": "Usually needs a seduced surrender first; without one it takes much longer. Victims are mostly the friends, family and allies of Vaiva.",
+      "becomes": {
+        "formKind": "corrupted",
+        "text": "Renya-ized: red curse markings, black sclera. Three tiers: mindless grunts; an in-between group; a self-aware inner circle with morals rewritten (Tribal Temptress, Wild Maiden, Blooming Crow, Savage Succubus, Stygian Stalker)."
+      },
+      "cure": {
+        "byIds": ["s2.vaiva.petrauskait.colorgarde.season.2.ver"],
+        "how": "Vaiva's injection antidote undoes the curse, but production is slow so doses are scarce, and victims refuse it while they are cursed because they are forced into loyalty."
+      },
+      "stageWords": ["marked", "cursed", "Renya-ized"]
+    },
+    {
+      "id": "virezes-treats",
+      "name": "Vireze's Treats",
+      "ownerId": "s3.vireze.tylow.midnight.treat",
+      "helperIds": ["s3.adrian.tylow.shacklaw"],
+      "factionId": "midnight-treat",
+      "how": "Vireze hands a hypnotic power to an ordinary, troubled civilian as a treat and encourages them to run wild. She rarely fights herself. While the treat is out she cannot use that magic, and she can reclaim it whenever she wants.",
+      "requirements": "Only on troubled civilians (or a hero at a low point) who want the power; it cannot be pushed on someone content or unwilling.",
+      "becomes": {
+        "formKind": "treated",
+        "text": "A treated carrier with a hypnotic gift and a theme of their own (Crazy Cupid, Darkit, Executaur, Little Princess, Oversight, Pink Mirage): not strictly a villain, not strictly a victim, causing chaos in public."
+      },
+      "cure": {
+        "byIds": ["s3.vireze.tylow.midnight.treat"],
+        "how": "The power ends when Vireze reclaims the treat, or when heroes contain the carrier and the gift can be taken back; the person underneath is left shaken but free."
+      },
+      "stageWords": ["tempted", "gifted", "treated"]
+    },
+    {
+      "id": "vampiric-blood-thralldom",
+      "name": "Vampiric Blood Thralldom",
+      "ownerId": "s3.vireze.tylow.midnight.treat",
+      "helperIds": ["s3.adrian.tylow.shacklaw", "s3.blood.bound.corrupted.emeral.allure"],
+      "factionId": "midnight-treat",
+      "how": "Vireze hypnotizes a target and bites them, turning them into a vampiric thrall tied to her will. Her thralls hold a devoted, fanatical loyalty; one (Blood Bound) steals powers from anyone whose blood she drinks.",
+      "requirements": "The target must first be hypnotized and bitten; Vireze keeps her distance from dangerous opponents and will not risk Amy's blood.",
+      "becomes": {
+        "formKind": "corrupted",
+        "text": "A vampire thrall bound to Vireze (Blood Bride, Blood Bound): strong, dominant, fanatical, with the original personality hardened into a predator and the blood-tied link to their mistress."
+      },
+      "cure": null,
+      "stageWords": ["bitten", "enthralled", "blood-bound"]
+    },
+    {
+      "id": "noahs-hivemind-hosts",
+      "name": "Noah's Hivemind Hosts",
+      "ownerId": "s4.noah.atropos.phage.clotho",
+      "helperIds": ["s4.claire.atropos.recorrupted"],
+      "factionId": "clarity",
+      "how": "Noah's Phage clones wear a captured hero down until their mind breaks, then he either brainwashes them into a host of his hivemind or rewires their powers, replacing their thoughts with a belief that might makes right and that he is superior.",
+      "requirements": "The hero must be captured and worn out first; heroes tied to a hivemind of their own may need that link cut before their mind opens.",
+      "becomes": {
+        "formKind": "corrupted",
+        "text": "A host or rewired power of Noah's army (Dark Dragon, Bird Cage, Event Horizon, Shattered Shard, Broken Bunny, Claire Recorrupted): broken, cruel and certain that Noah is the superior."
+      },
+      "cure": {
+        "byIds": ["s4.damage.control"],
+        "how": "Severing the victim's link to Noah's hivemind frees them (Shattered Shard's horns were cut off). Damage Control's mind backups help only partly and some minds are too far gone."
+      },
+      "stageWords": ["worn down", "rewired", "hosted"]
+    },
+    {
+      "id": "winter-rebirth-program",
+      "name": "Winter Rebirth Program",
+      "ownerId": "s4.ginny.aylesworth.avalanche",
+      "helperIds": [],
+      "factionId": "ginnys-regime",
+      "how": "Ginny defeats a hero and then numbs their emotions, leaving them cold, calm, focused and good at following orders. She kits them out with a Sentinel-style power suit built to their strengths.",
+      "requirements": "The hero must be defeated and brought to Ginny; the numbing leaves their wits intact but their feelings quiet.",
+      "becomes": {
+        "formKind": "coldhearted",
+        "text": "A coldhearted loyalist of Ginny's Regime (Frost Flight, Pink Icicle, Ice Queen, Snowfall): calm, stoic, merciless when ordered, with emotions muted rather than gone."
+      },
+      "cure": {
+        "byIds": [],
+        "how": "An emotional thaw through a strong bond with someone who truly matters to them: affection breaks through the numbness. The engine links this cure to high affection.",
+        "byAffection": true
+      },
+      "stageWords": ["chilled", "numbed", "frozen"]
+    },
+    {
+      "id": "kitsune-reconstruction",
+      "name": "Kitsune Reconstruction",
+      "ownerId": "s4.lilliana.shroud.cyber.courtesan",
+      "helperIds": ["s1dark.akui.koden.cyber.sakura"],
+      "factionId": "kitsune-corporation",
+      "how": "A captured hero handed over by Ginny's Regime is bound into Akui's cybernetic hivemind and rebuilt by Kitsune staff into a machine weapon, losing most of their human form.",
+      "requirements": "The hero must be captured and delivered to Kitsune Corporation; the team needs time and resources to rebuild them.",
+      "becomes": {
+        "formKind": "infected",
+        "text": "An infected cyber-weapon (Cyber Dragon): a huge mechanical form in nanotech armor running on orange energy, proud and loyal to the Regime."
+      },
+      "cure": {
+        "byIds": [],
+        "how": "Only the cure, which cuts the orange hivemind link, can undo it, and the rebuilt body takes time to recover."
+      },
+      "stageWords": ["tainted", "linked", "rebuilt"]
+    },
+    {
+      "id": "gene-maestra",
+      "name": "Gene Maestra",
+      "ownerId": "s4.claire.atropos.recorrupted",
+      "helperIds": [],
+      "factionId": "ginnys-regime",
+      "how": "As Ice Queen, Claire wields a portable, shoulder-mounted version of the Beast Conversion Program: a sustained beam rewrites the target's DNA into an animal-human hybrid and conditions them to serve the Regime.",
+      "requirements": "The target must be caught in the beam long enough; a victim who shields themselves or slips away is not converted.",
+      "becomes": {
+        "formKind": "corrupted",
+        "text": "An animal-traited slave of the Regime with ears and a tail, conditioned to Ice Queen's will and kept in her lab for further experiments."
+      },
+      "cure": null,
+      "stageWords": ["spliced", "tamed", "beast"]
+    }
+  ]
+}

@@ -97,6 +97,11 @@ function emptyCorruption() {
     return { stage: 0, source: null, progress: 0 };
 }
 
+/** Ascension (villain seasons): a meter of its own, separate from corruption. */
+function emptyAscension() {
+    return { progress: 0 };
+}
+
 export function createCustomPlayer({ displayName = 'The Player', personaNotes = '', locationId = null } = {}) {
     return {
         identity: 'custom',
@@ -128,6 +133,7 @@ export function createCustomPlayer({ displayName = 'The Player', personaNotes = 
         dislikes: [],
         relationships: [],
         corruption: emptyCorruption(),
+        ascension: emptyAscension(),
         lastUpdatedTurn: 0,
         notes: '',
     };
@@ -288,6 +294,7 @@ function seedCharacter(member, { isPlayer, season, profiles = null, formGroups =
         dislikes: activeOverlay?.dislikes ?? (Array.isArray(card?.dislikes) ? card.dislikes.slice() : []),
         relationships: [],
         corruption: emptyCorruption(),
+        ascension: emptyAscension(),
         lastUpdatedTurn: 0,
         notes: activeOverlay?.notes ?? card?.background ?? '',
         ...(formProfiles ? { formProfiles, profileFormId: member.formId, profileSource: 'card' } : {}),
@@ -920,6 +927,25 @@ function validateCharacter(errors, id, character, state) {
             max: 100,
         });
     }
+    if (character.conversion !== undefined && character.conversion !== null) {
+        if (!isObject(character.conversion)) {
+            add(errors, `${path}.conversion`, 'must be null or { methodId, ownerId, turn }');
+        } else {
+            requireString(errors, `${path}.conversion.methodId`, character.conversion.methodId);
+            requireString(errors, `${path}.conversion.ownerId`, character.conversion.ownerId);
+            requireInteger(errors, `${path}.conversion.turn`, character.conversion.turn, { min: 0 });
+        }
+    }
+    if (character.ascension !== undefined) {
+        if (!isObject(character.ascension)) {
+            add(errors, `${path}.ascension`, 'must be an object');
+        } else {
+            requireNumber(errors, `${path}.ascension.progress`, character.ascension.progress, {
+                min: 0,
+                max: 100,
+            });
+        }
+    }
     for (const field of ['personality', 'speech']) {
         if (character[field] !== undefined) {
             requireString(errors, `${path}.${field}`, character[field], { nonEmpty: false });
@@ -1126,6 +1152,11 @@ function validateRelationship(errors, relationship, index, state) {
     requireString(errors, `${path}.type`, relationship.type, { nonEmpty: false });
     requireNumber(errors, `${path}.affinity`, relationship.affinity, { min: -100, max: 100 });
     requireNumber(errors, `${path}.tension`, relationship.tension, { min: -100, max: 100 });
+    // Affection arrived in phase 5; the migration fills it, so a record
+    // without it is still readable (it counts as 0).
+    if (relationship.affection !== undefined) {
+        requireNumber(errors, `${path}.affection`, relationship.affection, { min: 0, max: 100 });
+    }
     requireString(errors, `${path}.notes`, relationship.notes, { nonEmpty: false });
     requireInteger(errors, `${path}.sinceTurn`, relationship.sinceTurn, { min: 0 });
 }
@@ -1271,6 +1302,17 @@ function validateInner(state, errors) {
                     min: 0,
                 });
                 requireNumber(errors, 'player.corruption.progress', state.player.corruption.progress, {
+                    min: 0,
+                    max: 100,
+                });
+                requireNullableString(errors, 'player.corruption.source', state.player.corruption.source ?? null);
+            }
+        }
+        if (state.player.ascension !== undefined) {
+            if (!isObject(state.player.ascension)) {
+                add(errors, 'player.ascension', 'must be an object');
+            } else {
+                requireNumber(errors, 'player.ascension.progress', state.player.ascension.progress, {
                     min: 0,
                     max: 100,
                 });

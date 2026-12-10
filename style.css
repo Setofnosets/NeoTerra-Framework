@@ -6139,3 +6139,302 @@ body.neoterra-settings-open {
     width: auto;
     white-space: nowrap;
 }
+
+/* Phase 5: leads */
+.neoterra-map-lead {
+    background: none;
+    border: none;
+}
+
+.neoterra-map-lead-pin {
+    position: absolute;
+    left: 6px;
+    top: -26px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transform: rotate(45deg);
+    background: #fbbf24;
+    border: 2px solid #1f2937;
+    color: #1f2937;
+    font-size: 0.7rem;
+    font-weight: 800;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+    cursor: pointer;
+}
+
+.neoterra-map-lead-pin[data-risk='grave'] {
+    background: var(--nt-danger, #fb7185);
+}
+
+.neoterra-map-lead-pin[data-risk='low'] {
+    background: #a7f3d0;
+}
+
+.neoterra-map-lead-list {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.neoterra-map-lead-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
+.neoterra-map-lead-title {
+    flex: 1 1 100%;
+    font-size: 0.8rem;
+}
+
+.neoterra-map-lead-risk {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--nt-warning, #fbbf24);
+}
+
+.neoterra-map-lead-risk[data-risk='grave'] {
+    color: var(--nt-danger, #fb7185);
+}
+
+.neoterra-journal-lead-where,
+.neoterra-journal-lead-stakes {
+    color: var(--nt-text-faint);
+    font-size: 0.76rem;
+}
+
+.neoterra-journal-follow,
+.neoterra-map-lead-follow {
+    margin-top: 0.35rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.7rem;
+}
+
+@media (max-width: 480px) {
+    .neoterra-journal-follow,
+    .neoterra-map-lead-follow {
+        width: 100%;
+        min-height: 2.4rem;
+    }
+
+    .neoterra-map-lead-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+/* Phase 5: methods */
+.neoterra-method-list {
+    list-style: none;
+    margin: 0 0 0.6rem;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.neoterra-method {
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-method p {
+    margin: 0.2rem 0;
+}
+
+.neoterra-method-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.neoterra-method-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+}
+
+.neoterra-method-form {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+}
+
+.neoterra-method-form .neoterra-field input,
+.neoterra-method-form .neoterra-field textarea,
+.neoterra-method-form .neoterra-field select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.neoterra-method-nocure {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.neoterra-method-nocure input {
+    width: auto;
+    margin: 0;
+}
+
+.neoterra-method-stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.neoterra-method-stages legend {
+    padding: 0;
+    margin-bottom: 0.2rem;
+}
+
+.neoterra-method-stages input {
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+@media (max-width: 480px) {
+    .neoterra-method-stages {
+        grid-template-columns: 1fr;
+    }
+
+    .neoterra-method-actions .menu_button {
+        flex: 1 1 auto;
+        min-height: 2.4rem;
+    }
+}
+
+/* Phase 5: orders */
+.neoterra-domain-orders {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+.neoterra-order-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.neoterra-order-controls select {
+    flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.2rem;
+    background: var(--nt-bg-elevated);
+    color: var(--nt-text);
+    border: 1px solid var(--nt-border);
+    border-radius: var(--nt-radius-sm);
+    padding: 0.2rem 0.4rem;
+    font: inherit;
+}
+
+.neoterra-order-controls select[hidden] {
+    display: none;
+}
+
+.neoterra-order-controls select:focus-visible {
+    outline: 2px solid var(--nt-accent);
+    outline-offset: 1px;
+}
+
+.neoterra-order-row.is-captured,
+.neoterra-order-row.is-fallen {
+    opacity: 0.7;
+    border-left: 3px solid var(--nt-warning);
+}
+
+.neoterra-order-row.is-recovering {
+    border-left: 3px solid var(--nt-warning);
+}
+
+.neoterra-order-note:empty {
+    display: none;
+}
+
+.neoterra-dawn-reports {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.neoterra-dawn-report {
+    padding: 8px 10px;
+    background: var(--nt-bg-panel);
+    border: 1px solid var(--nt-border);
+    border-left: 3px solid var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+}
+
+.neoterra-dawn-report summary {
+    cursor: pointer;
+    color: var(--nt-accent);
+    min-height: 1.8rem;
+}
+
+.neoterra-dawn-entries {
+    margin: 6px 0 0;
+    padding-left: 1.1rem;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    .neoterra-order-controls select {
+        flex-basis: 100%;
+        min-height: 2.6rem;
+    }
+
+    .neoterra-domain {
+        padding: 10px;
+    }
+}
+
+/* Phase 5: downtime picker */
+.neoterra-downtime-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    margin: 0;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: normal;
+    box-sizing: border-box;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+}
+.neoterra-downtime-picker .neoterra-downtime-choice small {
+    flex: 0 0 auto;
+    opacity: 0.75;
+}

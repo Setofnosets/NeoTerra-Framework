@@ -54,6 +54,7 @@ import {
     validateEditorPatch,
 } from './overlay.js';
 import { mountCityMap, mountFallbackMap } from './map.js';
+import { leadMarkers } from '../flows/leads.js';
 import { playerMarkerPoint } from './leaflet-adapter.js';
 import {
     buildLocationPopupModel,
@@ -407,6 +408,7 @@ export async function mountMapPanel(options = {}) {
         loadSources: options.loadSources ?? loadMapSources,
         leaflet: options.leaflet ?? null,
         onTravel,
+        onFollow: typeof options.onFollow === 'function' ? options.onFollow : null,
         // The X closes the map *window*; the host (the shell) decides what that
         // means outside the panel. Without it the button was dead: the state
         // machine reached `closed` but nothing was hidden.
@@ -1123,6 +1125,7 @@ function refreshMapLayers(state) {
     // "You are here" follows `scene.locationId` on every MAP_UPDATED, and the
     // previewed route follows the live graph (a bridge may have just closed).
     cityMap.setPlayerLocation?.(playerMarkerPoint(state.viewModel));
+    cityMap.setLeadMarkers?.(leadMarkers(readState(state)));
     cityMap.showRoute?.(
         state.submenu?.selection && state.preview?.state === 'route' ? state.preview.path : [],
     );
@@ -1748,6 +1751,12 @@ async function loadAndMount(state) {
             onSelect: (selection) => selectFeature(state, selection),
             getPopupHtml: (selection) => popupHtmlFor(state, selection),
             onTravelRequest: (locationId) => requestTravelTo(state, locationId),
+            leadMarkers: leadMarkers(readState(state)),
+            onFollowRequest: (leadId) => {
+                if (typeof state.onFollow === 'function') {
+                    void state.onFollow(leadId);
+                }
+            },
         });
         if (mounted !== state) {
             cityMap?.destroy?.();

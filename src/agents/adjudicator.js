@@ -14,6 +14,8 @@
 import { AgentAbortedError } from './client.js';
 import { isAgentEnabled } from './availability.js';
 import { createLogger } from '../core/logger.js';
+import { ORDER_TARGETS, normalizeConversion } from '../core/phase5-contract.js';
+import { methodById, methodsInPlay } from '../data/methods.js';
 import { conditionLevel, describeResource } from '../context/descriptors.js';
 import {
     FIGHT_KINDS,
@@ -256,6 +258,155 @@ export function buildAdjudicatorPrompt({ state = null, attempt = null, encounter
     return sections.join('\n');
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Orders (phase 5): one call per dawn, for every non-Rest order       */
+/* ------------------------------------------------------------------ */
+
+export const ORDERS_SCHEMA = Object.freeze({
+    type: 'object',
+    additionalProperties: false,
+    required: ['judgments'],
+    properties: {
+        judgments: {
+            type: 'array',
+            maxItems: 24,
+            items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['convertId', 'odds', 'reason'],
+                properties: {
+                    convertId: { type: 'string', maxLength: 160 },
+                    odds: { type: 'string', enum: [...ODDS_LABELS] },
+                    reason: { type: 'string', maxLength: 160 },
+                    stakes: {
+                        type: 'object',
+                        additionalProperties: false,
+                        properties: {
+                            success: { type: 'string', maxLength: 160 },
+                            failure: { type: 'string', maxLength: 160 },
+                        },
+                    },
+                },
+            },
+        },
+    },
+});
+
+const MAX_ORDERS = 12;
+const ORDER_POWERS = 6;
+
+/** The judgment used for one order when no one weighed it: risky. */
+export function fallbackOrderJudgment() {
+    return {
+        odds: 'risky',
+        reason: 'No one weighed this up; it could go either way.',
+        stakes: { success: '', failure: '' },
+        fallback: true,
+    };
+}
+
+/** `{ [convertId]: judgment }`, all risky: the engine's own answer. */
+export function fallbackOrderJudgments(orders) {
+    return Object.fromEntries(asArray(orders)
+        .filter((order) => typeof order?.convertId === 'string')
+        .map((order) => [order.convertId, fallbackOrderJudgment()]));
+}
+
+/**
+ * Normalize the model's answer against the orders asked about: only known
+ * convert ids, only known odds. An order the model skipped (or garbled) falls
+ * back to risky, so every order always has a judgment.
+ */
+export function normalizeOrderJudgments(raw, orders) {
+    const given = new Map(asArray(isObject(raw) ? raw.judgments : null)
+        .filter((entry) => isObject(entry) && typeof entry.convertId === 'string')
+        .map((entry) => [entry.convertId, entry]));
+    const out = {};
+    for (const order of asArray(orders)) {
+        if (typeof order?.convertId !== 'string') {
+            continue;
+        }
+        const entry = given.get(order.convertId);
+        if (!entry || !ODDS_LABELS.includes(entry.odds)) {
+            out[order.convertId] = fallbackOrderJudgment();
+            continue;
+        }
+        const stakes = isObject(entry.stakes) ? entry.stakes : {};
+        out[order.convertId] = {
+            odds: entry.odds,
+            reason: clip(entry.reason, 160) || 'Hard to say how this goes.',
+            stakes: { success: clip(stakes.success, 160), failure: clip(stakes.failure, 160) },
+            fallback: false,
+        };
+    }
+    return out;
+}
+
+function orderSubject(state, order) {
+    const kind = ORDER_TARGETS[order.kind];
+    if (kind === 'character') {
+        const target = state?.characters?.[order.targetId];
+        return {
+            target: 'character',
+            name: target?.displayName ?? order.targetId,
+            side: target?.side ?? null,
+            at: target?.locationId ? (state?.locations?.[target.locationId]?.name ?? target.locationId) : null,
+            powers: effectivePowers(target).slice(0, ORDER_POWERS).map(powerLine),
+            knownWeaknesses: discoveredWeaknesses(state, order.targetId).map((weakness) => ({ name: weakness.name, description: weakness.description })),
+        };
+    }
+    if (kind === 'location') {
+        const place = state?.locations?.[order.targetId];
+        return {
+            target: 'location',
+            name: place?.name ?? order.targetId,
+            status: place?.status ?? null,
+            heldBy: place?.factionId ? (state?.factions?.[place.factionId]?.name ?? place.factionId) : null,
+        };
+    }
+    const places = Object.values(isObject(state?.locations) ? state.locations : {})
+        .filter((place) => isObject(place) && String(place.district ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === order.targetId);
+    return {
+        target: 'district',
+        name: places[0]?.district ?? order.targetId,
+        places: places.slice(0, 5).map((place) => place.name),
+    };
+}
+
+/**
+ * The prompt for a dawn's orders: each convert's real powers, the order, its
+ * target and the place. Nothing here is a number; the agent answers in odds.
+ */
+export function buildOrdersPrompt({ state = null, orders = [] } = {}) {
+    const lines = asArray(orders).slice(0, MAX_ORDERS).map((order) => {
+        const convert = state?.characters?.[order.convertId];
+        const method = methodById(methodsInPlay(state), normalizeConversion(convert?.conversion)?.methodId);
+        return {
+            convertId: order.convertId,
+            name: convert?.displayName ?? order.convertId,
+            convertedBy: method?.name ?? null,
+            powers: effectivePowers(convert).slice(0, MAX_POWERS).map(powerLine),
+            injuries: asArray(convert?.injuries).filter((entry) => typeof entry === 'string').slice(0, 4).map((entry) => clip(entry, 80)),
+            at: convert?.locationId ? (state?.locations?.[convert.locationId]?.name ?? convert.locationId) : null,
+            order: order.kind,
+            ...orderSubject(state, order),
+        };
+    });
+    return [
+        'It is dawn. The player is a villain whose converted followers carried out standing orders overnight, away from the player.',
+        'Judge each order ONCE: how likely is this follower to pull it off, given only the powers, target and place listed below? Use impossible only when it plainly cannot work. Return JSON only.',
+        'Hunt: catch a character and bring them in. Guard: hold a place against the Resistance. Scout: look for leads in a district. Intimidate: lean on a character until they are afraid.',
+        'reason: one short line. stakes: what success and failure each mean, one short clause each. Never use numbers or odds in the words.',
+        '',
+        '## Orders',
+        JSON.stringify(lines),
+        '',
+        '## Response shape',
+        JSON.stringify(ORDERS_SCHEMA),
+    ].join('\n');
+}
+
 /**
  * Create the adjudicator. `adjudicate` never throws: anything but an abort
  * resolves to `{ ok: true, adjudication, fallback: true, reason }`.
@@ -322,5 +473,53 @@ export function createAdjudicator({ runner = null, getSettings = null, log = nul
         }
     }
 
-    return { adjudicate, prompt: buildAdjudicatorPrompt };
+    /**
+     * Judge a dawn's orders in one call: `{ ok, judgments, fallback?, reason? }`.
+     * `orders` is `[{ convertId, kind, targetId }]`. Never throws; only an
+     * abort resolves `{ ok: false }`. The agent off, failing or timing out
+     * judges every order "risky".
+     */
+    async function adjudicateOrders(request = {}) {
+        const { state = null, signal } = request;
+        const orders = asArray(request.orders).filter((order) => isObject(order) && typeof order.convertId === 'string');
+        const fallback = (reason) => ({ ok: true, judgments: fallbackOrderJudgments(orders), fallback: true, reason });
+        if (orders.length === 0) {
+            return { ok: true, judgments: {} };
+        }
+        try {
+            const settings = settingsFor(request);
+            const agentSettings = settings?.agents?.adjudicator ?? {};
+            if (agentSettings.enabled === false || !isAgentEnabled(settings, 'adjudicator')) {
+                return fallback('disabled');
+            }
+            if (typeof runner?.runAgent !== 'function') {
+                return fallback('no-runner');
+            }
+            const response = await runner.runAgent({
+                agentId: 'adjudicator',
+                prompt: buildOrdersPrompt({ state, orders }),
+                schema: ORDERS_SCHEMA,
+                overrides: {
+                    timeoutMs: Number.isFinite(agentSettings.timeoutMs) && agentSettings.timeoutMs > 0
+                        ? agentSettings.timeoutMs
+                        : DEFAULT_TIMEOUT_MS,
+                },
+                signal,
+            });
+            const raw = responseValue(response);
+            if (!isObject(raw) || !Array.isArray(raw.judgments)) {
+                logWarning(log, 'Adjudicator returned unusable order judgments; using the fallback');
+                return fallback('invalid-output');
+            }
+            return { ok: true, judgments: normalizeOrderJudgments(raw, orders) };
+        } catch (error) {
+            if (isAbortError(error) && !error.timedOut) {
+                return { ok: false, reason: 'aborted' };
+            }
+            logWarning(log, 'Adjudicator failed on the dawn orders; using the fallback', error);
+            return fallback(isAbortError(error) ? 'timeout' : 'error');
+        }
+    }
+
+    return { adjudicate, adjudicateOrders, prompt: buildAdjudicatorPrompt };
 }

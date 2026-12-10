@@ -16,7 +16,9 @@ import {
     isClockHeld,
 } from '../core/world-clock.js';
 import { discoveredWeaknessIds, normalizeItem, normalizeWeakness } from '../core/attempt-contract.js';
+import { PROGRESS_PER_STAGE, addCorruption } from '../core/phase5-contract.js';
 import { applyWorldEvents } from '../state/reducer.js';
+import { methodsInPlay } from '../data/methods.js';
 import { validateWorldState } from '../state/world-state.js';
 import { analyzePacing, recordPacing } from '../flows/pacing.js';
 import { shouldRunCastDirector } from '../flows/initiative.js';
@@ -139,6 +141,7 @@ export const STATE_TRACKER_SCHEMA = Object.freeze({
                     type: { type: 'string', maxLength: 80 },
                     affinityDelta: { type: 'number', minimum: -100, maximum: 100 },
                     tensionDelta: { type: 'number', minimum: -100, maximum: 100 },
+                    affectionDelta: { type: 'number', minimum: -100, maximum: 100 },
                     notes: { type: 'string', maxLength: 240 },
                 },
             },
@@ -238,6 +241,29 @@ function buildIntelReference(state) {
     ];
 }
 
+/** One line, cut at a word boundary. */
+function oneLine(value, max) {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/**
+ * The corruption methods in play (id, name, owner, how, requirements), so a
+ * `fate` op can say `converted` / `cured` with a `methodId`. Words only.
+ */
+function buildMethodReference(state) {
+    const methods = methodsInPlay(state).slice(0, 8);
+    if (methods.length === 0) return [];
+    const lines = ['Corruption methods in play (for `converted` / `cured` fate ops; `methodId` is the id):'];
+    for (const method of methods) {
+        const owner = state?.characters?.[method.ownerId]?.displayName ?? (method.ownerId === 'player' ? 'the player' : method.ownerId);
+        const requires = method.requirements ? `; requires: ${oneLine(method.requirements, 120)}` : '';
+        const cure = method.cure ? `; cure: ${oneLine(method.cure.how, 100)}` : '; no cure';
+        lines.push(`- ${method.id} (${method.name}, by ${owner}): ${oneLine(method.how, 160)}${requires}${cure}`);
+    }
+    return lines;
+}
+
 /** Ids the tracker may use in ops: places, people, factions, leads, items. */
 function buildOpReference(state, knightForms = null) {
     const lines = ['## Reference (ids for ops)'];
@@ -257,12 +283,13 @@ function buildOpReference(state, knightForms = null) {
     lines.push(`Characters: ${people.join('; ') || '(none)'}`);
     const factions = Object.entries(state?.factions ?? {}).map(([id, faction]) => `${id} (${faction?.name ?? id})`);
     lines.push(`Factions: ${factions.join('; ') || '(none)'}`);
-    const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title})`);
+    const leads = readOpenLeads(state).map((lead) => `${lead.id} (${lead.title}${lead.destinationId && state?.locations?.[lead.destinationId] ? `, points to ${lead.destinationId}` : ''}${lead.reward?.kind && lead.reward.kind !== 'none' ? `, promises ${lead.reward.kind}` : ''})`);
     lines.push(`Open leads: ${leads.join('; ') || '(none)'}`);
     const items = asArray(state?.flags?.inventory).map(normalizeItem).filter(Boolean)
         .map((item) => (item.status === 'damaged' ? `${item.name} (damaged)` : item.name));
     lines.push(`Carried items: ${items.join(', ') || '(none)'}`);
     lines.push(...buildIntelReference(state));
+    lines.push(...buildMethodReference(state));
     const knights = Object.entries(isObject(knightForms) ? knightForms : {})
         .filter(([id, formId]) => state?.characters?.[id] && typeof formId === 'string')
         .map(([id, formId]) => `${id} -> ${formId}`);
@@ -361,9 +388,17 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('  A spot in another known location is a `to` move, never a `place`. Set `byPlayer` true when');
     lines.push("  the player's own message chose to go there.");
     lines.push('- present: a character `characterId` entered (`action` "enter") or left ("leave") the scene.');
-    lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta).');
+    lines.push('- relationship: standing with `withCharacterId` changed (affinityDelta, tensionDelta, affectionDelta).');
+    lines.push('  affinity = trust and loyalty; tension = friction (rises with conflict, falls with calm); affection =');
+    lines.push('  personal warmth and attraction (only the prose can raise it; a kind or charged moment moves it a few');
+    lines.push('  points, a lasting bond more). Report each scale only when the prose supports it.');
     lines.push('- lead: a concrete thread to follow was found (`action` "add", `title`, `detail`), or an open');
-    lines.push('  lead was settled (`action` "resolve", `leadId`).');
+    lines.push('  lead was settled (`action` "resolve", `leadId`). A new lead may also carry: `destinationId` (the');
+    lines.push('  known location it POINTS to, not where the player stands now), `setup` (the scene waiting there, one');
+    lines.push('  or two sentences), `risk` ("low", "real" or "grave"), and `reward` {`kind`: "intel", "item", "ally",');
+    lines.push('  "lead" or "none", `text`, and `characterId` / `weaknessId` / `itemName` where they apply} for what');
+    lines.push('  it promises. When settling a lead, give a `reward` only if the message paid out what the lead');
+    lines.push('  promised, with the same kind.');
     lines.push('- item: the player gained or lost (`action` "gain"/"lose") a notable object `name`. For a gain,');
     lines.push('  add `description` and `enables` (what it lets the carrier do) when the prose shows what it does.');
     lines.push('  Gaining a carried item again only updates its text. `action` "repair" when a damaged item is fixed.');
@@ -373,8 +408,11 @@ export function buildStateTrackerPrompt({ state, message = '', recentMessages = 
     lines.push('- faction: a faction `factionId` gained or lost ground (influenceDelta -10..10), or the player');
     lines.push('  openly joined it (`allegiance` "join").');
     lines.push('- fate: a character (`characterId`, "player" for the player) ended up dead, captured, missing,');
-    lines.push('  corrupted, transformed, knighted, freed, or recovered (`outcome`). Only when it is final in the prose.');
+    lines.push('  corrupted, transformed, knighted, converted, cured, freed, or recovered (`outcome`). Only when it is final in the prose.');
     lines.push('  For a knighting, give `formId` only when the reference lists a knight form for that character.');
+    lines.push('  `converted`: someone was changed by one of the corruption methods listed in the reference (give its');
+    lines.push('  `methodId`; the method\'s requirements must have been met in the prose). `cured`: a converted');
+    lines.push('  character was freed of that method by its cure (give the same `methodId`). Never for threats.');
     lines.push('Leads: only a concrete, new thread worth a trip (a name, a place, a time). At most one per message;');
     lines.push('never a variant of an open lead.');
     lines.push('Return JSON only. No prose.');
@@ -455,6 +493,11 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
     const rejected = [];
     const changedPaths = [];
     const seenPaths = new Set();
+    let corruptionNow = {
+        stage: Number.isInteger(view.role?.corruption?.stage) ? view.role.corruption.stage : 0,
+        progress: Number.isFinite(view.role?.corruption?.progress) ? view.role.corruption.progress : 0,
+        source: view.role?.corruption?.source ?? null,
+    };
 
     // A `condition` op is a player change in op form.
     const conditionChanges = asArray(output.ops)
@@ -524,9 +567,16 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
         seenPaths.add(path);
         changedPaths.push(path);
 
-        if (path === 'stamina.current' || path === 'stamina.max'
-            || path === 'willpower.current' || path === 'willpower.max'
-            || path === 'corruption.stage' || path === 'corruption.progress') {
+        if (path === 'corruption.stage' || path === 'corruption.progress') {
+            // Increases go through the corruption roll-over (100 progress is a
+            // stage); decreases are plain sets.
+            const event = trackerCorruptionEvent(path, normalized.value, corruptionNow);
+            events.push(event);
+            corruptionNow = event.type === 'ADD_PLAYER_CORRUPTION'
+                ? addCorruption(corruptionNow, event.amount, null)
+                : { ...corruptionNow, [path === 'corruption.stage' ? 'stage' : 'progress']: normalized.value };
+        } else if (path === 'stamina.current' || path === 'stamina.max'
+            || path === 'willpower.current' || path === 'willpower.max') {
             events.push({ type: 'SET_PLAYER_STAT', path, value: normalized.value });
         } else if (path === 'outfit' || path === 'mood' || path === 'notes') {
             events.push({ type: 'SET_PLAYER_STAT', path, value: normalized.value });
@@ -554,7 +604,10 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
         const tensionDelta = Number.isFinite(relationship.tensionDelta)
             ? relationship.tensionDelta
             : 0;
-        if (affinityDelta === 0 && tensionDelta === 0
+        const affectionDelta = Number.isFinite(relationship.affectionDelta)
+            ? relationship.affectionDelta
+            : 0;
+        if (affinityDelta === 0 && tensionDelta === 0 && affectionDelta === 0
             && typeof relationship.notes !== 'string'
             && typeof relationship.type !== 'string') {
             continue;
@@ -566,6 +619,7 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
                 b: targetId,
                 affinityDelta,
                 tensionDelta,
+                ...(affectionDelta !== 0 ? { affectionDelta } : {}),
                 ...(typeof relationship.type === 'string'
                     ? { relationshipType: relationship.type }
                     : {}),
@@ -577,6 +631,7 @@ export function normalizeStateTrackerResult({ result, state, engineCharged = fal
                 withCharacterId: targetId,
                 affinityDelta,
                 tensionDelta,
+                ...(affectionDelta !== 0 ? { affectionDelta } : {}),
                 ...(typeof relationship.type === 'string'
                     ? { relationshipType: relationship.type }
                     : {}),
@@ -716,7 +771,7 @@ export function applyTrackerOps(store, result, { settings = {}, context = {}, lo
             failed: applied.failed,
             pending: readPendingOps(next).filter((entry) => plan.pending.includes(entry.op)),
             lapsed: expired.lapsed,
-            ignored: plan.ignored,
+            ignored: [...plan.ignored, ...(applied.dropped ?? []).map((entry) => ({ op: entry.op, reason: `reward-dropped:${entry.reason}` }))],
             rejected: plan.rejected,
             minMinutes,
         };
@@ -724,6 +779,25 @@ export function applyTrackerOps(store, result, { settings = {}, context = {}, lo
         logWarning(log, 'Tracker ops rejected; state unchanged', error);
         return { ...empty, ok: false, error: error?.message ?? String(error) };
     }
+}
+
+/**
+ * The event for a tracker-reported corruption value (absolute, like the other
+ * paths): a rise adds the difference through `ADD_PLAYER_CORRUPTION`, so
+ * progress rolls into stages; anything else sets the value.
+ */
+function trackerCorruptionEvent(path, value, current) {
+    if (path === 'corruption.stage' && value > current.stage) {
+        return {
+            type: 'ADD_PLAYER_CORRUPTION',
+            amount: (value - current.stage) * PROGRESS_PER_STAGE - current.progress,
+            methodId: null,
+        };
+    }
+    if (path === 'corruption.progress' && value > current.progress) {
+        return { type: 'ADD_PLAYER_CORRUPTION', amount: value - current.progress, methodId: null };
+    }
+    return { type: 'SET_PLAYER_STAT', path, value };
 }
 
 function manualEventFor(path, value, role) {
@@ -961,6 +1035,7 @@ export async function runTurnPipeline({
     tickTurns = 1,
     elapsedMinutes = undefined,
     worldTick = null,
+    dawn = null,
     onStage = null,
     defer = null,
     log = null,
@@ -1098,6 +1173,9 @@ export async function runTurnPipeline({
     // automatic turn uses the clock-aware payload; an explicit multi-turn tick
     // keeps its exact length.
     let ticked = false;
+    // The world as it was before this turn's tick: the dawn flow counts the
+    // dawns the clock crossed against it.
+    const beforeClock = store.get();
     if (Number.isFinite(tickTurns) && tickTurns > 0) {
         emitStage('clock', 'start', { turns: tickTurns });
         try {
@@ -1152,6 +1230,24 @@ export async function runTurnPipeline({
                 error: error?.message ?? String(error),
             });
             emitStage('world-tick', 'failed', { error: error?.message ?? String(error) });
+        }
+    }
+
+    // Stage 1.6: the villain strategy layer. At each dawn the clock crossed,
+    // the player's converts carry out their orders; the results (and the
+    // Resistance's new stages) land in this same turn's changes.
+    let dawnReport = { ran: false, reason: 'absent' };
+    if (typeof dawn?.run === 'function') {
+        emitStage('dawn', 'start');
+        try {
+            const report = await dawn.run({ before: beforeClock });
+            dawnReport = isObject(report) ? report : { ran: false, reason: 'invalid-report' };
+            emitStage('dawn', 'done', { ran: dawnReport.ran === true });
+        } catch (error) {
+            dawnReport = { ran: false, reason: 'failed', error: error?.message ?? String(error) };
+            logWarning(log, 'Dawn orders failed; the turn stands', error);
+            errors.push({ stage: 'dawn', error: error?.message ?? String(error) });
+            emitStage('dawn', 'failed', { error: error?.message ?? String(error) });
         }
     }
 
@@ -1392,6 +1488,7 @@ export async function runTurnPipeline({
         turn,
         clock,
         worldTick: worldTickReport,
+        dawn: dawnReport,
         pacing: pacingReport,
         tracker: trackerReport,
         storyline,

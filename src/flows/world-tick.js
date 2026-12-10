@@ -326,7 +326,9 @@ export function planWorldTick({
             .filter((character) => (
                 character.controlledBy === 'npc'
                 && character.alive === true
-                && !terminal.has(character.status)
+                // A converted character keeps moving: "corrupted" alone is
+                // terminal, but a recorded conversion is not.
+                && (!terminal.has(character.status) || (character.status === 'corrupted' && isObject(character.conversion)))
                 && !present.has(character.charId)
                 && !pins.has(character.charId)
                 && character.charId !== playerCharacterId

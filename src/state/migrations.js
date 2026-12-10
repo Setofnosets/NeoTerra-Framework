@@ -12,6 +12,7 @@ import { abilitySummaryLines } from '../data/card-facets.js';
 import { isUsableGoal } from '../data/goals.js';
 import { isPlayerCharacter } from './selectors.js';
 import { applyWorldEvents } from './reducer.js';
+import { methodsInPlay, seasonMainMethod, shippedMethods } from '../data/methods.js';
 const STATUSES = Object.freeze([
     'active',
     'offscreen',
@@ -219,6 +220,61 @@ function normalizeCharacterFacets(document) {
 }
 
 /**
+ * Phase 5 (player part): every character and the player carry an Ascension
+ * meter (`{ progress }`, 0..100); older documents start at 0. Fill-only and
+ * idempotent: an existing value is only clamped into range.
+ */
+function normalizeAscension(document) {
+    const fix = (holder) => {
+        if (!isObject(holder)) {
+            return;
+        }
+        const progress = Number(holder.ascension?.progress);
+        holder.ascension = {
+            ...(isObject(holder.ascension) ? holder.ascension : {}),
+            progress: Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0,
+        };
+    };
+    fix(document?.player);
+    if (isObject(document?.characters)) {
+        for (const character of Object.values(document.characters)) {
+            fix(character);
+        }
+    }
+    return document;
+}
+
+/**
+ * Phase 5 (O1, player part): a player already past corruption stage 0 whose
+ * chat has no source gets the season's main method as its source. Needs the
+ * shipped methods, so it is not part of `migrateWorldState`: run it after
+ * `loadShippedMethods()` resolves (the shell does, once per chat load).
+ * Idempotent and harmless with no methods loaded: it changes nothing until a
+ * method is in play, and never touches a player that already has a source.
+ *
+ * @param {object} raw
+ * @param {object[]} [shipped] shipped methods (default: the loaded ones)
+ * @returns {{ state: object, changed: boolean }}
+ */
+export function backfillPlayerCorruptionSource(raw, shipped = shippedMethods()) {
+    const corruption = raw?.player?.corruption;
+    if (!isObject(corruption) || !(Number(corruption.stage) > 0) || typeof corruption.source === 'string') {
+        return { state: raw, changed: false };
+    }
+    const method = seasonMainMethod(raw, shipped);
+    if (!method) {
+        return { state: raw, changed: false };
+    }
+    const next = clone(raw);
+    next.player.corruption = { ...next.player.corruption, source: method.id };
+    const character = next.player.identity === 'canon' ? next.characters?.[next.player.characterId] : null;
+    if (isObject(character) && isObject(character.corruption) && !(typeof character.corruption.source === 'string')) {
+        character.corruption = { ...character.corruption, source: method.id };
+    }
+    return { state: next, changed: true };
+}
+
+/**
  * Fill missing card-derived facets (skills, traits, abilities, goals, aliases,
  * tags) on a stored world from `profiles.json`. Fill-empty only and idempotent:
  * a live/tracker goal is never touched.
@@ -369,6 +425,64 @@ export function refreshCanonPowers(raw, profiles) {
         : { state: raw, changed: false, updated };
 }
 
+/**
+ * Older chats marked a converted character `status: 'corrupted'` and nothing
+ * else (and the world tick froze them). Phase 5 records the conversion on the
+ * character instead (decision O1). Each such character is given the
+ * conversion of the method in play whose victims become their current card's
+ * kind (`registry` supplies the card kind), else the season's main method.
+ *
+ * Their status goes back to 'active': the conversion now carries the meaning,
+ * and 'corrupted' alone is terminal for the world tick (they would stay
+ * frozen off-screen). Side, card and everything else are left as they are.
+ *
+ * Needs the methods: with none in play nothing changes and `pending` is true,
+ * so the caller runs it again once the shipped methods have loaded. A run on
+ * a migrated chat changes nothing (idempotent).
+ *
+ * `methods` defaults to the registry (`methodsInPlay`); tests pass fixtures.
+ *
+ * @returns {{ state: object, changed: boolean, adopted: string[], pending: boolean }}
+ */
+export function adoptCorruptedConversions(raw, { registry = null, methods = null } = {}) {
+    if (!isObject(raw) || !isObject(raw.characters)) {
+        return { state: raw, changed: false, adopted: [], pending: false };
+    }
+    const stuck = Object.values(raw.characters).filter((character) => isObject(character)
+        && character.status === 'corrupted'
+        && !isObject(character.conversion)
+        && !isPlayerCharacter(raw, character.charId));
+    if (stuck.length === 0) {
+        return { state: raw, changed: false, adopted: [], pending: false };
+    }
+    const inPlay = Array.isArray(methods) ? methods : methodsInPlay(raw);
+    if (inPlay.length === 0) {
+        return { state: raw, changed: false, adopted: [], pending: true };
+    }
+    const fallback = Array.isArray(methods)
+        ? (inPlay.find((method) => method.ownerId !== 'player') ?? null)
+        : seasonMainMethod(raw);
+    const kindOf = (character) => {
+        const entry = asArray(registry?.entries).find((candidate) => candidate?.id === character.formId);
+        return entry?.formKind ?? character.formKind ?? null;
+    };
+    const next = clone(raw);
+    const turn = asInteger(next.meta?.turn, 0);
+    const adopted = [];
+    for (const character of stuck) {
+        const kind = kindOf(character);
+        const method = (kind && inPlay.find((candidate) => candidate.becomes.formKind === kind)) || fallback;
+        if (!method) {
+            continue;
+        }
+        const target = next.characters[character.charId];
+        target.conversion = { methodId: method.id, ownerId: method.ownerId, turn };
+        target.status = 'active';
+        adopted.push(character.charId);
+    }
+    return { state: adopted.length > 0 ? next : raw, changed: adopted.length > 0, adopted, pending: false };
+}
+
 /** Journal note left when an old-format fight is closed on load. */
 export const LEGACY_FIGHT_NOTE = 'An unfinished fight from an older version was closed.';
 
@@ -491,7 +605,43 @@ export function migrateWorldState(raw) {
 
     document.schemaVersion = CURRENT_WORLD_STATE_VERSION;
     document = stripPlayerFromPresence(document);
-    return normalizeCharacterFacets(document);
+    document = normalizeRelationshipAffection(document);
+    return normalizeAscension(normalizeCharacterFacets(document));
+}
+
+/**
+ * Phase 5: every relationship record carries `affection` (0..100). Older
+ * chats read 0 (indifferent). Covers the world pairs, the player's own list
+ * and each character's mirror. Idempotent; leaves a valid value alone.
+ */
+export function normalizeRelationshipAffection(document) {
+    if (!isObject(document)) {
+        return document;
+    }
+    const fix = (list) => {
+        if (!Array.isArray(list)) {
+            return;
+        }
+        for (const record of list) {
+            if (!isObject(record)) {
+                continue;
+            }
+            const value = Number(record.affection);
+            record.affection = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+        }
+    };
+    fix(document.relationships);
+    if (isObject(document.player)) {
+        fix(document.player.relationships);
+    }
+    if (isObject(document.characters)) {
+        for (const character of Object.values(document.characters)) {
+            if (isObject(character)) {
+                fix(character.relationships);
+            }
+        }
+    }
+    return document;
 }
 
 /** True when a stored document needs migration. */

@@ -105,6 +105,20 @@
       "status": "active"
     },
     {
+      "id": "ginnys-regime",
+      "influence": 45,
+      "status": "active",
+      "goals": [
+        "Destroy Noah and hold the skies",
+        "Recondition captured heroes through the Winter Rebirth Program"
+      ]
+    },
+    {
+      "id": "kitsune-corporation",
+      "influence": 20,
+      "status": "active"
+    },
+    {
       "id": "corvus-corp",
       "influence": 40,
       "status": "active"
@@ -140,7 +154,7 @@
       "id": "s4.threat.ginny-avalanche",
       "name": "Ginny Aylesworth / Avalanche",
       "rank": "main",
-      "sourceFactionId": null,
+      "sourceFactionId": "ginnys-regime",
       "agenda": "Grind the industrial belt into a personal fiefdom, then bury the city's heroes under the weight of their own failures.",
       "stages": [
         "Rust Yard falls",
@@ -155,7 +169,7 @@
       "id": "s4.threat.cold-front",
       "name": "The Cold Front",
       "rank": "secondary",
-      "sourceFactionId": "clarity",
+      "sourceFactionId": "ginnys-regime",
       "agenda": "Convert key heroines into coldhearted loyalists through staged betrayals and emotional freeze-outs.",
       "stages": [
         "Isolate a target",
@@ -243,7 +257,7 @@
       "id": "s4.escalation.phage-clotho",
       "order": 30,
       "title": "Phage Clotho Activates",
-      "description": "Noah's conversion system goes live, and a named metahuman is rewritten into a Clarity asset.",
+      "description": "The war's first great conversion lands: Ginny's Regime hands a captured hero to Kitsune Corporation, who rebuild them into a weapon. Noah's hivemind grid may make a host of someone else instead.",
       "act": "escalation",
       "conditions": {
         "turnRange": [
@@ -273,13 +287,13 @@
       "deadlineTurns": 35,
       "deadlineDate": "2043-08-15",
       "deadlineConsequence": "Phage Clotho spreads to the general population; the main threat advances and panic grows.",
-      "rewriteHints": "Any declared transformation may substitute. If a different threat owns the escalation, record the substitution and keep the same function."
+      "rewriteHints": "Any declared transformation may substitute, including one of Noah's hosts. Kitsune Corporation's reconstruction (Cyber Dragon) is the canon version. If a different threat owns the escalation, record the substitution and keep the same function."
     },
     {
       "id": "s4.escalation.ice-queen",
       "order": 40,
       "title": "The Ice Queen",
-      "description": "Claire coldheartedly rewrites a hero she once cared for — or is rewritten herself — making the Cold Front visible and devastating.",
+      "description": "Ginny's Winter Rebirth Program freezes Claire Atropos herself into the Ice Queen — or another hero — making the Cold Front visible and devastating. Claire is the victim here, not the converter.",
       "act": "escalation",
       "conditions": {
         "turnRange": [
@@ -304,7 +318,7 @@
       "deadlineTurns": 45,
       "deadlineDate": "2043-09-15",
       "deadlineConsequence": "The coldhearted conversion lands on a different heroine; the city loses a public symbol of warmth.",
-      "rewriteHints": "Any coldhearted rule may be used, including reversing an existing one. The function is a transformation that makes the winter feel personal."
+      "rewriteHints": "Any coldhearted rule may be used, including reversing an existing one. Ginny is the converter and the victim is the one who is frozen. The function is a transformation that makes the winter feel personal."
     },
     {
       "id": "s4.climax.assault-clarity",

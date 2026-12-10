@@ -179,7 +179,7 @@ test('manual edits win for exactly one tracker pass and are then cleared', () =>
     assert.equal(store.get().player.stamina.current, 10);
 });
 
-test('stamina and willpower clamp at 0 and max; corruption progress clamps at 100', () => {
+test('stamina and willpower clamp at 0 and max; a full corruption report rolls into a stage', () => {
     const store = makeStore('s1');
     const state = store.get();
     const high = normalizeStateTrackerResult({
@@ -195,7 +195,9 @@ test('stamina and willpower clamp at 0 and max; corruption progress clamps at 10
     applyStateTrackerResult(store, high);
     assert.equal(store.get().player.stamina.current, store.get().player.stamina.max);
     assert.equal(store.get().player.willpower.current, 0);
-    assert.equal(store.get().player.corruption.progress, 100);
+    // The report clamps at 100 progress, which is one stage: the roll-over leaves it at stage 1.
+    assert.equal(store.get().player.corruption.stage, 1);
+    assert.equal(store.get().player.corruption.progress, 0);
 });
 
 test('malformed responses and unknown paths are discarded without a state change', () => {
@@ -392,7 +394,9 @@ test('the villain-POV sheet uses villain-side labels and the same modular fields
     assert.equal(sheet.roleLabel, 'Villain');
     assert.match(sheet.playingAs, /Playing as/);
     assert.equal(sheet.labels.stamina, 'Dominion');
-    assert.equal(sheet.labels.corruption, 'Ascension');
+    assert.equal(sheet.labels.corruption, 'Corruption');
+    assert.equal(sheet.labels.ascension, 'Ascension');
+    assert.equal(sheet.ascension.label, 'Ascension');
     assert.ok(sheet.statusChips.some((chip) => chip.label === 'Villain POV'));
     assert.ok(sheet.form.label);
 

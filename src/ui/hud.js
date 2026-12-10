@@ -21,6 +21,7 @@ import { describeFight, describeResource } from '../context/descriptors.js';
 import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
 import { renderTurnSummaryMarkup } from './turn-summary.js';
 import { buildClockChipModel } from './clock-chip.js';
+import { downtimeActionsFor, downtimeNeeds } from '../flows/downtime.js';
 
 const logger = createLogger('hud');
 
@@ -189,6 +190,16 @@ export function buildHudView({
                 stage: sheet.corruption.stage,
                 progress: sheet.corruption.progress,
                 active: sheet.corruption.active,
+                word: sheet.corruption.word ?? null,
+                sourceName: sheet.corruption.sourceName ?? null,
+            }
+            : null,
+        ascension: sheet?.ascension
+            ? {
+                label: sheet.ascension.label,
+                progress: sheet.ascension.progress,
+                active: sheet.ascension.active,
+                full: sheet.ascension.full,
             }
             : null,
         threat: home.threat,
@@ -201,7 +212,11 @@ export function buildHudView({
         // The fight in words (the upper hand, injuries, how close to the end).
         fight: buildHudFight(state),
         actions: HUD_ACTIONS.map((action) => ({ ...action })),
-        downtimeActions: HUD_DOWNTIME_ACTIONS.map((action) => ({ ...action })),
+        // Patrol and Work are Prowl and Keep up appearances in villain seasons.
+        downtimeActions: downtimeActionsFor(state).map(({ id, label, icon }) => {
+            const needs = downtimeNeeds(state, id);
+            return needs.unavailable ? { id, label, icon, hint: needs.unavailable } : { id, label, icon };
+        }),
         // What the latest reply changed (routine deltas that no longer toast).
         turnSummary: Array.isArray(turnSummary?.items) && turnSummary.items.length > 0
             ? { key: turnSummary.key ?? null, items: turnSummary.items.map((item) => ({ ...item })) }
@@ -258,10 +273,28 @@ function renderCorruption(corruption) {
     <div class="neoterra-hud-corruption" data-neoterra-hud-corruption="${corruption.active ? 'true' : 'false'}">
         <div class="neoterra-hud-meter-head">
             <span>${escapeHtml(corruption.label)}</span>
-            <span>${escapeHtml(corruption.stage)}</span>
+            <span>${escapeHtml(corruption.word ?? corruption.stage)}</span>
         </div>
         <div class="neoterra-hud-meter-track" role="meter" aria-valuemin="0" aria-valuemax="100"
             aria-valuenow="${percent}" aria-label="${escapeHtml(corruption.label)}">
+            <span class="neoterra-hud-meter-fill neoterra-hud-corruption-fill" style="width:${percent}%"></span>
+        </div>
+    </div>`;
+}
+
+function renderAscension(ascension) {
+    if (!ascension) {
+        return '';
+    }
+    const percent = clamp(ascension.progress, 0, 100);
+    return `
+    <div class="neoterra-hud-corruption neoterra-hud-ascension" data-neoterra-hud-ascension="${ascension.active ? 'true' : 'false'}">
+        <div class="neoterra-hud-meter-head">
+            <span>${escapeHtml(ascension.label)}</span>
+            <span>${ascension.full ? 'complete' : ''}</span>
+        </div>
+        <div class="neoterra-hud-meter-track" role="meter" aria-valuemin="0" aria-valuemax="100"
+            aria-valuenow="${percent}" aria-label="${escapeHtml(ascension.label)}">
             <span class="neoterra-hud-meter-fill neoterra-hud-corruption-fill" style="width:${percent}%"></span>
         </div>
     </div>`;
@@ -354,8 +387,8 @@ function renderActions(actions, kind = 'gameplay') {
         ? 'data-neoterra-hud-downtime-action'
         : 'data-neoterra-hud-action';
     return actions.map((action) => `
-        <button type="button" class="neoterra-hud-action" ${attr}="${escapeHtml(action.id)}"
-            title="${escapeHtml(action.label)}">
+        <button type="button" class="neoterra-hud-action${action.hint ? ' is-unavailable' : ''}" ${attr}="${escapeHtml(action.id)}"
+            title="${escapeHtml(action.hint ?? action.label)}"${action.hint ? ' aria-disabled="true"' : ''}>
             <i class="fa-solid ${escapeHtml(action.icon ?? 'fa-circle')}" aria-hidden="true"></i>
             <span>${escapeHtml(action.label)}</span>
         </button>`).join('');
@@ -410,7 +443,7 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
             <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="player"
                 aria-label="Condition: open the player sheet">
                 <h4>Condition</h4>
-                <div class="neoterra-hud-meters">${view.resources.map(renderMeter).join('')}${renderCorruption(view.corruption)}</div>
+                <div class="neoterra-hud-meters">${view.resources.map(renderMeter).join('')}${renderCorruption(view.corruption)}${renderAscension(view.ascension)}</div>
                 ${(view.injuries ?? []).length > 0
         ? `<p class="neoterra-hud-injuries">Injured: ${escapeHtml(view.injuries.join(', '))}</p>`
         : ''}

@@ -189,6 +189,16 @@
         "progress": { "type": "number", "minimum": 0, "maximum": 100 }
       }
     },
+    "Conversion": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["methodId", "ownerId", "turn"],
+      "properties": {
+        "methodId": { "type": "string", "minLength": 1 },
+        "ownerId": { "type": "string", "minLength": 1 },
+        "turn": { "type": "integer", "minimum": 0 }
+      }
+    },
     "Player": {
       "type": "object",
       "additionalProperties": true,
@@ -261,6 +271,7 @@
       ],
       "properties": {
         "charId": { "type": "string", "minLength": 1 },
+        "conversion": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Conversion" }] },
         "formId": { "type": "string", "minLength": 1 },
         "formGroup": { "type": ["string", "null"] },
         "displayName": { "type": "string", "minLength": 1 },
@@ -443,6 +454,7 @@
         "type": { "type": "string" },
         "affinity": { "type": "number", "minimum": -100, "maximum": 100 },
         "tension": { "type": "number", "minimum": -100, "maximum": 100 },
+        "affection": { "type": "number", "minimum": 0, "maximum": 100 },
         "notes": { "type": "string" },
         "sinceTurn": { "type": "integer", "minimum": 0 }
       }

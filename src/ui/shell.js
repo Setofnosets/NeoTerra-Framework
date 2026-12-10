@@ -44,7 +44,7 @@ import {
 import { mountHud, disposeHud } from './hud.js';
 import { createWindowManager } from './window-manager.js';
 import { mountJournal, resolveJournalOpenView } from './journal.js';
-import { mountCommandPalette } from './command-palette.js';
+import { mountCommandPalette, paletteActionsFor } from './command-palette.js';
 import { mountTurnStatus } from './turn-status.js';
 import {
     buildArrivalToast,
@@ -64,7 +64,8 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
-import { closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { adoptCorruptedConversions, backfillPlayerCorruptionSource, closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { loadShippedMethods } from '../data/methods.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -82,11 +83,15 @@ import { describeAgentProfiles } from '../agents/availability.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
+import { buildFollowDirective, followActionLabel, planFollow } from '../flows/leads.js';
 import { createInitiative } from '../flows/initiative.js';
 import { createWorldTick } from '../flows/world-tick.js';
+import { createDawnFlow } from '../flows/dawn.js';
+import { setOrder } from '../flows/orders.js';
+import { methodsInPlay } from '../data/methods.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import { createNewsroomFlow } from '../flows/newsroom.js';
-import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeEvents } from '../flows/downtime.js';
+import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeAlias, resolveDowntimeEvents } from '../flows/downtime.js';
 import {
     abandonTraining,
     buildTechniqueOp,
@@ -98,7 +103,13 @@ import {
 } from '../flows/training.js';
 import { applyEventBatch } from '../flows/initiative.js';
 import { createTechniqueWriter } from '../agents/technique-writer.js';
+import { createSceneOffer } from '../agents/scene-offer.js';
+import { createMethodDrafter } from '../agents/method-drafter.js';
+import { runMethodDraftCheck } from '../flows/method-drafting.js';
+import { evaluateThresholds, hasPendingOffer, readSceneOffers } from '../flows/thresholds.js';
+import { crossingKey, SCENE_OFFER_PENDING_TURNS } from '../core/phase5-contract.js';
 import { openTrainingPrompt } from './training-prompt.js';
+import { openDowntimePicker } from './downtime-picker.js';
 import { loadAgendas } from '../data/agendas.js';
 import { createNewspaperAgent } from '../agents/newspaper.js';
 import { createStorylineTracker } from '../agents/storyline.js';
@@ -151,7 +162,8 @@ import {
 } from './attempt-card.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { addPendingOps, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { addPendingOps, normalizeSceneOfferOp, normalizeTechniqueOp, queueCureOffer, resolvePendingOp } from '../agents/tracker-ops.js';
+import { affectionCureOffers } from '../flows/corruption.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
 import { resolveCheck } from '../flows/action-check.js';
 import { createAdjudicator } from '../agents/adjudicator.js';
@@ -642,6 +654,17 @@ function disposeClockChip() {
     clockChip = null;
 }
 
+/** Show the Domain tab as soon as the strategy layer turns on (the first convert), or hide it again. */
+function syncDomainTabVisibility() {
+    if (!hasDom()) {
+        return;
+    }
+    const tab = document.querySelector(`.neoterra-tab[data-neoterra-tab="domain"]`);
+    if (tab) {
+        tab.hidden = !isDomainTabVisible(liveWorldState(), currentSeasonDefinition());
+    }
+}
+
 function mountShell() {
     mountingShell = true;
     document.getElementById(UI_IDS.ROOT)?.remove();
@@ -688,6 +711,7 @@ function mountShell() {
         journalPanel?.refresh?.();
         newsTab?.refresh?.();
         refreshHud();
+        syncDomainTabVisibility();
     });
     const offSettingsRefresh = bus.on(EVENTS.SETTINGS_CHANGED, (event) => {
         refreshHud();
@@ -1138,6 +1162,7 @@ function openCommandPalette() {
     }
     commandPalette?.dispose?.();
     commandPalette = mountCommandPalette({
+        actions: paletteActionsFor(buildInteractionRuntime(refreshContext())?.store?.get?.() ?? null),
         onAction: (action) => handlePaletteAction(action),
         onClose: () => {
             commandPalette = null;
@@ -1284,6 +1309,129 @@ async function writeTechnique(runtime, live) {
     await refreshInteractionUi(refreshContext() ?? live);
 }
 
+/* ------------------------------------------------------------------ */
+/* Relationship thresholds: one scene offer per reply at most            */
+/* ------------------------------------------------------------------ */
+
+/** Crossings with a Scene Offer call in flight (chat + crossing key). */
+const sceneOfferWritings = new Set();
+let sceneOfferAgent = null;
+let sceneOfferRunner = null;
+
+function sceneOfferFor(runtime, live) {
+    if (!sceneOfferAgent || sceneOfferRunner !== runtime.runner) {
+        sceneOfferRunner = runtime.runner;
+        sceneOfferAgent = createSceneOffer({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return sceneOfferAgent;
+}
+
+/**
+ * Once per turn, after the tracker's ops are applied: record the stage words
+ * of every relationship with the player and, when one crossed into a stage
+ * worth a scene, write that scene (detached: the next reply never waits for
+ * it). The first run on a chat only records the stages.
+ */
+function runRelationshipThresholds(runtime, live, chatId) {
+    try {
+        const before = runtime.store.get();
+        const evaluated = evaluateThresholds(before);
+        let next = evaluated.state;
+        // A bond strong enough thaws a byAffection conversion: offer the cure.
+        for (const offer of affectionCureOffers(next, evaluated.crossings)) {
+            const queued = queueCureOffer(next, { ...offer, evidence: 'A close bond is breaking through.' });
+            if (queued?.ok) next = queued.state;
+        }
+        if (next !== before) {
+            runtime.store.replace(next);
+        }
+        if (evaluated.offer) {
+            void writeSceneOffer(runtime, live, chatId, evaluated.offer);
+        }
+    } catch (error) {
+        logger.warn('Relationship thresholds failed; the turn stands', error);
+    }
+}
+
+/**
+ * Write the scene one crossing offers. On success it is queued as a
+ * `scene-offer` pending op (Keep adds the lead, Set aside or a lapse
+ * remembers it). When the agent is off or fails, nothing is offered.
+ */
+async function writeSceneOffer(runtime, live, chatId, crossing) {
+    const key = `${chatId}|${crossingKey(crossing)}`;
+    if (sceneOfferWritings.has(key)) {
+        return;
+    }
+    sceneOfferWritings.add(key);
+    try {
+        const outcome = await sceneOfferFor(runtime, live).write({ state: runtime.store.get(), crossing });
+        if (!outcome?.ok || !chatStillCurrent(chatId)) {
+            return;
+        }
+        const state = runtime.store.get();
+        const memory = readSceneOffers(state);
+        if (hasPendingOffer(state) || memory.offered.includes(crossingKey(crossing)) || memory.setAside.includes(crossingKey(crossing))) {
+            return;
+        }
+        const op = normalizeSceneOfferOp({ kind: 'scene-offer', crossing, lead: outcome.offer }, state);
+        if (!op.ok) {
+            logger.warn('Scene offer was not usable', op.reason);
+            return;
+        }
+        const applied = applyEventBatch(runtime.store, [], {
+            patch: (next) => addPendingOps(next, [op.op], { ttl: SCENE_OFFER_PENDING_TURNS }),
+            log: (message, error) => logger.warn(message, error),
+        });
+        if (!applied.ok) {
+            logger.warn('Could not queue the scene offer', applied.error);
+            return;
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'scene-offer' });
+        await refreshInteractionUi(refreshContext() ?? live);
+    } catch (error) {
+        logger.warn('Scene offer failed; nothing is offered', error);
+    } finally {
+        sceneOfferWritings.delete(key);
+    }
+}
+
+/** The Method Drafter (phase 5): detached, never holds up a reply. */
+let methodDrafterAgent = null;
+let methodDrafterRunner = null;
+
+function methodDrafterFor(runtime, live) {
+    if (!methodDrafterAgent || methodDrafterRunner !== runtime.runner) {
+        methodDrafterRunner = runtime.runner;
+        methodDrafterAgent = createMethodDrafter({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return methodDrafterAgent;
+}
+
+/** Once per turn: draft the method of one character with a converting power and none (see flows/method-drafting.js). */
+function runMethodDrafts(runtime, live, chatId) {
+    void runMethodDraftCheck({
+        store: runtime.store,
+        drafter: methodDrafterFor(runtime, live),
+        loadShipped: loadShippedMethods,
+        isCurrent: () => chatStillCurrent(chatId),
+        chatKey: chatId,
+        log: (message, error) => logger.warn(message, error),
+        onQueued: async () => {
+            bus.emit(EVENTS.MAP_UPDATED, { reason: 'method-draft' });
+            await refreshInteractionUi(refreshContext() ?? live);
+        },
+    });
+}
+
 /** Retry / Abandon from the Training card. */
 async function handleTrainingAction(action) {
     const live = refreshContext();
@@ -1336,7 +1484,7 @@ function gateTraining(runtime, live) {
 }
 
 /** Apply one deterministic downtime action and refresh the visible surfaces. */
-async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
+async function performDowntime(actionId, { skipTrainingPrompt = false, leadId = null, characterId = null, picked = false } = {}) {
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime?.downtime) {
@@ -1364,8 +1512,44 @@ async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
             return null;
         }
     }
+    // Investigate asks which lead; Socialize asks who (and needs someone here).
+    if (!picked) {
+        const needs = runtime.downtime.needs(actionId);
+        if (needs.unavailable) {
+            showChoiceRouteStatus(needs.unavailable);
+            return null;
+        }
+        if (needs.pick) {
+            openDowntimePicker({
+                kind: needs.pick,
+                options: needs.options,
+                onPick: (id) => {
+                    void performDowntime(actionId, {
+                        skipTrainingPrompt,
+                        picked: true,
+                        ...(needs.pick === 'lead' ? { leadId: id } : { characterId: id }),
+                    });
+                },
+            });
+            return null;
+        }
+    }
     const before = snapshotWorldState(runtime.store.get());
-    const result = await runtime.downtime.perform(actionId);
+    const pick = { leadId, characterId };
+    const preview = runtime.downtime.buildView(actionId, pick);
+    // The action line goes in first, so the engine's changes anchor on it: a
+    // swipe re-narrates it and deleting it undoes them.
+    const began = preview?.ok
+        ? await beginSceneAction(live, { kind: 'scene', label: preview.label })
+        : { posted: false, index: null };
+    if (preview?.ok && !began.posted && !began.reused) {
+        showChoiceRouteStatus('The downtime could not be recorded in the chat.');
+        return null;
+    }
+    const result = await runtime.downtime.perform(actionId, pick);
+    if (!result?.ok && preview?.ok) {
+        await abandonSceneAction(refreshContext() ?? live);
+    }
     if (!result?.ok) {
         notify([{
             id: `downtime-error:${actionId}`,
@@ -1391,6 +1575,11 @@ async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
         ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
+    }
+    if (result.directive) {
+        const key = buildSceneKey('downtime', runtime.chatId, actionId, result.turn ?? 0, Date.now());
+        const message = buildSceneChatMessage({ kind: SCENE_KINDS.SCENE, text: result.directive, key });
+        await postSceneMessage(refreshContext() ?? live, message, { dedupeKey: key, actionLabel: result.label });
     }
     if (result.trainingComplete) {
         void writeTechnique(runtime, live);
@@ -2178,7 +2367,7 @@ function resolveSceneDescriber(runtime, live) {
     }
 }
 
-async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch = false } = {}) {
+async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch = false, actionLabel = null, viaLead = false } = {}) {
     const travel = runtime?.travel ?? null;
     if (!travel || typeof to !== 'string' || to.length === 0) {
         return { ok: false, reason: travel ? 'no-destination' : 'no-travel' };
@@ -2206,9 +2395,9 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     const destination = runtime.store.get()?.locations?.[to]?.name ?? to;
     const actionContext = refreshContext() ?? context;
     if (runtime.store.get()?.scene?.locationId !== to) {
-        await beginSceneAction(actionContext, { kind: 'travel', label: `Travel → ${destination}` });
+        await beginSceneAction(actionContext, { kind: 'travel', label: actionLabel ?? `Travel → ${destination}` });
     }
-    const result = await trackWorldWork(travel.travel({ to }));
+    const result = await trackWorldWork(travel.travel({ to, ...(viaLead ? { viaLead: true } : {}) }));
     if (!result.ok || result.alreadyThere === true) {
         await abandonSceneAction(refreshContext() ?? context);
     }
@@ -2329,6 +2518,60 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
         return { ok: true, result, posted };
 }
 
+/**
+ * Follow a lead: travel to where it points (the normal trip, anchored on a
+ * `Follow: <title>` action line), then post the lead's setup as the scene.
+ * Already there: only the scene. The setup is a hidden directive on the action
+ * line, so a swipe re-narrates it and deleting the line undoes it. Following
+ * never resolves the lead; the story does.
+ */
+async function followLead(leadId) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime) {
+        return { ok: false, reason: 'no-runtime' };
+    }
+    const before = runtime.store.get();
+    const lead = (Array.isArray(before?.flags?.leads) ? before.flags.leads : []).find((entry) => entry?.id === leadId);
+    const plan = planFollow(before, lead);
+    if (plan.action === 'none') {
+        showChoiceRouteStatus(plan.reason === 'in-combat'
+            ? 'You are still in a fight. End combat first.'
+            : 'That lead does not point anywhere you can go right now.');
+        return { ok: false, reason: plan.reason };
+    }
+    const label = followActionLabel(plan.lead);
+    const key = buildSceneKey('follow', runtime.chatId, plan.lead.id, before.meta?.turn ?? 0);
+    if (plan.action === 'travel') {
+        const map = ensureMapRuntimeForChoices(live, runtime);
+        if (!map?.travel) {
+            showChoiceRouteStatus('Travel is unavailable in this chat.');
+            return { ok: false, reason: 'no-travel' };
+        }
+        const panelRef = map.panelRef
+            && (typeof map.panelRef.refresh === 'function' || typeof map.panelRef.getSources === 'function')
+            ? map.panelRef
+            : null;
+        const outcome = await runTravelTo(live, map, panelRef, plan.to, { actionLabel: label, viaLead: true });
+        if (outcome.ok === false) {
+            return { ok: false, reason: outcome.reason ?? 'rejected' };
+        }
+    }
+    const now = refreshContext() ?? live;
+    const message = buildSceneChatMessage({
+        kind: SCENE_KINDS.ENCOUNTER,
+        text: buildFollowDirective(runtime.store.get(), plan.lead),
+        key,
+    });
+    const posted = await postSceneMessage(now, message, { dedupeKey: key, actionLabel: label });
+    if (!posted?.posted && !posted?.deduped) {
+        showChoiceRouteStatus('The scene could not be recorded in the chat.');
+        return { ok: false, reason: posted?.reason ?? 'post-failed' };
+    }
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'follow' });
+    return { ok: true, leadId, traveled: plan.action === 'travel' };
+}
+
 function buildMapTravelHandler(context, runtime, panelRef) {
     if (!runtime?.travel) {
         return null;
@@ -2424,6 +2667,7 @@ async function mountMapPanelComponent(context, host = document.querySelector('[d
                 }
             },
             onTravel,
+            onFollow: (leadId) => followLead(leadId),
             // The toolbar X used to only send CLOSE to the panel's own state
             // machine, so nothing visible happened. The host closes the map
             // window (or the shell in the legacy tab layout).
@@ -2729,6 +2973,7 @@ async function mountJournalPanelComponent(context, host = null, { opening = fals
             initialView: resolveJournalOpenView({ requested: requestedView, opening: true }),
             getState: () => liveWorldState(),
             getSeason: () => currentSeasonDefinition(),
+            onFollow: (leadId) => followLead(leadId),
             onClose: () => {
                 if (windowManager?.isOpen('journal')) {
                     windowManager.close('journal');
@@ -2812,6 +3057,20 @@ async function mountDomainPanelComponent(context) {
             getLocations: () => locations,
             getDistricts: () => districts,
             getSettings: () => getSettings(refreshContext() ?? context),
+            getMethods: () => methodsInPlay(liveWorldState() ?? {}),
+            // A standing order for one convert (the Domain tab's pickers).
+            onSetOrder: (convertId, raw) => {
+                const runtime = buildInteractionRuntime(refreshContext() ?? context);
+                if (!runtime?.store?.get()) {
+                    return { ok: false, reason: 'unavailable' };
+                }
+                const result = setOrder(runtime.store.get(), convertId, raw);
+                if (result.ok) {
+                    runtime.store.replace(result.state);
+                    bus.emit(EVENTS.MAP_UPDATED, { reason: 'orders' });
+                }
+                return result;
+            },
         });
         return domainPanel;
     } catch (error) {
@@ -3007,6 +3266,64 @@ async function refreshStoredPowers(store, chatId) {
         }
     } catch (error) {
         logger.debug('Could not refresh stored powers', error);
+    }
+}
+
+/**
+ * Older chats marked converted characters `corrupted` and nothing else; give
+ * each the conversion of the method that matches their card (decision O1).
+ * Needs the shipped methods, so it waits for them and runs once per chat
+ * (a chat with nothing to adopt, or no methods in play yet, tries again on
+ * the next load).
+ */
+const conversionsAdopted = new Set();
+async function adoptStoredConversions(store, chatId) {
+    if (!store?.get || conversionsAdopted.has(chatId)) {
+        return;
+    }
+    try {
+        await loadShippedMethods();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const registry = await loadRegistry();
+        const result = adoptCorruptedConversions(store.get(), { registry });
+        if (result.pending) {
+            return;
+        }
+        conversionsAdopted.add(chatId);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug(`Recorded conversions for ${result.adopted.join(', ')}`);
+        }
+    } catch (error) {
+        logger.debug('Could not record old conversions', error);
+    }
+}
+
+/**
+ * An older chat whose player is already corrupted gets the season's main
+ * method as the source (phase 5, O1). Needs the shipped methods, so it runs
+ * once they have loaded; with none it changes nothing.
+ */
+const corruptionSourceFilled = new Set();
+async function backfillStoredCorruptionSource(store, chatId) {
+    if (!store?.get || corruptionSourceFilled.has(chatId)) {
+        return;
+    }
+    corruptionSourceFilled.add(chatId);
+    try {
+        const shipped = await loadShippedMethods();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const result = backfillPlayerCorruptionSource(store.get(), shipped);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug('Gave the player\'s corruption its source method');
+        }
+    } catch (error) {
+        logger.debug('Could not fill the corruption source', error);
     }
 }
 
@@ -3331,6 +3648,11 @@ function withContinuationGoalInference(flow, { store = null, season = null, cont
         runGoals(result?.characterId ?? options?.characterId ?? null);
         return result;
     };
+    wrapper.continueAsConvertedSelf = (options = {}) => {
+        const result = flow.continueAsConvertedSelf(options);
+        runGoals(result?.characterId ?? options?.characterId ?? null);
+        return result;
+    };
     wrapper.continueAsSomeoneElse = (options = {}) => {
         const result = flow.continueAsSomeoneElse(options);
         if (result?.identity === 'canon') {
@@ -3426,6 +3748,17 @@ function buildInteractionRuntime(context) {
         getSettings: () => getSettings(context),
         log: (message, error) => logger.warn(message, error),
     });
+    // The villain strategy layer: orders resolve at each dawn the clock crosses,
+    // inside the turn pipeline, so they belong to the reply that crossed it.
+    const dawn = shared?.dawn ?? createDawnFlow({
+        store,
+        getSeason: () => season,
+        getSettings: () => getSettings(context),
+        // The runtime's Adjudicator judges the dawn's orders in one call.
+        adjudicateOrders: (request) => interactionRuntime?.adjudicator?.adjudicateOrders?.(request) ?? Promise.resolve(null),
+        getContext: () => formContextOf(cachedKnightContext(chatId)),
+        log: (message, error) => logger.warn(message, error),
+    });
     const newsroom = shared?.newsroom ?? createNewsroomFlow({
         store,
         getSeason: () => season,
@@ -3480,6 +3813,8 @@ function buildInteractionRuntime(context) {
     });
     closeOldFight(store);
     void refreshStoredPowers(store, chatId);
+    void adoptStoredConversions(store, chatId);
+    void backfillStoredCorruptionSource(store, chatId);
     interactionRuntime = {
         chatId,
         store,
@@ -3493,6 +3828,7 @@ function buildInteractionRuntime(context) {
         badEnd,
         downtime,
         worldTick,
+        dawn,
         newsroom,
         controller,
         sceneDescriber: createSceneDescriber({
@@ -3951,12 +4287,13 @@ async function loadKnightContext(context) {
         return knightContextCache.data;
     }
     const season = currentSeasonDefinition(context);
-    const [registry, formGroups, formRules] = await Promise.all([
+    const [registry, formGroups, formRules, profiles] = await Promise.all([
         loadRegistry(),
         loadFormGroups(),
         loadFormRules(),
+        loadProfiles().catch(() => null),
     ]);
-    const data = { registry, formGroups, formRules, knightFormKind: knightKindOf(season), season };
+    const data = { registry, formGroups, formRules, profiles, knightFormKind: knightKindOf(season), season };
     knightContextCache = { chatId, data };
     return data;
 }
@@ -3972,6 +4309,7 @@ function formContextOf(data) {
             registry: data.registry,
             formGroups: data.formGroups,
             formRules: data.formRules,
+            profiles: data.profiles,
             knightFormKind: data.knightFormKind,
         }
         : {};
@@ -4020,8 +4358,10 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
     notify([{
         id: `knight-form-${followUp.characterId}`,
         type: 'notice',
-        title: 'Knighted',
-        message: `${name} is a knight now; the Form Architect is writing their form.`,
+        title: followUp.methodId ? 'Converted' : 'Knighted',
+        message: followUp.methodId
+            ? `${name} has been converted; the Form Architect is writing their form.`
+            : `${name} is a knight now; the Form Architect is writing their form.`,
         tone: 'info',
         ttlMs: 8000,
     }]);
@@ -4054,10 +4394,10 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
         notify([{
             id: `knight-form-done-${followUp.characterId}`,
             type: 'notice',
-            title: 'Knighted',
+            title: followUp.methodId ? 'Converted' : 'Knighted',
             message: outcome.ok
-                ? `${name} has taken their knight form (see the Domain tab).`
-                : `${name} could not get a knight form; they stay as they are.`,
+                ? `${name} has taken their new form (see the Domain tab).`
+                : `${name} could not get a new form; they stay as they are.`,
             tone: outcome.ok ? 'info' : 'warning',
             ttlMs: 10000,
         }]);
@@ -4087,7 +4427,7 @@ function paintConfirmations(runtime, live) {
                 runtime.store.replace(result.state);
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'tracker-confirm' });
                 for (const followUp of result.followUps ?? []) {
-                    if (followUp?.type === 'generate-knight-form') {
+                    if (followUp?.type === 'generate-knight-form' || followUp?.type === 'generate-conversion-form') {
                         startKnightFormGeneration(runtime, refreshContext() ?? live, followUp, data);
                     }
                 }
@@ -4391,6 +4731,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 // that produced it; its narration costs no extra time.
                 elapsedMinutes: answersTimedAction(messages, messageIndex) ? 0 : undefined,
                 worldTick: runtime.worldTick,
+                dawn: runtime.dawn,
                 onStage: (event) => status?.event(event),
                 // Storyline, lore, auditor, and the Cast Director never hold up
                 // the next reply: they run after this, anchored to this message.
@@ -4407,6 +4748,9 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
             abortStaleTurnRuntime(chatId);
             return;
         }
+        // Relationship stages: once per turn, after the tracker's ops are in.
+        runRelationshipThresholds(runtime, live, chatId);
+        runMethodDrafts(runtime, live, chatId);
         if (backgroundJob) {
             startBackgroundWork(backgroundJob, { live, runtime, chatId, messageIndex });
         }
@@ -4914,6 +5258,13 @@ function registerSlashCommand(context) {
                 openCommandPalette();
                 return '';
             }
+            const downtimeId = requested.startsWith('downtime ')
+                ? resolveDowntimeAlias(requested.slice('downtime '.length))
+                : null;
+            if (downtimeId) {
+                void performDowntime(downtimeId);
+                return '';
+            }
             const timeCommand = parseTimeCommand(requested);
             if (timeCommand) {
                 const held = setClockHold(timeCommand.active, 'command');
@@ -4935,7 +5286,7 @@ function registerSlashCommand(context) {
         unnamedArgumentList: SlashCommandArgument?.fromProps
             ? [
                 SlashCommandArgument.fromProps({
-                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
+                    description: 'Optional surface: season, map, cast, relations, player, journal, news, domain, settings, log; "downtime <rest|train|patrol|investigate|socialize|work>" (Prowl and Keep up appearances in villain seasons: "downtime prowl", "downtime appearances"); or "time" (optionally "time freeze" / "time release") to toggle the in-game clock',
                     isRequired: false,
                     typeList: ARGUMENT_TYPE?.STRING ? [ARGUMENT_TYPE.STRING] : undefined,
                 }),
@@ -5082,6 +5433,7 @@ function buildDebugTools() {
         getChat: liveChat,
         getState: liveState,
         send: (text) => sendChoiceText(text),
+        follow: (leadId) => followLead(leadId),
         travel: async (to) => {
             const live = refreshContext();
             const runtime = buildInteractionRuntime(live);
@@ -5255,6 +5607,9 @@ export async function initialize(options = {}) {
         abort?.abort();
         abort = new AbortController();
 
+        // The corruption methods feed the tracker prompt and the offers: have
+        // them cached before the first turn (a missing file resolves to none).
+        void loadShippedMethods().catch((error) => logger.debug('Corruption methods unavailable', error));
         mountTopButton();
         mountClockChipForShell();
         mountShell();

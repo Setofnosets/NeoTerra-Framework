@@ -26,10 +26,14 @@ import {
 import { buildCastProfiles } from './worldbook.js';
 import { encounterKey } from '../flows/encounter.js';
 import { powerLines } from '../data/powers.js';
+import { allMethods, methodById } from '../data/methods.js';
 import { effectivePowers } from '../core/attempt-contract.js';
+import { storedStagesFor } from '../flows/thresholds.js';
+import { dawnNarratorLine } from '../flows/orders.js';
 import {
     describeAffinity,
     describeCorruption,
+    relationshipStageLine,
     describeFight,
     describeInfluence,
     describeProgress,
@@ -279,7 +283,7 @@ function renderPlayer(state, settings) {
     if (isObject(character.corruption)
         && (Number(character.corruption.stage) > 0 || Number(character.corruption.progress) > 0)) {
         lines.push(words
-            ? `Corruption: ${describeCorruption(character.corruption.stage ?? 0)}`
+            ? `Corruption: ${describeCorruption(character.corruption.stage ?? 0, methodById(allMethods(state), character.corruption.source))}`
             : `Corruption: stage ${character.corruption.stage ?? 0} (${character.corruption.progress ?? 0}%)`);
     }
     if (character.agenda) {
@@ -406,6 +410,11 @@ function renderCombat(state, settings) {
 function renderWorld(state, settings) {
     const lines = [];
     const words = settings?.__descriptive === true;
+    // What the player's converts did overnight: words only, for the next reply.
+    const dawnLine = dawnNarratorLine(state);
+    if (dawnLine) {
+        lines.push(dawnLine);
+    }
     const factions = Object.values(state?.factions ?? {}).filter(isObject);
     if (factions.length > 0) {
         lines.push('Factions:');
@@ -573,7 +582,8 @@ function renderDomain(state, options, settings) {
         season: options.season ?? null,
         registry: options.registry ?? options.registryIndex ?? null,
     });
-    if (!view.active) {
+    // The strategy-only view (no authored villain domain) is a tab, not prompt framing.
+    if (!view.active || view.reason === 'strategy') {
         return null;
     }
     const words = settings?.__descriptive === true;
@@ -641,16 +651,29 @@ function renderLore(state, options, settings) {
     const present = new Set(selectPresentCast(state).map((character) => character.charId));
     const relationships = (Array.isArray(state?.relationships) ? state.relationships : [])
         .filter((relationship) => present.has(relationship.a) || present.has(relationship.b));
+    // A custom persona keeps its own list; show it against whoever is here.
+    if (state?.player?.identity !== 'canon') {
+        for (const own of Array.isArray(state?.player?.relationships) ? state.player.relationships : []) {
+            if (own?.withCharacterId && present.has(own.withCharacterId)) {
+                relationships.push({ ...own, a: 'player', b: own.withCharacterId });
+            }
+        }
+    }
     if (relationships.length > 0) {
         lines.push('Relationships:');
         for (const relationship of relationships) {
             const a = characterName(state, relationship.a);
             const b = characterName(state, relationship.b);
-            const facts = [
-                relationship.type,
-                Number.isFinite(relationship.affinity) ? `affinity ${relationship.affinity}` : null,
-                Number.isFinite(relationship.tension) ? `tension ${relationship.tension}` : null,
-            ].filter(Boolean).join(', ');
+            // The narrator reads three stage words (trust, friction, warmth), never numbers.
+            const facts = settings?.__descriptive === true
+                ? [relationship.type, relationshipStageLine(relationship, storedStagesFor(state, relationship.a, relationship.b))]
+                    .filter(Boolean).join(', ')
+                : [
+                    relationship.type,
+                    Number.isFinite(relationship.affinity) ? `affinity ${relationship.affinity}` : null,
+                    Number.isFinite(relationship.tension) ? `tension ${relationship.tension}` : null,
+                    Number.isFinite(relationship.affection) ? `affection ${relationship.affection}` : null,
+                ].filter(Boolean).join(', ');
             lines.push(`- ${a} ↔ ${b}${facts ? ` — ${facts}` : ''}${relationship.notes ? `: ${relationship.notes}` : ''}`);
         }
     }

@@ -9,6 +9,10 @@
  * keeps its domain even if the player switches to a hero card.
  */
 
+import { normalizeConversion, strategyActive } from '../core/phase5-contract.js';
+import { buildStrategyView, resistanceThreats } from '../flows/orders.js';
+import { methodById, methodsInPlay } from './methods.js';
+
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -119,6 +123,7 @@ function emptyView(reason) {
         territory: { districts: [], counts: {}, factionId: null, factionName: null, headquartersLocationId: null },
         resistance: [],
         feed: [],
+        strategy: { active: false, converts: [], targets: { characters: [], locations: [], districts: [] }, kinds: [], report: null, reports: [] },
     };
 }
 
@@ -142,17 +147,25 @@ export function buildDomainView({
     locations = null,
     districts = null,
     settings = {},
+    methods = null,
 } = {}) {
-    const domain = isObject(season?.domain) ? season.domain : null;
-    if (!domain) {
-        return emptyView('no-domain');
-    }
-    if (season?.playerRole !== 'villain') {
-        return emptyView('not-villain-pov');
+    const authored = isObject(season?.domain) ? season.domain : null;
+    const villain = season?.playerRole === 'villain';
+    // The strategy layer (orders for the player's converts) is on in any
+    // season; without an authored villain domain the tab shows only that.
+    const strategy = isObject(state)
+        ? buildStrategyView(state, { methods: Array.isArray(methods) ? methods : methodsInPlay(state), season })
+        : emptyView('no-world').strategy;
+    const standalone = !(authored && villain);
+    if (standalone && !strategy.active) {
+        return emptyView(!authored ? 'no-domain' : 'not-villain-pov');
     }
     if (!isObject(state)) {
         return emptyView('no-world');
     }
+    const domain = standalone
+        ? { name: 'Your people', description: 'The characters you have converted, and what they do while you are away.', loreText: '' }
+        : authored;
 
     const characters = isObject(state.characters) ? state.characters : {};
     const factions = isObject(state.factions) ? state.factions : {};
@@ -200,6 +213,7 @@ export function buildDomainView({
             locationName: locationName(state, locationsById, live?.locationId),
             corruptionStage: finiteNumber(live?.corruption?.stage),
             corruptionProgress: finiteNumber(live?.corruption?.progress),
+            converted: Boolean(normalizeConversion(live?.conversion)),
             affinity: relationship ? finiteNumber(relationship.affinity) : 0,
             tension: relationship ? finiteNumber(relationship.tension) : 0,
         };
@@ -269,6 +283,10 @@ export function buildDomainView({
             continue;
         }
         const reasons = [];
+        const conversion = normalizeConversion(character.conversion);
+        if (conversion) {
+            reasons.push('converted');
+        }
         if (stage > 0) {
             reasons.push('corruption');
         }
@@ -296,6 +314,8 @@ export function buildDomainView({
             locationId: character.locationId ?? null,
             locationName: locationName(state, locationsById, character.locationId),
             reasons,
+            converted: Boolean(conversion),
+            methodName: conversion ? (methodById(methodsInPlay(state), conversion.methodId)?.name ?? null) : null,
         });
     }
     court.sort((a, b) => b.corruptionStage - a.corruptionStage
@@ -417,18 +437,7 @@ export function buildDomainView({
     };
 
     // --- resistance -------------------------------------------------------
-    const resistanceFactionIds = new Set(asArray(domain.resistanceFactionIds));
-    const resistance = asArray(state.threats)
-        .filter((threat) => {
-            if (!isObject(threat) || threat.status === 'defeated' || threat.status === 'contained') {
-                return false;
-            }
-            if (resistanceFactionIds.has(threat.sourceFactionId)) {
-                return true;
-            }
-            const source = factions[threat.sourceFactionId] ?? null;
-            return Boolean(source && source.side !== 'villain');
-        })
+    const resistance = resistanceThreats(state, { domain })
         .map((threat) => {
             const stage = threatStage(threat);
             return {
@@ -459,6 +468,23 @@ export function buildDomainView({
             tags: asArray(event.tags),
         }));
 
+    if (standalone) {
+        // No authored domain: only the player's people (court and orders) show.
+        return {
+            active: true,
+            reason: 'strategy',
+            domain: { name: domain.name, factionId: null, knightFormKind: null, description: domain.description, loreText: '' },
+            wonderland: { name: domain.name, description: domain.description, flavorText: '' },
+            knights: [],
+            court: court.filter((member) => member.converted),
+            corruptionSpread,
+            territory: { districts: [], counts: {}, factionId: null, factionName: null, headquartersLocationId: null },
+            resistance: [],
+            feed: [],
+            strategy,
+        };
+    }
+
     return {
         active: true,
         reason: 'villain-pov',
@@ -480,10 +506,12 @@ export function buildDomainView({
         territory,
         resistance,
         feed,
+        strategy,
     };
 }
 
-/** True when a season authors a domain and is villain-POV. */
+/** True when a season authors a villain domain, or the player has converts to give orders to. */
 export function isDomainActive(state, season) {
-    return Boolean(isObject(season?.domain) && season?.playerRole === 'villain' && isObject(state));
+    return Boolean((isObject(season?.domain) && season?.playerRole === 'villain' && isObject(state))
+        || (isObject(state) && strategyActive(state, methodsInPlay(state))));
 }

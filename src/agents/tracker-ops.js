@@ -19,9 +19,12 @@
  *   fate          a character dies, is captured, transformed, knighted, …
  *   intel         the player learned one of a character's hidden weaknesses
  *
- * Engine-made kind (never in `OP_KINDS`, so the tracker cannot propose it and
- * `normalizeOp` rejects it): `technique`, a finished training goal the player
- * keeps or sets aside (see flows/training.js).
+ * Engine-made kinds (never in `OP_KINDS`, so the tracker cannot propose them and
+ * `normalizeOp` rejects them): `technique`, a finished training goal the player
+ * keeps or sets aside (see flows/training.js); `scene-offer`, the scene a
+ * relationship crossing offers (see flows/thresholds.js, agents/scene-offer.js);
+ * `conversion` and `cure`, an offer to convert someone by a corruption method or
+ * to cure them of it (see flows/corruption.js and `queueConversionOffer` below).
  *
  * Pure: no IO, no store. Callers apply the returned state.
  */
@@ -36,6 +39,30 @@ import {
     withDiscoveredWeakness,
 } from '../core/attempt-contract.js';
 import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
+import { resolveLeadReward } from '../flows/leads.js';
+import { markSceneOffer } from '../flows/thresholds.js';
+import { keepChatMethod } from '../flows/methods.js';
+import { allMethods, methodById, methodsInPlay } from '../data/methods.js';
+import {
+    LEAD_REWARD_KINDS,
+    LEAD_RISKS,
+    SCENE_OFFER_PENDING_TURNS,
+    appendLead,
+    methodAgents,
+    normalizeCrossing,
+    normalizeLead,
+    normalizeLeadReward,
+    normalizeMethod,
+    playerOwnerId,
+} from '../core/phase5-contract.js';
+import {
+    canOfferConversion,
+    canOfferCure,
+    conversionEvents,
+    convertedBy,
+    cureEvents,
+    isPlayerTarget,
+} from '../flows/corruption.js';
 import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 export const OP_KINDS = Object.freeze([
@@ -43,10 +70,11 @@ export const OP_KINDS = Object.freeze([
 ]);
 
 /** Ops the engine makes itself; they never come from the tracker model. */
-export const ENGINE_OP_KINDS = Object.freeze(['technique']);
+export const ENGINE_OP_KINDS = Object.freeze(['technique', 'scene-offer', 'conversion', 'cure', 'method']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
+    'converted', 'cured',
 ]);
 
 export const DEFAULT_OP_CONFIDENCE = 0.6;
@@ -54,7 +82,6 @@ export const DEFAULT_PENDING_TURNS = 3;
 const MAX_OPS = 12;
 const MAX_TEXT = 240;
 const MAX_PENDING = 6;
-const MAX_LEADS = 24;
 const MAX_ITEMS = 24;
 const MAX_INFLUENCE_STEP = 10;
 /** New leads need more certainty than other ops; one per reply at most. */
@@ -97,9 +124,25 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         withCharacterId: { type: 'string' },
         affinityDelta: { type: 'number', minimum: -100, maximum: 100 },
         tensionDelta: { type: 'number', minimum: -100, maximum: 100 },
+        affectionDelta: { type: 'number', minimum: -100, maximum: 100 },
         leadId: { type: 'string' },
         title: { type: 'string', maxLength: 120 },
         detail: { type: 'string', maxLength: MAX_TEXT },
+        destinationId: { type: 'string' },
+        setup: { type: 'string', maxLength: 280 },
+        risk: { type: 'string', enum: [...LEAD_RISKS] },
+        reward: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['kind'],
+            properties: {
+                kind: { type: 'string', enum: [...LEAD_REWARD_KINDS] },
+                text: { type: 'string', maxLength: 160 },
+                characterId: { type: 'string' },
+                weaknessId: { type: 'string' },
+                itemName: { type: 'string', maxLength: 60 },
+            },
+        },
         name: { type: 'string', maxLength: 80 },
         description: { type: 'string', maxLength: 160 },
         enables: { type: 'string', maxLength: 160 },
@@ -109,6 +152,7 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         allegiance: { type: 'string' },
         outcome: { type: 'string', enum: [...FATE_OUTCOMES] },
         formId: { type: 'string' },
+        methodId: { type: 'string', maxLength: 120 },
     },
 });
 
@@ -126,6 +170,25 @@ function asArray(value) {
 
 function slug(value) {
     return text(value, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lead';
+}
+
+/**
+ * The phase 5 fields of a new lead: where it points (an unknown place is
+ * dropped, not a rejection), the scene waiting there, the risk and the
+ * reward it promises.
+ */
+function leadFields(raw, state) {
+    const fields = {};
+    const destinationId = text(raw.destinationId, 120);
+    if (destinationId && state?.locations?.[destinationId]) fields.destinationId = destinationId;
+    const setup = text(raw.setup, 280);
+    if (setup) fields.setup = setup;
+    if (LEAD_RISKS.includes(raw.risk)) fields.risk = raw.risk;
+    if (isObject(raw.reward)) {
+        const reward = normalizeLeadReward(raw.reward);
+        if (reward.kind !== 'none') fields.reward = reward;
+    }
+    return fields;
 }
 
 function playerCharacterId(state) {
@@ -237,8 +300,9 @@ export function normalizeOp(raw, state) {
             if (withCharacterId === playerCharacterId(state)) return { ok: false, reason: 'self-target' };
             const affinityDelta = Number.isFinite(raw.affinityDelta) ? Math.max(-100, Math.min(100, raw.affinityDelta)) : 0;
             const tensionDelta = Number.isFinite(raw.tensionDelta) ? Math.max(-100, Math.min(100, raw.tensionDelta)) : 0;
-            if (affinityDelta === 0 && tensionDelta === 0) return { ok: false, reason: 'no-change' };
-            return { ok: true, op: { ...base, withCharacterId, affinityDelta, tensionDelta, detail: text(raw.detail) } };
+            const affectionDelta = Number.isFinite(raw.affectionDelta) ? Math.max(-100, Math.min(100, raw.affectionDelta)) : 0;
+            if (affinityDelta === 0 && tensionDelta === 0 && affectionDelta === 0) return { ok: false, reason: 'no-change' };
+            return { ok: true, op: { ...base, withCharacterId, affinityDelta, tensionDelta, ...(affectionDelta !== 0 ? { affectionDelta } : {}), detail: text(raw.detail) } };
         }
         case 'lead': {
             const action = raw.action === 'resolve' ? 'resolve' : 'add';
@@ -249,6 +313,10 @@ export function normalizeOp(raw, state) {
                 if (!lead) return { ok: false, reason: `unknown-lead:${leadId}` };
                 // A resolve may reveal a weakness; a bad pair is dropped, not the resolve.
                 const weakness = checkWeakness(state, text(raw.characterId, 160), text(raw.weaknessId, 80));
+                // A promised reward may come with the resolve; the engine checks
+                // it against the lead when it applies (flows/leads.js).
+                const reward = isObject(raw.reward) ? normalizeLeadReward(raw.reward) : null;
+                const followUp = reward?.kind === 'lead' ? leadFields(raw, state) : {};
                 return {
                     ok: true,
                     op: {
@@ -257,6 +325,8 @@ export function normalizeOp(raw, state) {
                         leadId,
                         detail: text(raw.detail),
                         ...(weakness.ok ? { characterId: weakness.characterId, weaknessId: weakness.weaknessId } : {}),
+                        ...(reward && reward.kind !== 'none' ? { reward } : {}),
+                        ...(reward?.kind === 'lead' ? { title: text(raw.title, 120), ...followUp } : {}),
                     },
                 };
             }
@@ -267,7 +337,7 @@ export function normalizeOp(raw, state) {
             if (leads.some((entry) => entry.status === 'open' && titleOverlap(entry.title, title) >= LEAD_OVERLAP)) {
                 return { ok: false, reason: 'similar-lead' };
             }
-            return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail) } };
+            return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail), ...leadFields(raw, state) } };
         }
         case 'item': {
             const action = raw.action === 'lose' ? 'lose' : raw.action === 'repair' ? 'repair' : 'gain';
@@ -328,11 +398,116 @@ export function normalizeOp(raw, state) {
                 return { ok: false, reason: `unknown-character:${characterId}` };
             }
             const formId = text(raw.formId, 160);
+            const methodFate = methodFateOp(state, outcome, text(raw.methodId, 120), characterId, target);
+            if (methodFate) {
+                if (!methodFate.ok) return methodFate;
+                return { ok: true, op: { ...base, characterId: target ?? 'player', outcome: methodFate.outcome, methodId: methodFate.methodId } };
+            }
             return { ok: true, op: { ...base, characterId: target ?? 'player', outcome, ...(formId ? { formId } : {}) } };
         }
         default:
             return { ok: false, reason: 'unknown-kind' };
     }
+}
+
+/**
+ * The method that knights people: a method in play whose victims become
+ * "knighted", the player's own first (villain seasons), skipping any whose
+ * agents include `victimId`. Null when none is loaded (knighting then falls
+ * back to the plain knighting rules).
+ */
+export function knightingMethod(state, victimId = null) {
+    const me = playerOwnerId(state);
+    const candidates = methodsInPlay(state)
+        .filter((method) => method.becomes.formKind === 'knighted' && !methodAgents(method).includes(victimId))
+        .sort((a, b) => Number(b.ownerId === me) - Number(a.ownerId === me));
+    return candidates[0] ?? null;
+}
+
+/**
+ * Validate the method behind a `converted` / `cured` fate (or a `knighted` one
+ * that maps to `converted`). Returns null when the outcome has nothing to do
+ * with methods, else `{ ok, outcome, methodId }` or `{ ok: false, reason }`.
+ */
+function methodFateOp(state, outcome, methodId, characterId, target) {
+    const player = characterId === 'player' || (target && isPlayerTarget(state, target));
+    if (outcome === 'knighted') {
+        // Knighting is a conversion by the knighting method; with none loaded
+        // (or for the player) it keeps its own rules.
+        if (player) return null;
+        const method = knightingMethod(state, characterId);
+        if (!method) return null;
+        if (convertedBy(state, characterId) === method.id) return { ok: false, reason: 'already-converted' };
+        return { ok: true, outcome: 'converted', methodId: method.id };
+    }
+    if (outcome !== 'converted' && outcome !== 'cured') return null;
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, reason: `unknown-method:${methodId || 'none'}` };
+    const key = player ? playerOwnerId(state) : characterId;
+    if (outcome === 'converted') {
+        if (methodAgents(method).includes(key)) return { ok: false, reason: 'method-owner' };
+        if (convertedBy(state, player ? 'player' : characterId) === method.id && !player) return { ok: false, reason: 'already-converted' };
+        return { ok: true, outcome, methodId: method.id };
+    }
+    if (!method.cure) return { ok: false, reason: 'no-cure' };
+    if (convertedBy(state, player ? 'player' : characterId) !== method.id) return { ok: false, reason: 'not-converted' };
+    return { ok: true, outcome, methodId: method.id };
+}
+
+/**
+ * Validate an engine-made `conversion` or `cure` op: `{ kind, characterId,
+ * methodId }`. `characterId` is a character, the canon player, or "player".
+ * Returns `{ ok, op }` or `{ ok: false, reason }`. Whether the offer is
+ * allowed right now is `canOfferConversion` / `canOfferCure`'s question.
+ */
+export function normalizeConversionOp(raw, state) {
+    if (!isObject(raw) || (raw.kind !== 'conversion' && raw.kind !== 'cure')) {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const characterId = text(raw.characterId, 160);
+    if (!characterId || (!isPlayerTarget(state, characterId) && !isObject(state?.characters?.[characterId]))) {
+        return { ok: false, reason: `unknown-character:${characterId}` };
+    }
+    const methodId = text(raw.methodId, 120);
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, reason: `unknown-method:${methodId || 'none'}` };
+    return {
+        ok: true,
+        op: {
+            kind: raw.kind,
+            confidence: 1,
+            evidence: text(raw.evidence) || `${method.name}`,
+            characterId,
+            methodId: method.id,
+        },
+    };
+}
+
+function queueMethodOffer(state, kind, { characterId, methodId, evidence = '' } = {}) {
+    const method = methodById(methodsInPlay(state), methodId);
+    if (!method) return { ok: false, state, reason: `unknown-method:${methodId}` };
+    const allowed = kind === 'cure' ? canOfferCure(state, method, characterId) : canOfferConversion(state, method, characterId);
+    if (!allowed) return { ok: false, state, reason: kind === 'cure' ? 'cure-not-offerable' : 'conversion-not-offerable' };
+    const waiting = readPendingOps(state).some((entry) => entry.op?.kind === kind
+        && entry.op.characterId === characterId && entry.op.methodId === methodId);
+    if (waiting) return { ok: false, state, reason: 'already-offered' };
+    const normalized = normalizeConversionOp({ kind, characterId, methodId, evidence }, state);
+    if (!normalized.ok) return { ok: false, state, reason: normalized.reason };
+    return { ok: true, state: addPendingOps(state, [normalized.op]), op: normalized.op };
+}
+
+/**
+ * Offer a conversion (Keep / Set aside). Respects `canOfferConversion`.
+ * Returns `{ ok: true, state, op }` or `{ ok: false, state, reason }`.
+ * The conversion records the turn it is kept, not the turn it was offered.
+ */
+export function queueConversionOffer(state, { characterId, methodId, evidence = '' } = {}) {
+    return queueMethodOffer(state, 'conversion', { characterId, methodId, evidence });
+}
+
+/** Offer a cure (Keep / Set aside). Respects `canOfferCure`; same result shape. */
+export function queueCureOffer(state, { characterId, methodId, evidence = '' } = {}) {
+    return queueMethodOffer(state, 'cure', { characterId, methodId, evidence });
 }
 
 /** The record a learned technique is stored as (`learnedPowers[]`). */
@@ -383,6 +558,72 @@ export function normalizeTechniqueOp(raw, state) {
     };
 }
 
+/** The player's id in relationship pairs: the canon card, else 'player'. */
+function playerRelationshipId(state) {
+    return playerCharacterId(state) ?? 'player';
+}
+
+/**
+ * Validate an engine-made scene-offer op: `{ crossing, lead }` where `lead`
+ * is the Scene Offer agent's result (title, setup, destinationId, risk,
+ * reward). Returns `{ ok, op }` or `{ ok: false, reason }`.
+ */
+export function normalizeSceneOfferOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'scene-offer') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const crossing = normalizeCrossing(raw.crossing);
+    if (!crossing) return { ok: false, reason: 'scene-offer-needs-crossing' };
+    const me = playerRelationshipId(state);
+    if (crossing.a !== me && crossing.b !== me) return { ok: false, reason: 'not-the-players-relationship' };
+    const lead = normalizeLead({ ...(isObject(raw.lead) ? raw.lead : {}), id: undefined, status: 'open' });
+    if (!lead) return { ok: false, reason: 'scene-offer-needs-lead' };
+    const destinationId = lead.destinationId && state?.locations?.[lead.destinationId]
+        ? lead.destinationId
+        : (state?.scene?.locationId ?? null);
+    const { id: _id, status: _status, createdTurn: _created, sessions: _sessions, source: _source, ...fields } = lead;
+    return {
+        ok: true,
+        op: {
+            kind: 'scene-offer',
+            confidence: 1,
+            evidence: text(raw.evidence) || `${crossing.scale} ${crossing.from} to ${crossing.to}`,
+            crossing,
+            lead: { ...fields, destinationId },
+        },
+    };
+}
+
+/**
+ * Validate an engine-made `method` op: `{ method }`, a drafted corruption
+ * method (origin 'chat'). The owner must be a character in the story or the
+ * player; cure givers must be known characters. Returns `{ ok, op }` or
+ * `{ ok: false, reason }`.
+ */
+export function normalizeMethodOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'method') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const source = isObject(raw.method) ? raw.method : {};
+    const ownerId = text(source.ownerId, 160);
+    if (!ownerId || (!isObject(state?.characters?.[ownerId]) && !isPlayerTarget(state, ownerId))) {
+        return { ok: false, reason: `unknown-owner:${ownerId || 'none'}` };
+    }
+    const known = (id) => isObject(state?.characters?.[id]);
+    const method = normalizeMethod({
+        ...source,
+        cure: isObject(source.cure)
+            ? { ...source.cure, byIds: asArray(source.cure.byIds).filter(known) }
+            : null,
+        origin: 'chat',
+    });
+    if (!method) return { ok: false, reason: 'method-needs-name-how-and-form' };
+    return {
+        ok: true,
+        op: { kind: 'method', confidence: 1, evidence: text(raw.evidence) || `a way of turning people: ${method.name}`, method },
+    };
+}
+
 /** Big changes the player confirms before they become canon. */
 export function isMajorOp(op, state) {
     if (op.kind === 'fate') return true;
@@ -396,6 +637,10 @@ export function isMajorOp(op, state) {
         return Boolean(from && to && from !== to);
     }
     return false;
+}
+
+function methodNameOf(state, methodId) {
+    return methodById(allMethods(state), methodId)?.name ?? methodId;
 }
 
 /** One line a person reads on a chip or in the Journal. */
@@ -412,7 +657,14 @@ export function describeOp(op, state) {
         case 'condition':
             return `Your ${op.path} changes`;
         case 'relationship':
-            return `Standing with ${nameOf(state, op.withCharacterId)} ${op.affinityDelta >= 0 ? 'improves' : 'worsens'}`;
+            return `Standing with ${nameOf(state, op.withCharacterId)} ${(op.affinityDelta || op.affectionDelta || 0) >= 0 ? 'improves' : 'worsens'}`;
+        case 'scene-offer': {
+            const other = nameOf(state, op.crossing?.a === playerRelationshipId(state) ? op.crossing?.b : op.crossing?.a);
+            const conflict = op.crossing?.to === 'hostile' || op.crossing?.to === 'volatile';
+            return conflict
+                ? `Things come to a head with ${other}: ${op.lead?.title ?? 'a confrontation'}`
+                : `${other} has something for you: ${op.lead?.title ?? 'a scene'}`;
+        }
         case 'lead':
             return op.action === 'resolve'
                 ? `Lead resolved: ${asArray(state?.flags?.leads).find((entry) => entry.id === op.leadId)?.title ?? op.leadId}`
@@ -427,7 +679,22 @@ export function describeOp(op, state) {
             const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).find((entry) => entry?.id === op.weaknessId);
             return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
         }
+        case 'method':
+            return `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name ?? 'a method'}`;
+        case 'conversion':
+        case 'cure': {
+            const name = methodNameOf(state, op.methodId);
+            const player = isPlayerTarget(state, op.characterId);
+            if (op.kind === 'cure') {
+                return player ? `You are freed of ${name}` : `${nameOf(state, op.characterId)} is cured of ${name}`;
+            }
+            return player ? `You fall under ${name}` : `${nameOf(state, op.characterId)} is converted by ${name}`;
+        }
         case 'faction':
+            if (op.characterId && op.allegiance) {
+                // An order's Intimidate result: a character turning toward the player's side.
+                return `${nameOf(state, op.characterId)} turns toward ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}`;
+            }
             return op.allegiance
                 ? `You side with ${state?.factions?.[op.factionId]?.name ?? op.factionId}`
                 : `${state?.factions?.[op.factionId]?.name ?? op.factionId} ${op.influenceDelta > 0 ? 'gains' : 'loses'} ground`;
@@ -438,12 +705,15 @@ export function describeOp(op, state) {
             const verbs = {
                 dead: 'die', captured: 'are captured', missing: 'go missing', corrupted: 'are corrupted',
                 transformed: 'transform', knighted: 'are knighted', freed: 'are freed', recovered: 'recover',
+                converted: 'are converted', cured: 'are cured',
             };
             const third = {
                 dead: 'dies', captured: 'is captured', missing: 'goes missing', corrupted: 'is corrupted',
                 transformed: 'transforms', knighted: 'is knighted', freed: 'is freed', recovered: 'recovers',
+                converted: 'is converted', cured: 'is cured',
             };
-            return `${who} ${who === 'You' ? verbs[op.outcome] : third[op.outcome]}`;
+            const by = op.methodId ? ` (${methodNameOf(state, op.methodId)})` : '';
+            return `${who} ${who === 'You' ? verbs[op.outcome] : third[op.outcome]}${by}`;
         }
         default:
             return op.kind;
@@ -479,6 +749,10 @@ export function planOps({ ops = [], state, settings = {}, playerMessage = '' } =
             // Too unsure to reveal a weakness: still settle the lead.
             delete op.characterId;
             delete op.weaknessId;
+        }
+        if (op.kind === 'lead' && op.action === 'resolve' && op.reward && op.confidence < LEAD_CONFIDENCE) {
+            // Rewards need the same certainty as a new lead: still settle it.
+            delete op.reward;
         }
         if (op.kind === 'lead' && op.action === 'add') {
             if (op.confidence < LEAD_CONFIDENCE) {
@@ -571,6 +845,28 @@ function knightEffect(op, state, targetId, context) {
     return { events, followUps };
 }
 
+/** True for a fate or engine op that converts or cures by a method. */
+function isMethodOp(op) {
+    return op?.kind === 'conversion' || op?.kind === 'cure'
+        || (op?.kind === 'fate' && (op.outcome === 'converted' || op.outcome === 'cured'));
+}
+
+/** Events for a conversion or cure by a method; throws when the method is unknown. */
+function methodEffect(op, state, context, { withForm = true } = {}) {
+    const methods = Array.isArray(context?.methods) ? context.methods : allMethods(state);
+    const method = methodById(methods, op.methodId);
+    if (!method) throw new Error(`unknown method ${op.methodId}`);
+    const characterId = op.characterId;
+    if (!isPlayerTarget(state, characterId) && !state?.characters?.[characterId]) {
+        throw new Error(`unknown character ${characterId}`);
+    }
+    const cure = op.kind === 'cure' || op.outcome === 'cured';
+    const result = cure
+        ? cureEvents(state, { characterId, method, withForm }, context)
+        : conversionEvents(state, { characterId, method, withForm }, context);
+    return { events: result.events, flags: {}, followUps: result.followUps };
+}
+
 function intelEvent(state, op) {
     const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).map(normalizeWeakness).find((entry) => entry?.id === op.weaknessId);
     return {
@@ -630,10 +926,25 @@ function opEffect(op, state, context = {}) {
         case 'relationship':
             return {
                 events: [playerId
-                    ? { type: 'RELATIONSHIP_DELTA', a: playerId, b: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }
-                    : { type: 'PLAYER_RELATIONSHIP_DELTA', withCharacterId: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.detail ? { notes: op.detail } : {}) }],
+                    ? { type: 'RELATIONSHIP_DELTA', a: playerId, b: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.affectionDelta ? { affectionDelta: op.affectionDelta } : {}), ...(op.detail ? { notes: op.detail } : {}) }
+                    : { type: 'PLAYER_RELATIONSHIP_DELTA', withCharacterId: op.withCharacterId, affinityDelta: op.affinityDelta, tensionDelta: op.tensionDelta, ...(op.affectionDelta ? { affectionDelta: op.affectionDelta } : {}), ...(op.detail ? { notes: op.detail } : {}) }],
                 flags: {},
             };
+        case 'scene-offer': {
+            // Keep: the scene becomes a lead, and the crossing is never offered again.
+            const crossing = normalizeCrossing(op.crossing);
+            if (!crossing) throw new Error('scene offer has no crossing');
+            const added = appendLead(
+                state?.flags?.leads,
+                { ...op.lead, locationId: op.lead?.locationId ?? state?.scene?.locationId ?? null, source: 'threshold' },
+                turn,
+            );
+            if (!added.lead) throw new Error('scene offer has no usable lead');
+            return {
+                events: [{ type: 'ADD_EVENT', summary: `New lead: ${added.lead.title}.`, tags: ['lead', 'threshold'] }],
+                flags: { leads: added.leads, sceneOffers: markSceneOffer(state, crossing, 'offered').flags.sceneOffers },
+            };
+        }
         case 'lead': {
             const leads = asArray(state?.flags?.leads).map((entry) => ({ ...entry }));
             if (op.action === 'resolve') {
@@ -644,30 +955,28 @@ function opEffect(op, state, context = {}) {
                 if (op.detail) lead.resolution = op.detail;
                 const events = [{ type: 'ADD_EVENT', summary: `Lead resolved: ${lead.title}.`, tags: ['lead'] }];
                 const flags = { leads };
-                // The weakness may have been learned since the op was checked.
-                if (op.weaknessId && op.characterId && checkWeakness(state, op.characterId, op.weaknessId).ok) {
-                    flags.intel = withDiscoveredWeakness(state, op.characterId, op.weaknessId);
-                    events.push(intelEvent(state, op));
-                }
-                return { events, flags };
+                // The reward is applied by kind, only when it matches what the
+                // lead promised (a mismatch is dropped; the resolve stands).
+                const paid = resolveLeadReward(state, lead, op, { leads, turn });
+                events.push(...paid.events);
+                Object.assign(flags, paid.flags);
+                return { events, flags, ...(paid.dropped ? { dropped: [{ op, reason: paid.dropped }] } : {}) };
             }
-            leads.push({
+            // appendLead keeps the open-lead cap and the newest leads.
+            const added = appendLead(leads, {
                 id: op.leadId,
                 title: op.title,
                 detail: op.detail ?? '',
-                status: 'open',
-                createdTurn: turn,
                 locationId: state?.scene?.locationId ?? null,
-            });
-            // Too many open threads: the oldest goes cold.
-            const open = leads.filter((entry) => entry.status === 'open');
-            for (const stale of open.slice(0, Math.max(0, open.length - MAX_OPEN_LEADS))) {
-                stale.status = 'stale';
-                stale.staleTurn = turn;
-            }
+                destinationId: op.destinationId ?? null,
+                setup: op.setup,
+                risk: op.risk,
+                reward: op.reward,
+                source: 'tracker',
+            }, turn);
             return {
                 events: [{ type: 'ADD_EVENT', summary: `New lead: ${op.title}.`, tags: ['lead'] }],
-                flags: { leads: leads.slice(-MAX_LEADS) },
+                flags: { leads: added.leads },
             };
         }
         case 'item': {
@@ -720,13 +1029,35 @@ function opEffect(op, state, context = {}) {
                 const current = Number(state?.factions?.[op.factionId]?.influence ?? 50);
                 events.push({ type: 'SET_FACTION_INFLUENCE', factionId: op.factionId, influence: Math.max(0, Math.min(100, current + op.influenceDelta)) });
             }
-            if (op.allegiance) {
+            if (op.allegiance && op.characterId && state?.characters?.[op.characterId]) {
+                // Engine-made (an Intimidate order): the character, not the player, changes sides.
+                events.push({
+                    type: 'SET_CHARACTER_FIELDS',
+                    characterId: op.characterId,
+                    allegiance: op.allegiance,
+                    ...(typeof op.side === 'string' ? { side: op.side } : {}),
+                });
+                events.push({ type: 'ADD_EVENT', summary: `${nameOf(state, op.characterId)} turned toward ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
+            } else if (op.allegiance) {
                 events.push({ type: 'SET_PLAYER_FIELDS', allegiance: op.allegiance });
                 events.push({ type: 'ADD_EVENT', summary: `You sided with ${state?.factions?.[op.allegiance]?.name ?? op.allegiance}.`, tags: ['allegiance'] });
             }
             return { events, flags: {} };
         }
+        case 'method': {
+            // Keep: the drafted method joins flags.methods (a same-id chat method is replaced).
+            const kept = keepChatMethod(state, op.method);
+            if (kept === state) throw new Error('method is not usable');
+            return {
+                events: [{ type: 'ADD_EVENT', summary: `${nameOf(state, op.method?.ownerId)} has a way of turning people: ${op.method?.name}.`, tags: ['method', 'corruption'] }],
+                flags: { methods: kept.flags.methods },
+            };
+        }
+        case 'conversion':
+        case 'cure':
+            return methodEffect(op, state, context);
         case 'fate': {
+            if (isMethodOp(op)) return methodEffect(op, state, context);
             const targetId = op.characterId === 'player' ? playerId : op.characterId;
             const events = [];
             let followUps = [];
@@ -782,6 +1113,27 @@ function applyKnightingWithoutForm(state, op, context, cause) {
 }
 
 /**
+ * A conversion or cure whose card change was refused still counts: the
+ * conversion is recorded (or cleared) and the Journal says why the character
+ * keeps their form.
+ */
+function applyMethodOpWithoutForm(state, op, context, cause) {
+    try {
+        const effect = methodEffect(op, state, context, { withForm: false });
+        return applyWorldEvents(state, [
+            ...effect.events,
+            {
+                type: 'ADD_EVENT',
+                summary: `${nameOf(state, op.characterId)} keeps their current form (${cause?.message ?? 'the change was refused'}).`,
+                tags: ['fate', 'conversion'],
+            },
+        ], context);
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Apply ops one by one: a failing op is reported and skipped, never sinks
  * the batch. `condition` ops are not handled here (they go through the
  * tracker's player-path normalizer). Returns `{ state, applied, failed,
@@ -796,6 +1148,7 @@ export function applyOps(state, ops, { context = {} } = {}) {
     const applied = [];
     const failed = [];
     const followUps = [];
+    const dropped = [];
     for (const op of asArray(ops)) {
         if (op.kind === 'condition') {
             continue;
@@ -818,10 +1171,14 @@ export function applyOps(state, ops, { context = {} } = {}) {
             working = next;
             applied.push(op);
             followUps.push(...asArray(effect.followUps));
+            for (const entry of asArray(effect.dropped)) {
+                dropped.push(entry);
+
+            }
         } catch (error) {
             const retried = op.kind === 'fate' && op.outcome === 'knighted'
                 ? applyKnightingWithoutForm(working, op, context, error)
-                : null;
+                : (isMethodOp(op) ? applyMethodOpWithoutForm(working, op, context, error) : null);
             if (retried) {
                 working = retried;
                 applied.push(op);
@@ -830,7 +1187,7 @@ export function applyOps(state, ops, { context = {} } = {}) {
             }
         }
     }
-    return { state: working, applied, failed, followUps };
+    return { state: working, applied, failed, followUps, dropped };
 }
 
 /* ------------------------------------------------------------------ */
@@ -839,6 +1196,13 @@ export function applyOps(state, ops, { context = {} } = {}) {
 
 export function readPendingOps(state) {
     return asArray(state?.flags?.pendingOps);
+}
+
+/** How many turns a pending op waits: a technique and a scene offer wait longer than a routine change. */
+function pendingTurns(op, ttl) {
+    if (op.kind === 'technique') return Math.max(ttl, TECHNIQUE_PENDING_TURNS);
+    if (op.kind === 'scene-offer') return Math.max(ttl, SCENE_OFFER_PENDING_TURNS);
+    return ttl;
 }
 
 /** Queue big ops for confirmation; they lapse after `ttl` turns. */
@@ -856,7 +1220,7 @@ export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) 
         createdTurn: turn,
         // Ops are queued before this reply's clock tick, so count from the
         // next turn: the player gets `ttl` full turns to decide.
-        expiresTurn: turn + 1 + (op.kind === 'technique' ? Math.max(ttl, TECHNIQUE_PENDING_TURNS) : ttl),
+        expiresTurn: turn + 1 + pendingTurns(op, ttl),
     }));
     return withFlags(state, { pendingOps: [...existing, ...added].slice(-MAX_PENDING) });
 }
@@ -881,6 +1245,8 @@ export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
             next = clearTraining(next);
         }
         next = applyWorldEvents(next, events, context);
+        // A set-aside scene is not offered again until that relationship's stage changes.
+        if (entry.op?.kind === 'scene-offer') next = markSceneOffer(next, entry.op.crossing, 'setAside');
         return { ok: true, state: next, accepted: false, entry };
     }
     const result = applyOps(next, [entry.op], { context });
@@ -901,6 +1267,10 @@ export function expirePendingOps(state, { context = {} } = {}) {
     let next = withFlags(state, { pendingOps: pending.filter((item) => item.expiresTurn > turn) });
     // A lapsed technique ends its training; the goal must not stay stuck on "ready".
     if (lapsed.some((item) => item.op?.kind === 'technique')) next = clearTraining(next);
+    // A lapsed scene offer counts as set aside.
+    for (const item of lapsed) {
+        if (item.op?.kind === 'scene-offer') next = markSceneOffer(next, item.op.crossing, 'setAside');
+    }
     next = applyWorldEvents(next, lapsed.map((item) => ({
         type: 'ADD_EVENT',
         summary: `Unconfirmed, let go: ${item.summary}.`,
