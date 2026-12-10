@@ -55,3 +55,25 @@ Each step gets its own commit and must pass `npm test` and the live smoke playth
 4. **Player and Journal contents.**
 5. **Interaction strip.**
 6. **Toast policy and the per-turn summary.**
+
+## Status (2026-12-09): complete
+
+| Step | Commit |
+|---|---|
+| Plan | `87dce6a` |
+| 1. Playtest findings ([playtest-2026-12.md](playtest-2026-12.md)) | `1d153e3` |
+| 1b. Playtest bugs B1–B7 (combat end, player moves, sub-scenes, agent salvage, leads, Talk odds) | `5ab1355` |
+| 2. Settings window | `a237f55` |
+| 3. One panel; HUD as the glance view | `d8bb3c8` |
+| 4. Player cards and Journal leads | `3ab228e` |
+| 5. Interaction strip; real smoke encounter step | `e52d076` |
+| 6. Toast policy and "This turn" summary; clock chip hidden on phones | `68de1cb` |
+
+Tests: 1259 passing. The smoke playthrough passes live, encounter included.
+
+Open after phase 3:
+- Freezing time has no control on phones (the top-bar clock chip, its only control, is hidden there).
+- The player character can appear as "joins the scene" in the turn summary (existing cast diff).
+- "Set aside" wraps to a second line at 375 px.
+- Combat mode of the strip (Surrender / End) and a real held change were checked by unit tests only.
+- Card-derived powers need hand-written entries for playable characters (`data/characters/powers.json`).
