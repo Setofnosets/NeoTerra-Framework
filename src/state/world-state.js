@@ -179,11 +179,13 @@ function cardProfileFor(member, profiles) {
 
 function cardFacets(card) {
     if (!card) {
-        return { skills: [], traits: [], abilities: [], powers: [] };
+        return { skills: [], traits: [], abilities: [], powers: [], weaknesses: [] };
     }
     const powers = Array.isArray(card.powers) ? card.powers.map((power) => ({ ...power })) : [];
     return {
         powers,
+        // Hidden canon: never rendered into prompts or the UI until discovered.
+        weaknesses: Array.isArray(card.weaknesses) ? card.weaknesses.map((weakness) => ({ ...weakness })) : [],
         skills: Array.isArray(card.skills) ? card.skills.slice() : [],
         traits: Array.isArray(card.traits) && card.traits.length > 0
             ? card.traits.slice()
@@ -278,6 +280,7 @@ function seedCharacter(member, { isPlayer, season, profiles = null, formGroups =
         abilities: activeOverlay?.abilities ?? facets.abilities,
         powers: activeOverlay?.powers ?? facets.powers,
         skills: activeOverlay?.skills ?? facets.skills,
+        weaknesses: activeOverlay?.weaknesses ?? facets.weaknesses,
         traits: activeOverlay?.traits ?? facets.traits,
         aliases: activeOverlay?.aliases ?? asArray(activeEntry?.aliases),
         tags: activeOverlay?.tags ?? asArray(activeEntry?.tags),
@@ -799,6 +802,50 @@ function requireStringArray(errors, path, value) {
         return false;
     }
     return true;
+}
+
+/**
+ * The fight fields of the action check: edges per side, the failure streak,
+ * injuries taken in this fight, and the attempt log. All optional (an older
+ * fight has none of them); when present they must have the right shape.
+ */
+function validateCombatBookkeeping(errors, combat) {
+    if (combat.edges !== undefined) {
+        if (!isObject(combat.edges)) {
+            add(errors, 'scene.combat.edges', 'must be an object');
+        } else {
+            for (const side of ['player', 'opponents']) {
+                const list = combat.edges[side];
+                if (list === undefined) continue;
+                if (!Array.isArray(list)) {
+                    add(errors, `scene.combat.edges.${side}`, 'must be an array');
+                    continue;
+                }
+                list.forEach((edge, index) => {
+                    if (!isObject(edge) || typeof edge.id !== 'string' || typeof edge.text !== 'string') {
+                        add(errors, `scene.combat.edges.${side}[${index}]`, 'must be { id, text }');
+                    }
+                });
+            }
+        }
+    }
+    if (combat.failStreak !== undefined) {
+        requireInteger(errors, 'scene.combat.failStreak', combat.failStreak, { min: 0 });
+    }
+    if (combat.injuries !== undefined) {
+        if (!Array.isArray(combat.injuries)) {
+            add(errors, 'scene.combat.injuries', 'must be an array');
+        } else {
+            combat.injuries.forEach((injury, index) => {
+                if (!isObject(injury) || typeof injury.text !== 'string' || typeof injury.serious !== 'boolean') {
+                    add(errors, `scene.combat.injuries[${index}]`, 'must be { text, serious }');
+                }
+            });
+        }
+    }
+    if (combat.log !== undefined && !Array.isArray(combat.log)) {
+        add(errors, 'scene.combat.log', 'must be an array');
+    }
 }
 
 function validateResource(errors, path, resource) {
@@ -1353,6 +1400,7 @@ function validateInner(state, errors) {
                         }
                     }
                 }
+                validateCombatBookkeeping(errors, state.scene.combat);
             }
         }
         requireString(errors, 'scene.framing', state.scene.framing, { nonEmpty: false });

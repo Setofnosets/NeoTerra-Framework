@@ -17,7 +17,7 @@ import { selectOpenBeats } from '../state/selectors.js';
 import { buildPlayerSheet, escapeHtml as escapePlayerHtml } from './player-panel.js';
 import { buildSessionHomeView, escapeHtml } from './session-home.js';
 import { avatarStripMarkup, avatarMarkup } from './avatar.js';
-import { describeResource } from '../context/descriptors.js';
+import { describeFight, describeResource } from '../context/descriptors.js';
 import { readOpenLeads, readPendingOps } from '../agents/tracker-ops.js';
 import { renderTurnSummaryMarkup } from './turn-summary.js';
 import { buildClockChipModel } from './clock-chip.js';
@@ -198,6 +198,8 @@ export function buildHudView({
         present,
         presentIds: present.map((entry) => entry.id).filter(Boolean),
         inCombat: home.inCombat,
+        // The fight in words (the upper hand, injuries, how close to the end).
+        fight: buildHudFight(state),
         actions: HUD_ACTIONS.map((action) => ({ ...action })),
         downtimeActions: HUD_DOWNTIME_ACTIONS.map((action) => ({ ...action })),
         // What the latest reply changed (routine deltas that no longer toast).
@@ -206,6 +208,29 @@ export function buildHudView({
             : null,
         turnSummaryOpen: false,
     };
+}
+
+/** The fight block's view: words only, null outside a fight. */
+function buildHudFight(state) {
+    const fight = describeFight(state, { perspective: 'you' });
+    if (!fight.active) {
+        return null;
+    }
+    return { danger: fight.danger, hurt: fight.hurt, lines: fight.lines.slice() };
+}
+
+function renderFight(fight) {
+    if (!fight || !Array.isArray(fight.lines) || fight.lines.length === 0) {
+        return '';
+    }
+    return `
+    <section class="neoterra-hud-section neoterra-hud-fight" data-neoterra-hud-fight
+        data-danger="${escapeHtml(fight.danger ?? 'none')}" aria-label="The fight">
+        <h4>The fight</h4>
+        <ul class="neoterra-hud-fight-lines">
+            ${fight.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}
+        </ul>
+    </section>`;
 }
 
 function renderMeter(resource) {
@@ -369,6 +394,8 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
             </header>
 
             ${renderWaiting(view.pending)}
+
+            ${renderFight(view.fight)}
 
             <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="map"
                 aria-label="Where and when: open the map">

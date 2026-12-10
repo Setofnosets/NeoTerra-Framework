@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 import {
     OPPOSITE_SIDE,
-    SURPRISED_COMBAT_ACTIONS,
     buildNoticeFrameText,
     describeEncounter,
     detectEncounter,
@@ -901,7 +900,6 @@ test('markAmbushOpening flags the opening round and the bar shows Surprised', ()
     assert.equal(next.scene.combat.opening, 'hostile');
     assert.equal(next.flags.lastCombat.ambush, true);
     assert.equal(isSurprisedCombat(next), true);
-    assert.deepEqual([...SURPRISED_COMBAT_ACTIONS].sort(), ['defend', 'retreat', 'surrender', 'talk-down']);
     const model = buildEncounterBarModel({ state: next });
     assert.equal(model.visible, true);
     assert.equal(model.surprised, true);

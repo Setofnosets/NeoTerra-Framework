@@ -20,8 +20,8 @@ const overrides = readJson('data/characters/powers.json').powers;
 
 test('override entries accept the array form and the { powers, skills } form', () => {
     const list = [{ name: 'Fly', description: 'Flies.', type: 'movement', cost: 'stamina' }];
-    assert.deepEqual(normalizeOverrideEntry(list), { powers: list, skills: undefined, errors: [] });
-    assert.deepEqual(normalizeOverrideEntry(undefined), { powers: undefined, skills: undefined, errors: [] });
+    assert.deepEqual(normalizeOverrideEntry(list), { powers: list, skills: undefined, weaknesses: undefined, errors: [] });
+    assert.deepEqual(normalizeOverrideEntry(undefined), { powers: undefined, skills: undefined, weaknesses: undefined, errors: [] });
 
     const both = normalizeOverrideEntry({ powers: list, skills: ['  Lockpicking ', 'lockpicking', 'Disguise'] });
     assert.equal(both.powers, list);

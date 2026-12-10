@@ -11,6 +11,7 @@
 import { buildClockTick } from '../core/world-clock.js';
 import { applyContentGate } from '../core/content-gate.js';
 import { applyEventBatch } from './initiative.js';
+import { addTrainingSession, readTraining } from './training.js';
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -209,9 +210,15 @@ export function buildDowntimePlan({
         limits,
         {},
     );
-    const resolvedSummary = summary.trim().length > 0
+    const baseSummary = summary.trim().length > 0
         ? summary
         : `${action.label} in ${locationName}.`;
+    // A Train session toward a goal says so in the Journal line.
+    const goal = action.id === 'train' ? readTraining(state) : null;
+    const training = goal?.status === 'active' ? goal : null;
+    const resolvedSummary = training
+        ? `${baseSummary} Training toward: ${training.goal}`
+        : baseSummary;
     reducerEvents.push({
         type: 'ADD_EVENT',
         summary: resolvedSummary,
@@ -229,6 +236,7 @@ export function buildDowntimePlan({
         action,
         turn,
         events: reducerEvents,
+        training,
         summary: resolvedSummary,
         prompt: applyContentGate(
             `${action.label}: ${safeEvent}`,
@@ -303,9 +311,18 @@ export function createDowntimeFlow({
         if (!plan.ok) {
             return plan;
         }
+        // A Train session counts toward the active goal in the same atomic write.
+        let advanced = null;
         const applied = applyEventBatch(store, plan.events, {
             context: {},
             log,
+            patch: plan.training
+                ? (next) => {
+                    const result = addTrainingSession(next);
+                    advanced = result.ok ? result : null;
+                    return result.state;
+                }
+                : null,
         });
         return {
             ...plan,
@@ -313,6 +330,8 @@ export function createDowntimeFlow({
             ran: applied.ok,
             state: applied.state,
             error: applied.error,
+            training: applied.ok && advanced ? advanced.training : null,
+            trainingComplete: applied.ok && advanced ? advanced.complete : false,
         };
     }
 

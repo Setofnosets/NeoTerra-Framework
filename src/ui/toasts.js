@@ -254,7 +254,7 @@ export function buildOpsToasts(report, before, turn, { describe = describeOp } =
         if (op?.kind === 'lead') {
             type = op.action === 'resolve' ? 'lead-resolved' : 'lead';
             title = 'Journal';
-        } else if (op?.kind === 'item') {
+        } else if (op?.kind === 'item' && op.action !== 'repair') {
             type = op.action === 'gain' ? 'item' : 'item-lost';
             title = 'Carrying';
         } else if (op?.kind === 'move' && op.place) {

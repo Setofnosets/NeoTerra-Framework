@@ -9,32 +9,31 @@ import {
     toggleChoices,
 } from '../src/ui/interaction-strip.js';
 import { choicesSetKey, renderChoicesMarkup } from '../src/ui/choices.js';
-import { buildEncounterBarModel, encounterButtonView } from '../src/ui/encounter-bar.js';
 import { buildConfirmBarModel, confirmHeading, renderConfirmBarMarkup } from '../src/ui/confirm-bar.js';
 import { buildPlayerSheet, renderPlayerPanelMarkup, skillsWithoutPowers } from '../src/ui/player-panel.js';
 import { resolveJournalOpenView } from '../src/ui/journal.js';
 
 /* ---------- strip model ---------- */
 
-test('the strip sections are in the fixed order: waiting changes, encounter, choices', () => {
-    assert.deepEqual(STRIP_SECTIONS.map((entry) => entry.id), ['confirm', 'encounter', 'choices']);
+test('the strip sections are in the fixed order: waiting changes, attempt, choices', () => {
+    assert.deepEqual(STRIP_SECTIONS.map((entry) => entry.id), ['confirm', 'attempt', 'choices']);
     assert.deepEqual(STRIP_SECTIONS.map((entry) => entry.hostId), [
         'neoterra-confirm-host',
-        'neoterra-encounter-host',
+        'neoterra-attempt-host',
         'neoterra-choices-host',
     ]);
-    const model = buildStripModel({ sections: { choices: { visible: true, count: 2 }, confirm: true, encounter: true } });
-    assert.deepEqual(model.sections.map((entry) => entry.id), ['confirm', 'encounter', 'choices']);
+    const model = buildStripModel({ sections: { choices: { visible: true, count: 2 }, confirm: true, attempt: true } });
+    assert.deepEqual(model.sections.map((entry) => entry.id), ['confirm', 'attempt', 'choices']);
 });
 
 test('an empty strip and its empty sections collapse', () => {
     const empty = buildStripModel({ sections: {} });
     assert.equal(empty.visible, false);
     assert.ok(empty.sections.every((entry) => entry.visible === false));
-    const onlyEncounter = buildStripModel({ sections: { encounter: true, choices: { visible: false, count: 0 } } });
-    assert.equal(onlyEncounter.visible, true);
-    assert.deepEqual(onlyEncounter.sections.map((entry) => entry.visible), [false, true, false]);
-    assert.equal(onlyEncounter.choicesToggle.shown, false);
+    const onlyAttempt = buildStripModel({ sections: { attempt: true, choices: { visible: false, count: 0 } } });
+    assert.equal(onlyAttempt.visible, true);
+    assert.deepEqual(onlyAttempt.sections.map((entry) => entry.visible), [false, true, false]);
+    assert.equal(onlyAttempt.choicesToggle.shown, false);
 });
 
 test('on phones the choices fold behind a "Choices (N)" toggle; on desktop they are always open', () => {
@@ -83,54 +82,6 @@ test('choicesSetKey changes with the message and with a regenerate', () => {
     assert.notEqual(choicesSetKey({ messageKey: 'm1', regenerate: 0 }), choicesSetKey({ messageKey: 'm2', regenerate: 0 }));
     assert.notEqual(choicesSetKey({ messageKey: 'm1', regenerate: 0 }), choicesSetKey({ messageKey: 'm1', regenerate: 1 }));
     assert.equal(choicesSetKey({ choices: [{ label: 'A' }, { label: 'B' }] }), 'A|B#0');
-});
-
-/* ---------- encounter buttons ---------- */
-
-function encounterState({ tried = false, threatOnly = false } = {}) {
-    const encounter = {
-        locationId: 'plaza',
-        characterIds: threatOnly ? [] : ['thug'],
-        threatNames: threatOnly ? ['A mob'] : [],
-        source: 'scene',
-    };
-    const state = {
-        player: { identity: 'custom', displayName: 'Alex', stamina: { current: 80, max: 100 }, willpower: { current: 4, max: 6 } },
-        scene: { locationId: 'plaza', encounter },
-        characters: { thug: { displayName: 'Thug', stamina: { current: 50, max: 100 } } },
-        relationships: [],
-        flags: {},
-    };
-    if (tried) {
-        const model = buildEncounterBarModel({ state });
-        state.flags.encounter = { checks: { [model.key]: { avoid: { approach: 'avoid', roll: 50, outcome: 'failure' } } } };
-    }
-    return state;
-}
-
-test('encounter reasons are a tooltip and an accessible description, not a visible line', () => {
-    const tried = buildEncounterBarModel({ state: encounterState({ tried: true }) });
-    const avoid = encounterButtonView(tried.actions.find((entry) => entry.id === 'avoid'));
-    assert.equal(avoid.label, 'Avoid · tried');
-    assert.equal(avoid.disabled, true);
-    assert.equal(avoid.title, 'Already tried. Delete that action line to try again.');
-    assert.equal(avoid.description, avoid.title);
-    assert.equal(avoid.ariaLabel, 'Avoid · tried. Already tried. Delete that action line to try again.');
-
-    const threat = buildEncounterBarModel({ state: encounterState({ threatOnly: true }) });
-    const engage = encounterButtonView(threat.actions.find((entry) => entry.id === 'engage'));
-    assert.equal(engage.disabled, true);
-    assert.match(engage.title, /No individual opponent/);
-    assert.match(engage.ariaLabel, /^Engage\. No individual opponent/);
-});
-
-test('an encounter action without a reason has no description; a missing action is hidden', () => {
-    const view = encounterButtonView({ id: 'talk', label: 'Talk · risky', enabled: true, reason: null, odds: 'risky' });
-    assert.deepEqual(
-        { hidden: view.hidden, disabled: view.disabled, title: view.title, description: view.description, ariaLabel: view.ariaLabel },
-        { hidden: false, disabled: false, title: '', description: '', ariaLabel: 'Talk · risky' },
-    );
-    assert.equal(encounterButtonView(null).hidden, true);
 });
 
 /* ---------- waiting changes ---------- */

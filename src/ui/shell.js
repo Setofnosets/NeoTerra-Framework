@@ -16,7 +16,7 @@ import {
 import { bus, EVENTS } from '../core/events.js';
 import { createLogger } from '../core/logger.js';
 import { applyContentGate } from '../core/content-gate.js';
-import { buildNoticeFrameText, detectNotice } from '../flows/encounter.js';
+import { buildNoticeFrameText, detectNotice, encounterKey } from '../flows/encounter.js';
 import { getSettings, resetSettings, setSetting } from '../core/settings.js';
 import { mountSeasonMenu, disposeSeasonMenu, refreshSeasonMenu, getSeasonMenuState } from './season-menu.js';
 import { mountSessionHome } from './session-home.js';
@@ -64,7 +64,7 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
-import { refreshCanonPowers } from '../state/migrations.js';
+import { closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -87,6 +87,18 @@ import { createWorldTick } from '../flows/world-tick.js';
 import { createPacingFlow } from '../flows/pacing.js';
 import { createNewsroomFlow } from '../flows/newsroom.js';
 import { createDowntimeFlow, DOWNTIME_ACTION_IDS, resolveDowntimeEvents } from '../flows/downtime.js';
+import {
+    abandonTraining,
+    buildTechniqueOp,
+    readTraining,
+    retryTraining,
+    setTrainingStatus,
+    startTraining,
+    TECHNIQUE_PENDING_TURNS,
+} from '../flows/training.js';
+import { applyEventBatch } from '../flows/initiative.js';
+import { createTechniqueWriter } from '../agents/technique-writer.js';
+import { openTrainingPrompt } from './training-prompt.js';
 import { loadAgendas } from '../data/agendas.js';
 import { createNewspaperAgent } from '../agents/newspaper.js';
 import { createStorylineTracker } from '../agents/storyline.js';
@@ -118,24 +130,31 @@ import { createChoicesController, dispatchChoiceRoute, mountChoicesBar, disposeC
 import {
     avoidEncounter,
     buildCombatResolutionFrameText,
+    buildCombatStartFrameText,
     buildEncounterBarModel,
-    disposeEncounterBar,
     encounterFromCombat,
     endEncounterCombat,
-    engageEncounter,
     markAmbushOpening,
-    mountEncounterBar,
     recordNotice,
     startEncounterCombat,
     surrenderEncounterCombat,
 } from './encounter-bar.js';
+import {
+    attemptActionLabel,
+    attemptEncounter,
+    attemptEncounterFor,
+    createAttemptController,
+    decideMessageSend,
+    disposeAttemptCard,
+    isSendKeyEvent,
+    mountAttemptCard,
+} from './attempt-card.js';
 import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
 import { disposeStrip, ensureStripSection, syncStrip } from './interaction-strip.js';
-import { resolvePendingOp } from '../agents/tracker-ops.js';
+import { addPendingOps, normalizeTechniqueOp, resolvePendingOp } from '../agents/tracker-ops.js';
 import { generateKnightForm } from '../agents/knight-forms.js';
-import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
-import { applyWorldEvents } from '../state/reducer.js';
-import { validateWorldState } from '../state/world-state.js';
+import { resolveCheck } from '../flows/action-check.js';
+import { createAdjudicator } from '../agents/adjudicator.js';
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
@@ -157,11 +176,7 @@ import {
     decorateSceneElement,
     extractSceneMeta,
 } from './scene-decorator.js';
-import {
-    createCombatFlow,
-    registerCombatIntegrations,
-    unregisterCombatIntegrations,
-} from '../combat/combat-state.js';
+import { createCombatFlow } from '../combat/combat-state.js';
 
 const logger = createLogger('shell');
 
@@ -1173,12 +1188,181 @@ function handlePaletteAction(action) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Training: goal prompt, technique writing, retry / abandon            */
+/* ------------------------------------------------------------------ */
+
+/** Chats with a Technique Writer call in flight (a "writing" goal with none has stalled). */
+const techniqueWritings = new Set();
+let techniqueWriter = null;
+let techniqueWriterRunner = null;
+
+/** Created lazily and only when training finishes; shares the runtime's runner. */
+function techniqueWriterFor(runtime, live) {
+    if (!techniqueWriter || techniqueWriterRunner !== runtime.runner) {
+        techniqueWriterRunner = runtime.runner;
+        techniqueWriter = createTechniqueWriter({
+            runner: runtime.runner,
+            getSettings: () => getSettings(refreshContext() ?? live),
+            log: (message, error) => logger.warn(message, error),
+        });
+    }
+    return techniqueWriter;
+}
+
+/** A goal stuck on "writing" (reload, chat switch) with no call in flight becomes retryable. */
+function reconcileStalledTraining(runtime) {
+    const state = runtime.store.get();
+    if (readTraining(state)?.status === 'writing' && !techniqueWritings.has(runtime.chatId)) {
+        runtime.store.replace(setTrainingStatus(state, 'failed'));
+    }
+}
+
+function trainingNotice(message, id = 'training') {
+    notify([{ id: `${id}:${Date.now()}`, type: 'notice', title: 'Training', message, tone: 'info', ttlMs: 9000 }]);
+}
+
+/**
+ * Write the technique for a finished goal. On success it is queued as a
+ * `technique` pending op (Keep / Set aside); on failure the goal is marked
+ * failed with a Journal note and a Retry on the Training card. Engine-made:
+ * it never goes through the State Tracker.
+ */
+async function writeTechnique(runtime, live) {
+    const chatId = runtime.chatId;
+    const training = readTraining(runtime.store.get());
+    if (!training || training.status !== 'writing' || techniqueWritings.has(chatId)) {
+        return;
+    }
+    techniqueWritings.add(chatId);
+    let outcome;
+    try {
+        outcome = await techniqueWriterFor(runtime, live).write({
+            state: runtime.store.get(),
+            characterId: training.characterId,
+            goal: training.goal,
+            sessions: training.sessions,
+            mentor: training.mentorId,
+        });
+    } catch (error) {
+        outcome = { ok: false, reason: 'error', error };
+    }
+    try {
+        const state = runtime.store.get();
+        const current = readTraining(state);
+        if (!chatStillCurrent(chatId) || !current || current.status !== 'writing') {
+            return;
+        }
+        const op = outcome?.ok
+            ? normalizeTechniqueOp(buildTechniqueOp({ training: current, technique: outcome.technique }), state)
+            : { ok: false, reason: outcome?.reason ?? 'error' };
+        const turn = state?.meta?.turn ?? 0;
+        const applied = applyEventBatch(runtime.store, [{
+            type: 'ADD_EVENT',
+            summary: op.ok
+                ? `Training complete: ${op.op.technique.name} is waiting for you to keep it.`
+                : `Training toward "${current.goal}" is done, but the technique could not be worked out (${op.reason}). You can retry from the Player tab.`,
+            tags: ['training'],
+            turn,
+        }], {
+            patch: (next) => (op.ok
+                ? setTrainingStatus(addPendingOps(next, [op.op], { ttl: TECHNIQUE_PENDING_TURNS }), 'ready')
+                : setTrainingStatus(next, 'failed')),
+            log: (message, error) => logger.warn(message, error),
+        });
+        if (!applied.ok) {
+            logger.warn('Could not record the technique', applied.error);
+            runtime.store.replace(setTrainingStatus(runtime.store.get(), 'failed'));
+        }
+        trainingNotice(op.ok
+            ? `You worked out something new: ${op.op.technique.name}. Keep it or set it aside.`
+            : 'The technique could not be worked out. Retry from the Player tab.');
+    } finally {
+        techniqueWritings.delete(chatId);
+    }
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'training' });
+    await refreshInteractionUi(refreshContext() ?? live);
+}
+
+/** Retry / Abandon from the Training card. */
+async function handleTrainingAction(action) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime?.store) {
+        return;
+    }
+    const state = runtime.store.get();
+    if (action === 'retry') {
+        const retried = retryTraining(state);
+        if (!retried.ok) {
+            return;
+        }
+        runtime.store.replace(retried.state);
+        void writeTechnique(runtime, live);
+        return;
+    }
+    if (action === 'abandon') {
+        const abandoned = abandonTraining(state);
+        if (!abandoned.ok) {
+            return;
+        }
+        applyEventBatch(runtime.store, [{
+            type: 'ADD_EVENT',
+            summary: `You gave up on training toward: ${abandoned.training.goal}`,
+            tags: ['training'],
+            turn: state?.meta?.turn ?? 0,
+        }], {
+            patch: () => abandoned.state,
+            log: (message, error) => logger.warn(message, error),
+        });
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'training' });
+        await refreshInteractionUi(refreshContext() ?? live);
+    }
+}
+
+/** Train needs a goal first: ask for one, or say why a session cannot run now. */
+function gateTraining(runtime, live) {
+    const state = runtime.store.get();
+    const training = readTraining(state);
+    if (!training || training.status === 'active') {
+        return training ? 'run' : 'prompt';
+    }
+    trainingNotice({
+        writing: 'Your technique is still being worked out.',
+        ready: 'A technique is waiting for you: Keep it or Set aside first.',
+        failed: 'The technique could not be worked out. Retry or abandon it on the Player tab.',
+    }[training.status] ?? 'Your training is in progress.');
+    return 'blocked';
+}
+
 /** Apply one deterministic downtime action and refresh the visible surfaces. */
-async function performDowntime(actionId) {
+async function performDowntime(actionId, { skipTrainingPrompt = false } = {}) {
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime?.downtime) {
         return null;
+    }
+    if (actionId === 'train' && !skipTrainingPrompt) {
+        const gate = gateTraining(runtime, live);
+        if (gate === 'blocked') {
+            return null;
+        }
+        if (gate === 'prompt') {
+            openTrainingPrompt({
+                state: runtime.store.get(),
+                onStart: ({ goal, mentorId }) => {
+                    const started = startTraining(runtime.store.get(), { goal, mentorId });
+                    if (!started.ok) {
+                        trainingNotice('That goal could not be started.');
+                        return;
+                    }
+                    runtime.store.replace(started.state);
+                    void performDowntime('train', { skipTrainingPrompt: true });
+                },
+                onPlain: () => { void performDowntime('train', { skipTrainingPrompt: true }); },
+            });
+            return null;
+        }
     }
     const before = snapshotWorldState(runtime.store.get());
     const result = await runtime.downtime.perform(actionId);
@@ -1207,6 +1391,11 @@ async function performDowntime(actionId) {
         ], { key: `downtime:${actionId}:${result.turn ?? ''}` });
     } catch (error) {
         logger.debug('Could not build downtime toasts', error);
+    }
+    if (result.trainingComplete) {
+        void writeTechnique(runtime, live);
+    } else if (result.training) {
+        trainingNotice(`${result.training.sessions} of ${result.training.needed} training sessions done.`);
     }
     bus.emit(EVENTS.MAP_UPDATED, { reason: 'downtime', action: actionId });
     mapRuntime?.panelRef?.refresh?.();
@@ -1774,6 +1963,7 @@ export async function postTravelOutcome(context, runtime, result, {
                 flow,
                 state: result?.state ?? null,
                 encounter,
+                openingEdge: { side: 'opponents', text: 'they struck first' },
             });
             if (started.ok) {
                 markAmbushOpening(runtime?.store ?? null, {
@@ -2707,6 +2897,7 @@ async function mountPlayerPanelComponent(context) {
                 // surfaces that read the same document.
                 bus.emit(EVENTS.MAP_UPDATED, { reason: 'player-edit' });
             },
+            onTrainingAction: (action) => handleTrainingAction(action),
         });
         return playerPanel;
     } catch (error) {
@@ -2730,9 +2921,9 @@ function disposeChatRuntimes({ keepChatId = null } = {}) {
     mountedMapChatId = null;
     interactionRuntime = null;
     choicesBar = null;
-    disposeEncounterBar();
     disposeConfirmBar();
-    encounterBar = null;
+    disposeAttemptCard();
+    attemptCard = null;
     // The sheet holds the same store; a released store must never be written
     // back through a stale manual edit.
     disposePlayerPanelComponent();
@@ -2763,9 +2954,9 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
     disposeChatRuntimes({ keepChatId: keepStoreChatId });
     disposeMapPanel();
     disposeChoicesBar();
-    disposeEncounterBar();
     disposeConfirmBar();
-    encounterBar = null;
+    disposeAttemptCard();
+    attemptCard = null;
     if (!keepCodex) {
         disposeCodex();
     }
@@ -2819,14 +3010,26 @@ async function refreshStoredPowers(store, chatId) {
     }
 }
 
+/** A fight left open by an older version is closed on load, with a Journal note. */
+function closeOldFight(store) {
+    try {
+        const result = closeLegacyFight(store?.get?.());
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug('Closed an unfinished fight from an older version');
+        }
+    } catch (error) {
+        logger.debug('Could not close an old fight', error);
+    }
+}
+
 let interactionRuntime = null;
 let interactionSubscription = null;
 let choicesBar = null;
-let encounterBar = null;
 
-/** Encounter / combat actions: the second section of the interaction strip. */
-function ensureEncounterHost() {
-    return ensureStripSection('encounter');
+/** The attempt card: the second section of the interaction strip. */
+function ensureAttemptHost() {
+    return ensureStripSection('attempt');
 }
 
 /** Choices: the last section of the interaction strip. */
@@ -2950,7 +3153,11 @@ async function routeTravelChoice(live, runtime, target) {
     return outcome;
 }
 
-/** Start a fight through the encounter path; a missing encounter is a notice. */
+/**
+ * An engage chip opens the same attempt as the card's Engage chip: weighed,
+ * previewed, then rolled when the player commits, so the fight opens with a
+ * rolled opening. A missing encounter is a notice.
+ */
 async function routeCombatChoice(live, runtime) {
     const state = runtime.store.get();
     const model = buildEncounterBarModel({
@@ -2958,11 +3165,16 @@ async function routeCombatChoice(live, runtime) {
         settings: getSettings(live),
     });
     if (model.visible && model.mode === 'encounter' && model.encounter) {
-        const outcome = await engageEncounterWithRuntime(runtime, live, model.encounter);
-        if (outcome.ok) {
-            await refreshInteractionUi(live);
+        const engage = model.actions.find((action) => action.id === 'engage');
+        if (engage?.enabled === false) {
+            return {
+                ok: false,
+                reason: 'threat-only',
+                message: engage.reason ?? 'No individual opponent — resolve this in prose.',
+            };
         }
-        return outcome;
+        void startAttempt({ text: 'engage', source: 'chip', approach: 'engage' });
+        return { ok: true, previewing: true };
     }
     return {
         ok: false,
@@ -3015,12 +3227,18 @@ const choiceRoutesInFlight = new Set();
  */
 async function handleChoiceSend(text, choice) {
     const kind = typeof choice?.kind === 'string' ? choice.kind : 'prose';
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    // In a fight a chip is an attempt idea in the player's words: weigh it
+    // like any other attempt instead of sending it as narration.
+    if (runtime && fightIsActive(runtime) && kind !== 'travel') {
+        void startAttempt({ text, source: 'chip' });
+        return;
+    }
     if (kind !== 'travel' && kind !== 'combat') {
         sendChoiceText(text);
         return;
     }
-    const live = refreshContext();
-    const runtime = buildInteractionRuntime(live);
     if (!runtime) {
         sendChoiceText(text);
         return;
@@ -3035,7 +3253,9 @@ async function handleChoiceSend(text, choice) {
             choice,
             state: runtime.store.get(),
             handlers: {
-                prose: () => sendChoiceText(text),
+                prose: () => (fightIsActive(runtime)
+                    ? startAttempt({ text, source: 'chip' })
+                    : sendChoiceText(text)),
                 travel: (target) => routeTravelChoice(live, runtime, target),
                 combat: () => routeCombatChoice(live, runtime),
                 notice: (message, choice) => postChoiceNotice(live, runtime, message, choice),
@@ -3258,6 +3478,7 @@ function buildInteractionRuntime(context) {
         now: Date.now,
         log: (message, error) => logger.warn(message, error),
     });
+    closeOldFight(store);
     void refreshStoredPowers(store, chatId);
     interactionRuntime = {
         chatId,
@@ -3279,6 +3500,12 @@ function buildInteractionRuntime(context) {
             getSettings: () => getSettings(context),
             log: (message, error) => logger.warn(message, error),
         }),
+        // Weighs one attempt (odds, reason, stakes) before the player commits.
+        adjudicator: createAdjudicator({
+            runner,
+            getSettings: () => getSettings(context),
+            log: (message, error) => logger.warn(message, error),
+        }),
         combat: createCombatFlow({
             store,
             getSettings: () => getSettings(context),
@@ -3289,183 +3516,340 @@ function buildInteractionRuntime(context) {
     return interactionRuntime;
 }
 
+/* ------------------------------------------------------------------ */
+/* Attempts: the attempt card, its checks and the fight messages        */
+/* ------------------------------------------------------------------ */
+
+let attemptController = null;
+let attemptCard = null;
+let sendGuard = null;
+
+function resetAttemptFlow() {
+    attemptController?.reset();
+    attemptController = null;
+    disposeAttemptCard();
+    attemptCard = null;
+}
+
 /**
- * Mount (once per chat runtime) and paint the encounter bar. A malformed model
- * must never break the interaction UI: log at debug and hide the bar.
+ * The attempt flow for the open chat (one controller per chat). The agent, the
+ * preview and the commit all read the live runtime when they run, so a
+ * rebuilt runtime never leaves the card holding a stale store.
  */
-function paintEncounterBar(runtime, live) {
+function ensureAttemptController(runtime) {
+    if (attemptController && attemptController.chatId === runtime.chatId) {
+        return attemptController;
+    }
+    resetAttemptFlow();
+    const chatId = runtime.chatId;
+    const liveRuntime = () => {
+        const current = buildInteractionRuntime(refreshContext());
+        return current && current.chatId === chatId ? current : null;
+    };
+    const controller = createAttemptController({
+        getState: () => liveRuntime()?.store?.get?.() ?? null,
+        adjudicate: (request) => {
+            const current = liveRuntime();
+            return current?.adjudicator
+                ? current.adjudicator.adjudicate(request)
+                : Promise.resolve(null);
+        },
+        commit: (payload) => commitAttempt(chatId, payload),
+        onChange: () => attemptCard?.refresh(),
+    });
+    attemptController = Object.assign(controller, { chatId });
+    return attemptController;
+}
+
+/**
+ * Mount (once per chat runtime) and paint the attempt card. A malformed model
+ * must never break the interaction UI: log at debug and hide the card.
+ */
+function paintAttemptCard(runtime, live) {
+    void live;
     try {
-        const model = buildEncounterBarModel({
-            state: runtime.store.get(),
-            settings: getSettings(live),
-        });
-        if (!model?.visible) {
-            encounterBar?.refresh({ visible: false });
-            return;
-        }
-        const host = ensureEncounterHost();
+        const controller = ensureAttemptController(runtime);
+        controller.sync();
+        const host = ensureAttemptHost();
         // ST may re-render `#send_form`; remount instead of painting into a
         // detached node.
-        if (encounterBar && encounterBar.root !== host) {
-            disposeEncounterBar();
-            encounterBar = null;
+        if (attemptCard && attemptCard.root !== host) {
+            disposeAttemptCard();
+            attemptCard = null;
         }
-        encounterBar ??= mountEncounterBar({
+        attemptCard ??= mountAttemptCard({
             root: host,
+            controller,
             onAction: (id) => handleEncounterAction(id),
         });
-        encounterBar?.refresh(model);
+        attemptCard?.refresh();
     } catch (error) {
-        logger.debug('Could not refresh the encounter bar', error);
-        encounterBar?.refresh({ visible: false });
+        logger.debug('Could not refresh the attempt card', error);
+        attemptCard?.dispose?.();
+        attemptCard = null;
     }
 }
 
-/**
- * Start the encounter through the combat flow, post the one combat frame, and
- * request combat choices. Shared by the encounter bar and routed combat chips.
- */
-async function engageEncounterWithRuntime(runtime, live, encounter) {
-    const outcome = await engageEncounter({
-        flow: runtime.combat,
-        state: runtime.store.get(),
-        encounter,
-        chatId: runtime.chatId,
-        post: async (message, key) => {
-            const posted = await postSceneMessage(live, message, {
-                dedupeKey: key,
-                avatarUrl: resolveSceneAvatar(live),
-            });
-            decorateSceneAt(live, posted?.index);
-            return posted;
-        },
-        requestChoices: (index) => requestChoicesFor(live, index, { mode: 'combat' }),
-        onPosted: () => {
-            bus.emit(EVENTS.MAP_UPDATED, { reason: 'combat-start' });
-        },
-    });
-    return outcome;
+/** An error whose message is fit to show the player as is. */
+function attemptError(message) {
+    const error = new Error(message);
+    error.forPlayer = true;
+    return error;
 }
 
 /**
- * One delegated action from the encounter bar. Every branch re-reads the live
- * context and the shared runtime: the bar is UI-only, the frames carry prose.
+ * Roll one attempt, apply its state as the open action line's delta, and
+ * attach the outcome directive (and the roll record) to that line. The
+ * Adjudicator's judgement and the player's push come in; the engine rolls.
  */
-/**
- * Roll one encounter check, apply its state as the open action line's delta,
- * and attach the outcome directive (and the roll record) to that line.
- */
-async function runEncounterCheck(runtime, live, approach, encounter, { state: stateBefore = null } = {}) {
+async function runAttemptCheck(runtime, live, { attempt, adjudication, push, encounter }) {
     const current = runtime.store.get();
-    const check = resolveEncounterCheck({
-        // Engage rolls against the pre-fight picture (combat clears the encounter).
-        state: stateBefore ? { ...current, flags: stateBefore.flags, characters: current.characters } : current,
+    const check = resolveCheck({
+        state: current,
         encounter,
-        approach,
+        attempt,
+        adjudication,
+        push,
         settings: getSettings(live),
     });
-    let next = applyWorldEvents(current, check.events, {});
-    next = { ...next, flags: { ...(next.flags ?? {}), encounter: recordCheckFlags(next, check) } };
-    const validation = validateWorldState(next);
-    if (!validation.ok) {
-        throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
+    if (check.blocked) {
+        throw attemptError(check.blocked);
     }
-    runtime.store.replace(next);
+    const applied = runtime.combat.applyAttempt({ checkResult: check });
+    if (!applied.ok) {
+        throw new Error(applied.message ?? applied.reason);
+    }
+    const scope = check.record.key ?? (check.record.fight ? `round-${check.record.fight.round}` : 'scene');
     // The outcome toasts once; its routine side effects (standing, costs) wait
     // in the summary for the reply that narrates them.
     try {
-        notify(diffWorldState(current, next), {
-            key: `check:${check.record.key ?? 'encounter'}:${approach}`,
+        notify(diffWorldState(current, applied.state), {
+            key: `check:${scope}:${check.record.kind}`,
             carry: true,
         });
     } catch (error) {
-        logger.debug('Could not show the encounter outcome', error);
+        logger.debug('Could not show the attempt outcome', error);
     }
-    const key = buildSceneKey('check', runtime.chatId, check.record.key ?? 'encounter', approach);
+    const key = buildSceneKey('check', runtime.chatId, scope, check.record.kind, check.record.roll, current.meta?.turn ?? 0);
     const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
     message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
-    await postSceneMessage(live, message, { dedupeKey: key });
-    return check;
+    // Posting also schedules the narrator's reply to the directive.
+    const posted = await postSceneMessage(live, message, { dedupeKey: key });
+    if (!posted?.posted && !posted?.deduped) {
+        throw new Error(`The outcome could not be recorded (${posted?.reason ?? 'unknown'}).`);
+    }
+    return { ...check, applied };
 }
 
+/**
+ * Commit one weighed attempt: anchor it on its own action line (a swipe
+ * re-narrates it, deleting the line undoes it), roll, and let the narrator
+ * answer the directive. Any failure takes the action line back out.
+ */
+async function commitAttempt(chatId, { attempt, adjudication, push }) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime || runtime.chatId !== chatId) {
+        return { ok: false, error: 'The chat changed. Try again.' };
+    }
+    await cancelBackgroundWork('attempt');
+    const before = runtime.store.get();
+    const inFight = Boolean(before.scene?.combat);
+    const encounter = inFight ? null : attemptEncounterFor(before, adjudication);
+    const fightEncounter = inFight ? encounterFromCombat(before) : null;
+    const began = await beginSceneAction(live, {
+        kind: inFight || adjudication.kind === 'engage' ? 'combat' : 'encounter',
+        label: attemptActionLabel(attempt),
+    });
+    if (!began.posted && !began.reused) {
+        return { ok: false, error: 'The attempt could not be recorded in the chat.' };
+    }
+    let check = null;
+    try {
+        check = await runAttemptCheck(runtime, refreshContext() ?? live, { attempt, adjudication, push, encounter });
+    } catch (error) {
+        logger.warn('Attempt failed; nothing changed', error);
+        await abandonSceneAction(refreshContext() ?? live);
+        return { ok: false, error: error?.forPlayer ? error.message : 'The attempt could not be resolved.' };
+    }
+    if (check.fight?.started && !check.fight?.ended) {
+        await announceFightStart(runtime, refreshContext() ?? live);
+    }
+    if (check.fight?.ended && (fightEncounter ?? encounter)) {
+        // The fight is over: do not offer the same encounter again.
+        avoidEncounter(runtime.store, fightEncounter ?? encounter);
+    }
+    bus.emit(EVENTS.MAP_UPDATED, { reason: check.fight?.ended ? 'combat-end' : 'attempt' });
+    await refreshInteractionUi(live);
+    return { ok: true, record: check.record, check };
+}
+
+/** Post the one combat frame for a fight an engage check just opened, and ask for combat choices. */
+async function announceFightStart(runtime, live) {
+    const combat = runtime.store.get().scene?.combat;
+    if (!combat) {
+        return;
+    }
+    const participants = Array.isArray(combat.participants) ? combat.participants : [];
+    const key = buildSceneKey('combat', runtime.chatId, combat.id ?? participants.join('-'));
+    const message = buildSceneChatMessage({
+        kind: SCENE_KINDS.COMBAT,
+        text: buildCombatStartFrameText({
+            state: runtime.store.get(),
+            participants,
+            locationId: combat.locationId ?? null,
+            stakes: combat.stakes ?? '',
+        }),
+        key,
+        extra: { participants, locationId: combat.locationId ?? null },
+    });
+    const posted = await postSceneMessage(live, message, {
+        dedupeKey: key,
+        avatarUrl: resolveSceneAvatar(live),
+    });
+    decorateSceneAt(live, posted?.index);
+    bus.emit(EVENTS.MAP_UPDATED, { reason: 'combat-start' });
+    if (posted?.posted || posted?.deduped) {
+        try {
+            await requestChoicesFor(live, posted.index, { mode: 'combat' });
+        } catch (error) {
+            logger.warn('Could not request combat choices', error);
+        }
+    }
+}
+
+/**
+ * Open the card on one attempt: weigh it and show the preview. Never rolls;
+ * the player commits from the card.
+ */
+async function startAttempt(raw) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime) {
+        return { ok: false, reason: 'no-runtime' };
+    }
+    const controller = ensureAttemptController(runtime);
+    // Make sure the card exists before the weighing state asks it to paint.
+    await refreshInteractionUi(live);
+    return controller.submit(raw);
+}
+
+/** Is a fight running in the open chat (so every message is an attempt)? */
+function fightIsActive(runtime) {
+    const state = runtime?.store?.get?.();
+    return Boolean(state?.scene?.combat) && !isEndingScreenActive(state);
+}
+
+const MOBILE_AGENT = /android|webos|iphone|ipad|ipod|blackberry|windows phone/i;
+
+/** SillyTavern's "send on Enter" mode as far as the context exposes it. */
+function sendKeyOptions() {
+    let sendOnEnter = 0;
+    try {
+        const value = refreshContext()?.powerUserSettings?.send_on_enter;
+        sendOnEnter = Number.isInteger(value) ? value : 0;
+    } catch {
+        sendOnEnter = 0;
+    }
+    return { sendOnEnter, mobile: MOBILE_AGENT.test(globalThis.navigator?.userAgent ?? '') };
+}
+
+/**
+ * During an active fight, a message the player sends from the normal input is
+ * an attempt, not narration: it is weighed and committed from the card. This
+ * runs in the capture phase on the document, before SillyTavern's own send
+ * handlers, so the message is never posted and cannot double-send.
+ */
+function guardSend(event) {
+    const live = refreshContext();
+    const runtime = buildInteractionRuntime(live);
+    if (!runtime || !fightIsActive(runtime)) {
+        return;
+    }
+    const textarea = document.getElementById('send_textarea');
+    const controller = ensureAttemptController(runtime);
+    const decision = decideMessageSend({
+        text: textarea?.value ?? '',
+        fightActive: true,
+        phase: controller.phase(),
+    });
+    if (decision.action === 'pass') {
+        return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (decision.action === 'hold') {
+        showChoiceRouteStatus('Finish the current attempt first.', 'info');
+        return;
+    }
+    const text = String(textarea.value).trim();
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    void startAttempt({ text, source: 'message' });
+}
+
+function installSendGuard() {
+    removeSendGuard();
+    if (!hasDom()) {
+        return;
+    }
+    const onClick = (event) => {
+        if (event.target?.closest?.('#send_but')) {
+            guardSend(event);
+        }
+    };
+    const onKeydown = (event) => {
+        if (event.target?.id === 'send_textarea' && isSendKeyEvent(event, sendKeyOptions())) {
+            guardSend(event);
+        }
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKeydown, true);
+    sendGuard = { onClick, onKeydown };
+}
+
+function removeSendGuard() {
+    if (!sendGuard) {
+        return;
+    }
+    document.removeEventListener('click', sendGuard.onClick, true);
+    document.removeEventListener('keydown', sendGuard.onKeydown, true);
+    sendGuard = null;
+}
+
+/**
+ * One delegated action from the attempt card that is not an attempt: yield or
+ * end the fight. (The Talk / Avoid / Engage chips arrive here only from older
+ * callers; they open an attempt.) Every branch re-reads the live context and
+ * the shared runtime.
+ */
 async function handleEncounterAction(actionId) {
+    if (actionId === 'talk' || actionId === 'avoid' || actionId === 'engage') {
+        return startAttempt({ text: actionId, source: 'chip', approach: actionId });
+    }
     await cancelBackgroundWork('encounter');
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime) {
-        return;
+        return null;
     }
     const state = runtime.store.get();
-    const model = buildEncounterBarModel({
-        state,
-        settings: getSettings(live),
-    });
-
-    if (actionId === 'talk' || actionId === 'avoid') {
-        const encounter = state.scene?.encounter ?? model.encounter;
-        if (previousCheck(state, encounter, actionId)) {
-            encounterBar?.setStatus('Already tried. Delete that action line to try again.', 'error');
-            return;
-        }
-        // The roll anchors on its own action line: a swipe re-narrates it,
-        // deleting the line undoes it.
-        await beginSceneAction(live, { kind: 'encounter', label: actionId === 'talk' ? 'Talk' : 'Avoid' });
-        try {
-            await runEncounterCheck(runtime, refreshContext() ?? live, actionId, encounter);
-        } catch (error) {
-            logger.warn('Encounter check failed; nothing changed', error);
-            await abandonSceneAction(refreshContext() ?? live);
-            encounterBar?.setStatus('The check could not be resolved.', 'error');
-            return;
-        }
-        bus.emit(EVENTS.MAP_UPDATED, { reason: `encounter-${actionId}` });
-        await refreshInteractionUi(live);
-        return;
-    }
-
-    if (actionId === 'engage') {
-        // Anchor the fight on the player's action line (deleting it undoes it).
-        await beginSceneAction(live, { kind: 'combat', label: 'Engage' });
-        const outcome = await engageEncounterWithRuntime(runtime, live, model.encounter);
-        if (!outcome.ok) {
-            await abandonSceneAction(refreshContext() ?? live);
-            encounterBar?.setStatus(outcome.message, 'error');
-            return;
-        }
-        // The opening is rolled: a failure hands them the first move.
-        try {
-            const check = await runEncounterCheck(runtime, refreshContext() ?? live, 'engage', model.encounter, { state });
-            if (check.openingSurprised) {
-                const actorId = model.encounter?.characterIds?.[0] ?? null;
-                markAmbushOpening(runtime.store, {
-                    actorId,
-                    actorName: actorId ? runtime.store.get()?.characters?.[actorId]?.displayName ?? actorId : null,
-                });
-            }
-        } catch (error) {
-            logger.warn('Engage check failed; the fight opens evenly', error);
-        }
-        // Paint the combat controls (Surrender/End) before the choices round-trip.
-        await refreshInteractionUi(live);
-        return;
-    }
 
     if (actionId === 'surrender' || actionId === 'end') {
-        // Capture the encounter before resolving: the bar belongs to it, and
-        // `detectEncounter` clears scene.encounter while combat runs.
+        // Capture the encounter before resolving: `detectEncounter` clears
+        // scene.encounter while combat runs.
         const encounter = state.scene?.encounter
             ?? encounterFromCombat(state)
-            ?? model.encounter;
+            ?? buildEncounterBarModel({ state, settings: getSettings(live) }).encounter;
         const result = actionId === 'surrender'
             ? surrenderEncounterCombat(runtime.combat)
             : endEncounterCombat(runtime.combat, { reason: 'scene-end' });
         if (!result?.ok) {
-            encounterBar?.setStatus(
-                result?.message ?? 'The conflict could not be closed.',
-                'error',
-            );
-            return;
+            showChoiceRouteStatus(result?.message ?? 'The conflict could not be closed.', 'warning');
+            return null;
         }
+        // A fight that is over takes any attempt weighed for it with it.
+        attemptController?.reset();
         avoidEncounter(runtime.store, encounter);
         const ended = runtime.store.get();
         const key = buildSceneKey(
@@ -3487,6 +3871,7 @@ async function handleEncounterAction(actionId) {
         bus.emit(EVENTS.MAP_UPDATED, { reason: 'combat-end' });
         await refreshInteractionUi(live);
     }
+    return null;
 }
 
 async function refreshInteractionUi(context = null) {
@@ -3498,9 +3883,8 @@ async function refreshInteractionUi(context = null) {
     if (!runtime) {
         choicesBar = null;
         disposeChoicesBar();
-        disposeEncounterBar();
         disposeConfirmBar();
-        encounterBar = null;
+        resetAttemptFlow();
         disposeEndingPanel();
         disposeBadEndPanel();
         return null;
@@ -3541,7 +3925,7 @@ async function refreshInteractionUi(context = null) {
         logger.debug('Could not refresh the bad-end panel', error);
         disposeBadEndPanel();
     }
-    paintEncounterBar(runtime, live);
+    paintAttemptCard(runtime, live);
     paintConfirmations(runtime, live);
     syncStrip();
     return runtime;
@@ -3685,6 +4069,7 @@ function startKnightFormGeneration(runtime, live, followUp, data) {
 /** Keep / Set aside rows for the big changes the tracker is holding. */
 function paintConfirmations(runtime, live) {
     try {
+        reconcileStalledTraining(runtime);
         paintConfirmBar(buildConfirmBarModel(runtime.store.get()), {
             onResolve: async (id, accept) => {
                 let data = null;
@@ -3729,6 +4114,23 @@ function playerMessageBefore(messages, messageIndex) {
         return typeof entry.mes === 'string' ? entry.mes : '';
     }
     return '';
+}
+
+/**
+ * True when this reply narrates an action check: the nearest player line
+ * before it carries the check record, so the engine already charged the
+ * push and the drain and the tracker must not charge them again.
+ */
+function answersCheckedAction(messages, messageIndex) {
+    if (!Array.isArray(messages) || !Number.isInteger(messageIndex)) {
+        return false;
+    }
+    for (let index = messageIndex - 1; index >= 0; index -= 1) {
+        const entry = messages[index];
+        if (entry?.extra?.neoterra?.check) return true;
+        if (entry?.is_user === true) return false;
+    }
+    return false;
 }
 
 function recentMessagesBefore(messages, messageIndex) {
@@ -3983,6 +4385,7 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 message: typeof message?.mes === 'string' ? message.mes : '',
                 recentMessages: recentMessagesBefore(messages, messageIndex),
                 playerMessage: playerMessageBefore(messages, messageIndex),
+                engineCharged: answersCheckedAction(messages, messageIndex),
                 tickTurns: 1,
                 // An opening or an arrival was already timed by the action
                 // that produced it; its narration costs no extra time.
@@ -4701,15 +5104,58 @@ function buildDebugTools() {
             return list.map((entry) => entry.id);
         },
         swipe: () => document.querySelector('#chat .last_mes .swipe_right')?.click?.(),
-        // The encounter strip's model and its click path (Talk / Avoid roll
-        // on their own action line, exactly as a click on the button does).
+        // The attempt card's model (context, chips, the preview) plus the key
+        // of the scene's encounter.
         encounter: () => {
             const live = refreshContext();
             const runtime = buildInteractionRuntime(live);
             const state = runtime?.store?.get?.() ?? null;
-            return state ? buildEncounterBarModel({ state, settings: getSettings(live) }) : { visible: false };
+            if (!runtime || !state) {
+                return { visible: false };
+            }
+            return {
+                ...ensureAttemptController(runtime).getModel(),
+                key: encounterKey(attemptEncounter(state)),
+            };
         },
-        encounterAction: (id) => handleEncounterAction(id),
+        // Weigh one attempt, then (by default) commit it: the same path the
+        // card's Weigh it and Commit take. Resolves with the preview that was
+        // shown and the roll record that went on the action line.
+        attempt: async (text, { push = false, commit = true, approach = null } = {}) => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            if (!runtime) {
+                return { ok: false, reason: 'no-runtime' };
+            }
+            const controller = ensureAttemptController(runtime);
+            const weighed = await controller.submit({
+                text,
+                source: approach ? 'chip' : 'free',
+                approach,
+            });
+            if (!weighed.ok) {
+                return { ok: false, reason: weighed.reason, preview: null, record: null };
+            }
+            if (push) {
+                controller.setPush(true);
+            }
+            const preview = controller.getState().preview;
+            if (!commit) {
+                return { ok: true, preview, record: null };
+            }
+            const done = await controller.commit();
+            return {
+                ok: done.ok === true,
+                preview,
+                record: done.record ?? null,
+                reason: done.reason ?? null,
+                error: done.error ?? null,
+            };
+        },
+        // Click path of a chip: Talk / Avoid / Engage weigh and commit; Surrender / End act.
+        encounterAction: (id) => (['talk', 'avoid', 'engage'].includes(id)
+            ? hooks.attempt(id, { approach: id })
+            : handleEncounterAction(id)),
         edit: async (index, text) => {
             const live = refreshContext();
             const message = live?.chat?.[index];
@@ -4815,18 +5261,13 @@ export async function initialize(options = {}) {
         refreshHud(ctx);
         void mountSeasonPanel(ctx);
         registerSlashCommand(ctx);
-        registerCombatIntegrations({
-            ctx,
-            getCombat: () => buildInteractionRuntime(refreshContext() ?? ctx)?.combat ?? null,
-            getSettings: () => getSettings(ctx),
-            log: (message, error) => logger.warn(message, error),
-        });
         subscribeChatChanges(ctx);
         startWorldTimeline(ctx);
         subscribeInteractionEvents(ctx);
         subscribeSceneRendering(ctx);
         window.setTimeout(() => decorateSceneFrames(refreshContext()), 250);
         exposeDebugApi(ctx);
+        installSendGuard();
         await mountSettingsPanel(ctx, {
             signal: abort.signal,
             onResetWorld: () => resetChatWorld(ctx),
@@ -4908,9 +5349,8 @@ function subscribeChatChanges(context) {
         disposeSessionHome();
         disposeSeasonMenu();
         disposeChoicesBar();
-        disposeEncounterBar();
         disposeConfirmBar();
-        encounterBar = null;
+        resetAttemptFlow();
         disposeEndingPanel();
         disposeBadEndPanel();
         if (isShellOpen() && getActiveTab() === 'map') {
@@ -4977,7 +5417,6 @@ export function dispose() {
     mapMounted = false;
 
     unregisterSlashCommand(ctx);
-    unregisterCombatIntegrations({ ctx });
     stopWorldTimeline();
     unsubscribeChatChanges();
     unsubscribeInteractionEvents();
@@ -5007,13 +5446,13 @@ export function dispose() {
     disposeTurnSurfaces();
     disposeCommandPalette();
     disposeChoicesBar();
-    disposeEncounterBar();
     disposeConfirmBar();
-    encounterBar = null;
+    removeSendGuard();
+    resetAttemptFlow();
     disposeEndingPanel();
     disposeBadEndPanel();
     document.getElementById('neoterra-choices-host')?.remove();
-    document.getElementById('neoterra-encounter-host')?.remove();
+    document.getElementById('neoterra-attempt-host')?.remove();
     disposeStrip();
     document.getElementById('neoterra-turn-status-host')?.remove();
     document.getElementById('neoterra-ending-host')?.remove();

@@ -4,30 +4,18 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-    COMBAT_ACTIONS,
-    COMBAT_RISK_TIERS,
-    createSeededRng,
-    normalizeCombatAction,
-    resolveAction,
-    rollD20,
-} from '../src/combat/resolver.js';
-import {
-    DEFAULT_TIER_DELTAS,
-    OUTCOME_CONTRACT_INSTRUCTION,
-    OUTCOME_TIERS,
-    buildOutcome,
-    outcomeEvents,
-} from '../src/combat/outcome.js';
-import { createCombatFlow } from '../src/combat/combat-state.js';
+import { createCombatFlow, endCombatInState } from '../src/combat/combat-state.js';
+import { FIGHT_ROUND_CAP, readFight, resolveCheck } from '../src/flows/action-check.js';
+import { fallbackAdjudication, normalizeAdjudication } from '../src/core/attempt-contract.js';
 import { detectEncounter } from '../src/flows/encounter.js';
 import {
     endEncounterCombat,
     encounterActorId,
     startEncounterCombat,
 } from '../src/ui/encounter-bar.js';
-import { applyWorldEvents } from '../src/state/reducer.js';
 import { createWorldStateStore } from '../src/state/store.js';
+import { validateWorldState } from '../src/state/world-state.js';
+import { LEGACY_FIGHT_NOTE, closeLegacyFight } from '../src/state/migrations.js';
 import { cloneDefaults } from '../src/core/defaults.js';
 import { renderContext } from '../src/context/renderer.js';
 import { isTravelBlockedByCombat } from '../src/flows/travel.js';
@@ -35,8 +23,6 @@ import {
     buildStateTrackerPrompt,
     normalizeStateTrackerResult,
 } from '../src/agents/state-tracker.js';
-import * as choices from '../src/agents/choices.js';
-import * as resolver from '../src/combat/resolver.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = 1700000000000;
@@ -98,129 +84,51 @@ function byId(result, id) {
     return result.blocks.find((block) => block.id === id) ?? null;
 }
 
-test('seeded rolls are deterministic and supplied rolls hit every tier boundary', () => {
-    const inputs = {
-        seed: 99,
-        round: 2,
-        actorId: HERO,
-        targetId: VILLAIN,
-        action: 'strike',
-        attribute: 2,
-        skill: 1,
-    };
-    const first = resolveAction(inputs);
-    const second = resolveAction(inputs);
-    assert.deepEqual(first, second);
-    assert.ok(first.roll >= 1 && first.roll <= 20);
+/** A random source that returns the given values in turn. */
+function sequence(...values) {
+    let index = 0;
+    return () => values[Math.min(index++, values.length - 1)];
+}
 
-    // A different sequence still produces a valid, deterministic die.
-    const seq0 = rollD20({ seed: 99, round: 2, actorId: HERO, targetId: VILLAIN, action: 'strike', sequence: 0 });
-    const seq1 = rollD20({ seed: 99, round: 2, actorId: HERO, targetId: VILLAIN, action: 'strike', sequence: 1 });
-    assert.ok(seq0 >= 1 && seq0 <= 20);
-    assert.ok(seq1 >= 1 && seq1 <= 20);
+/** The random value that makes the d100 land on `roll`. */
+const at = (roll) => (roll - 0.5) / 100;
+const WIN = at(1);
+const COST = at(40);
+const LOSE = at(99);
 
-    const tiers = [
-        [20, 50, 'critical-success'], // nat 20 wins over a very negative margin
-        [1, -50, 'critical-fail'], // nat 1 wins over a very positive margin
-        [10, 20, 'critical-fail'],
-        [10, 15, 'fail'],
-        [10, 14, 'partial'],
-        [10, 10, 'success'],
-        [10, 1, 'success'],
-        [10, 0, 'critical-success'],
-    ];
-    for (const [roll, targetDefense, tier] of tiers) {
-        const resolved = resolveAction({
-            seed: 1,
-            round: 0,
-            actorId: HERO,
-            targetId: VILLAIN,
-            action: 'strike',
-            roll,
-            targetDefense,
-        });
-        assert.equal(resolved.tier, tier, `roll ${roll}, defense ${targetDefense}`);
-    }
-
-    assert.equal(normalizeCombatAction('Talk Down'), 'talk-down');
-    assert.equal(normalizeCombatAction(' TALK DOWN '), 'talk-down');
-    assert.equal(normalizeCombatAction('dance'), null);
-    assert.equal(typeof createSeededRng(1), 'function');
-});
-
-test('resolution rejects invalid actions, non-finite modifiers, and self-targets', () => {
-    assert.throws(
-        () => resolveAction({ action: 'dance', actorId: HERO, targetId: VILLAIN }),
-        /Unknown combat action/,
-    );
-    assert.throws(
-        () => resolveAction({ action: 'strike', actorId: HERO, targetId: VILLAIN, attribute: Infinity }),
-        /finite number/,
-    );
-    assert.throws(
-        () => resolveAction({ action: 'strike', actorId: HERO, targetId: HERO }),
-        /cannot target the actor/,
-    );
-    assert.doesNotThrow(
-        () => resolveAction({ action: 'defend', actorId: HERO, targetId: HERO }),
-    );
-});
-
-test('tier and risk deltas stay bounded and never exceed 20 in magnitude', () => {
-    for (const tier of OUTCOME_TIERS) {
-        for (const risk of COMBAT_RISK_TIERS) {
-            const outcome = buildOutcome({ tier, risk });
-            for (const side of ['actor', 'target']) {
-                for (const [resource, delta] of Object.entries(outcome.deltas[side])) {
-                    assert.ok(
-                        Math.abs(delta) <= 20,
-                        `${tier}/${risk}/${side}.${resource} = ${delta}`,
-                    );
-                }
-            }
-            assert.match(outcome.contract, /Do not decide the next outcome/);
-        }
-    }
-    assert.equal(OUTCOME_CONTRACT_INSTRUCTION.includes('Do not decide the next outcome'), true);
-    assert.equal(DEFAULT_TIER_DELTAS.partial.actor.stamina, -4);
-    // The base table never exceeds the cap even before scaling.
-    for (const tier of OUTCOME_TIERS) {
-        for (const side of ['actor', 'target']) {
-            for (const delta of Object.values(DEFAULT_TIER_DELTAS[tier][side])) {
-                assert.ok(Math.abs(delta) <= 20);
-            }
-        }
-    }
-});
-
-test('outcome events clamp resources at 0 and max', () => {
-    const { store, flow } = makeStore();
-    store.dispatch({ type: 'SET_CHARACTER_STAT', characterId: VILLAIN, path: 'stamina.current', value: 5 });
-    store.dispatch({ type: 'SET_CHARACTER_STAT', characterId: VILLAIN, path: 'corruption.progress', value: 99 });
-    const started = flow.start({ participants: ['player', VILLAIN] });
-    assert.equal(started.ok, true);
-    const result = flow.resolve({
-        actorId: 'player',
-        targetId: VILLAIN,
-        action: 'strike',
-        roll: 20,
+/** Play one attempt inside the active fight: resolve it, then apply it through the flow. */
+function attempt(ctx, raw, ...rolls) {
+    const state = ctx.store.get();
+    const fight = readFight(state);
+    const adjudication = normalizeAdjudication({
+        odds: 'risky',
+        reason: 'Worth a try.',
+        kind: 'setup',
+        strain: 'body',
+        stakes: { success: 'It lands.', failure: 'They press in.' },
+        edgeGained: 'a gap in their guard',
+        ...raw,
+    }, { inFight: true, edges: fight.edges?.player ?? [] });
+    const check = resolveCheck({
+        state,
+        attempt: { text: raw.text ?? 'Try something', source: 'message', approach: null },
+        adjudication,
+        random: sequence(...rolls),
     });
-    assert.equal(result.ok, true);
-    // _20 * high risk, clamped to the target's own range.
-    assert.equal(result.state.characters[VILLAIN].stamina.current, 0);
-    assert.ok(result.state.characters[VILLAIN].corruption.progress <= 100);
-    assert.equal(result.ended, true);
-    assert.equal(result.endReason, 'stamina-zero');
+    const applied = ctx.flow.applyAttempt({ checkResult: check });
+    assert.equal(applied.ok, true, applied.message);
+    return { check, applied };
+}
 
-    // Corruption clamps at 100 on a critical failure actor delta.
-    const events = outcomeEvents({
-        outcome: buildOutcome({ tier: 'critical-fail', risk: 'extreme' }),
-        actorId: 'player',
-        state: result.state,
-    });
-    const applied = applyWorldEvents(result.state, events);
-    assert.ok(applied.player.corruption.progress <= 100);
-});
+function startFight(ctx, options = {}) {
+    const result = ctx.flow.start({ participants: ['player', VILLAIN], ...options });
+    assert.equal(result.ok, true, result.message);
+    return result;
+}
+
+/* ------------------------------------------------------------------ */
+/* Start and validation                                                 */
+/* ------------------------------------------------------------------ */
 
 test('start validates participants, sides, and rejects an active conflict without state change', () => {
     const { store, flow } = makeStore();
@@ -253,111 +161,389 @@ test('start validates participants, sides, and rejects an active conflict withou
     assert.deepEqual(store.get(), active);
 });
 
-test('defend is always a self-guard and never damages an explicit target', () => {
-    const { store, flow } = makeStore();
-    flow.start({ participants: ['player', VILLAIN] });
-    const beforeTarget = store.get().characters[VILLAIN].stamina.current;
-    const result = flow.resolve({
-        actorId: 'player',
-        targetId: VILLAIN,
-        action: 'defend',
-        roll: 20,
-    });
-    assert.equal(result.ok, true);
-    assert.equal(result.action.targetId, 'player');
-    assert.equal(result.state.characters[VILLAIN].stamina.current, beforeTarget);
-    assert.equal(result.state.player.stamina.current, 100);
+test('a new fight carries the edge, streak, injury, and log fields, and may open with an edge', () => {
+    const plain = makeStore();
+    const started = startFight(plain);
+    assert.deepEqual(started.combat.edges, { player: [], opponents: [] });
+    assert.equal(started.combat.failStreak, 0);
+    assert.deepEqual(started.combat.injuries, []);
+    assert.deepEqual(started.combat.log, []);
+    assert.equal(started.combat.round, 0);
+    assert.equal(started.combat.maxRounds, FIGHT_ROUND_CAP);
+    assert.equal(validateWorldState(plain.store.get()).ok, true);
+
+    const mine = makeStore();
+    const player = startFight(mine, { openingEdge: { side: 'player', text: 'the initiative' } });
+    assert.deepEqual(player.combat.edges.player.map((edge) => edge.text), ['the initiative']);
+    assert.deepEqual(player.combat.edges.opponents, []);
+
+    const theirs = makeStore();
+    const opponents = startFight(theirs, { openingEdge: { side: 'opponents', text: 'they struck first' } });
+    assert.deepEqual(opponents.combat.edges.opponents.map((edge) => edge.text), ['they struck first']);
 });
 
-test('a custom persona resolves as "player"; canon players sync the mirror', () => {
-    const { store, flow } = makeStore();
-    assert.equal(flow.start({ participants: ['player', VILLAIN], stakes: 'Hold the line' }).ok, true);
-    const playerResult = flow.resolve({
-        actorId: 'player',
-        targetId: VILLAIN,
-        action: 'strike',
-        roll: 3, // miss: the actor pays
-    });
-    assert.equal(playerResult.ok, true);
-    assert.ok(playerResult.state.player.stamina.current < 100);
-
-    const canon = makeCanonStore(HERO);
-    const npc = VILLAIN;
-    assert.equal(canon.flow.start({ participants: [HERO, npc] }).ok, true);
-    const hit = canon.flow.resolve({
-        actorId: npc,
-        targetId: HERO,
-        action: 'strike',
-        roll: 20,
-    });
-    assert.equal(hit.ok, true);
-    const character = hit.state.characters[HERO];
-    assert.equal(hit.state.player.stamina.current, character.stamina.current);
-    assert.ok(character.stamina.current < 100);
+test('a bad fight shape fails validation, an old fight without the fields stays valid', () => {
+    const { store } = makeStore();
+    startFight({ store, flow: createCombatFlow({ store }) });
+    const state = store.get();
+    assert.equal(validateWorldState(state).ok, true);
+    const broken = structuredClone(state);
+    broken.scene.combat.edges = { player: [{ id: 3 }], opponents: 'nope' };
+    broken.scene.combat.failStreak = -1;
+    broken.scene.combat.injuries = [{ text: 'x' }];
+    broken.scene.combat.log = {};
+    const paths = validateWorldState(broken).errors.map((error) => error.path);
+    assert.ok(paths.includes('scene.combat.edges.player[0]'));
+    assert.ok(paths.includes('scene.combat.edges.opponents'));
+    assert.ok(paths.includes('scene.combat.failStreak'));
+    assert.ok(paths.includes('scene.combat.injuries[0]'));
+    assert.ok(paths.includes('scene.combat.log'));
+    const legacy = structuredClone(state);
+    delete legacy.scene.combat.edges;
+    delete legacy.scene.combat.injuries;
+    assert.equal(validateWorldState(legacy).ok, true);
 });
 
-test('a player-controlled canon character is a valid combatant on either side', () => {
-    const { flow } = makeCanonStore(HERO);
-    const started = flow.start({
-        participants: [HERO, VILLAIN],
-        sides: { [HERO]: 'b', [VILLAIN]: 'a' },
-    });
-    assert.equal(started.ok, true);
-    assert.equal(started.combat.participants.includes(HERO), true);
-    assert.equal(started.combat.sides[HERO], 'b');
-    const result = flow.resolve({
-        actorId: HERO,
-        targetId: VILLAIN,
-        action: 'feint',
-        roll: 20,
-    });
-    assert.equal(result.ok, true);
-    assert.equal(result.outcome.tier, 'critical-success');
+/* ------------------------------------------------------------------ */
+/* Fight transitions                                                    */
+/* ------------------------------------------------------------------ */
+
+test('a setup that works gives the player an edge; at a cost it adds a consequence', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const win = attempt(ctx, { kind: 'setup' }, WIN);
+    const combat = ctx.store.get().scene.combat;
+    assert.deepEqual(combat.edges.player.map((edge) => edge.text), ['a gap in their guard']);
+    assert.equal(combat.round, 1);
+    assert.equal(combat.failStreak, 0);
+    assert.equal(combat.log.length, 1);
+    assert.equal(combat.log[0].outcome, 'success');
+    assert.equal(win.applied.ended, false);
+    assert.match(win.check.directive, /The player now has an advantage: a gap in their guard\./);
+
+    // Cost: the edge is still gained, one light injury lands in the fight, the strain drains.
+    const stamina = ctx.store.get().player.stamina.current;
+    const cost = attempt(ctx, { kind: 'setup', edgeGained: 'their footing' }, COST, 0.1);
+    const after = ctx.store.get().scene.combat;
+    assert.equal(after.edges.player.length, 2);
+    assert.equal(cost.check.record.cost.kind, 'injury');
+    assert.deepEqual(after.injuries.map((injury) => injury.serious), [false]);
+    assert.equal(ctx.store.get().player.stamina.current, stamina - 10);
+    assert.deepEqual(ctx.store.get().player.injuries ?? [], [], 'injuries wait in the fight until it ends');
 });
 
-test('conflicts end on surrender, stamina zero, and the round cap', () => {
+test('a failed setup hands the opposition an edge; failing again with theirs held is a serious injury', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, LOSE);
+    let combat = ctx.store.get().scene.combat;
+    assert.deepEqual(combat.edges.opponents.map((edge) => edge.text), ['They press in.']);
+    assert.equal(combat.failStreak, 1);
+    assert.deepEqual(combat.injuries, []);
+
+    const second = attempt(ctx, { kind: 'setup' }, LOSE);
+    combat = ctx.store.get().scene.combat;
+    assert.deepEqual(combat.edges.opponents, [], 'their edge is used up');
+    assert.deepEqual(combat.injuries.map((injury) => injury.serious), [true]);
+    assert.equal(combat.failStreak, 2);
+    assert.match(second.check.directive, /seriously hurt/);
+    assert.equal(ctx.store.get().player.stamina.current, 100 - 15 - 15);
+});
+
+test('used edges are consumed, and they help the roll', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, WIN);
+    const edge = ctx.store.get().scene.combat.edges.player[0];
+    const used = attempt(ctx, { kind: 'finisher', odds: 'desperate', edgesUsed: [edge.id] }, at(99));
+    assert.equal(used.check.record.label, 'risky');
+    assert.deepEqual(used.check.record.edges.used, [{ id: edge.id, text: edge.text }]);
+    assert.deepEqual(ctx.store.get().scene.combat.edges.player, []);
+});
+
+test('a finisher that works wins the fight and carries the injuries out', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, COST, 0.1); // a light injury
+    attempt(ctx, { kind: 'finisher' }, WIN);
+    const state = ctx.store.get();
+    assert.equal(state.scene.combat, null);
+    assert.equal(state.meta.inCombat, false);
+    assert.equal(state.flags.lastCombat.endReason, 'victory');
+    assert.equal(state.flags.lastCombat.result, 'victory');
+    assert.deepEqual(state.flags.lastCombat.loserIds, [VILLAIN]);
+    assert.equal(state.player.injuries.length, 1);
+    assert.equal(state.player.injuries[0], 'Cut along the forearm');
+});
+
+test('a finisher at a cost still wins, with the consequence', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const result = attempt(ctx, { kind: 'finisher' }, COST, 0.1);
+    assert.equal(result.applied.ended, true);
+    assert.equal(result.applied.result, 'victory');
+    assert.equal(result.check.record.cost.kind, 'injury');
+    assert.match(result.check.directive, /has won/);
+    assert.equal(ctx.store.get().player.injuries.length, 1);
+});
+
+test('a failed finisher does not end the fight', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const result = attempt(ctx, { kind: 'finisher' }, LOSE);
+    assert.equal(result.applied.ended, false);
+    assert.ok(ctx.store.get().scene.combat);
+});
+
+test('an escape that works ends the fight and the player gets away', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const result = attempt(ctx, { kind: 'escape' }, WIN);
+    assert.equal(result.applied.ended, true);
+    assert.equal(result.applied.endReason, 'escaped');
+    assert.equal(result.applied.result, 'escape');
+    assert.equal(ctx.store.get().scene.combat, null);
+    assert.deepEqual(ctx.store.get().flags.lastCombat.loserIds, []);
+    assert.match(result.check.directive, /gets away/);
+});
+
+test('two serious injuries knock the player out', () => {
+    const ctx = makeStore();
+    startFight(ctx, { openingEdge: { side: 'opponents', text: 'they struck first' } });
+    attempt(ctx, { kind: 'setup' }, LOSE); // their edge is spent: serious injury one
+    assert.equal(ctx.store.get().scene.combat.injuries.filter((injury) => injury.serious).length, 1);
+    attempt(ctx, { kind: 'setup' }, WIN); // the streak resets
+    attempt(ctx, { kind: 'setup' }, LOSE); // they gain an edge
+    const last = attempt(ctx, { kind: 'setup' }, LOSE); // serious injury two
+    assert.equal(last.applied.ended, true);
+    assert.equal(last.applied.endReason, 'knocked-out');
+    assert.equal(last.applied.result, 'defeat');
+    assert.match(last.check.directive, /knocked out/);
+    const state = ctx.store.get();
+    assert.equal(state.scene.combat, null);
+    assert.deepEqual(state.flags.lastCombat.loserIds, ['player']);
+    assert.deepEqual(state.player.injuries, ['Cracked ribs (serious)', 'A wrenched shoulder (serious)']);
+});
+
+test('three failures in a row overwhelm the player', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, LOSE);
+    attempt(ctx, { kind: 'setup' }, LOSE);
+    const last = attempt(ctx, { kind: 'setup' }, LOSE);
+    assert.equal(last.applied.ended, true);
+    assert.equal(last.applied.endReason, 'overwhelmed');
+    assert.equal(last.applied.result, 'defeat');
+    assert.match(last.check.directive, /overwhelmed/);
+});
+
+test('a success in between resets the failure streak', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, LOSE);
+    attempt(ctx, { kind: 'setup' }, LOSE);
+    attempt(ctx, { kind: 'setup' }, WIN);
+    assert.equal(ctx.store.get().scene.combat.failStreak, 0);
+    const next = attempt(ctx, { kind: 'setup' }, LOSE);
+    assert.equal(next.applied.ended, false);
+});
+
+test('running out of stamina knocks the player out; running out of willpower overwhelms them', () => {
+    const body = makeStore();
+    startFight(body);
+    body.store.dispatch({ type: 'SET_PLAYER_STAT', path: 'stamina.current', value: 12 });
+    const knocked = attempt(body, { kind: 'setup', strain: 'body' }, LOSE);
+    assert.equal(body.store.get().player.stamina.current, 0);
+    assert.equal(knocked.applied.endReason, 'knocked-out');
+
+    const mind = makeStore();
+    startFight(mind);
+    mind.store.dispatch({ type: 'SET_PLAYER_STAT', path: 'willpower.current', value: 10 });
+    const broken = attempt(mind, { kind: 'setup', strain: 'mind' }, LOSE);
+    assert.equal(mind.store.get().player.willpower.current, 0);
+    assert.equal(broken.applied.endReason, 'overwhelmed');
+});
+
+test('a fight that goes on too long ends as a stalemate', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const state = ctx.store.get();
+    ctx.store.replace({
+        ...state,
+        scene: { ...state.scene, combat: { ...state.scene.combat, round: FIGHT_ROUND_CAP - 1 } },
+    });
+    const result = attempt(ctx, { kind: 'setup' }, WIN);
+    assert.equal(result.applied.ended, true);
+    assert.equal(result.applied.endReason, 'stalemate');
+    assert.equal(result.applied.result, 'stalemate');
+    assert.equal(ctx.store.get().flags.lastCombat.endReason, 'stalemate');
+    assert.match(result.check.directive, /Neither side can finish it/);
+});
+
+test('the fight log is capped', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const state = ctx.store.get();
+    const log = Array.from({ length: 25 }, (_, index) => ({ round: index, attempt: 'x', odds: 'risky', roll: 1, outcome: 'success', kind: 'setup' }));
+    ctx.store.replace({
+        ...state,
+        scene: { ...state.scene, combat: { ...state.scene.combat, log, round: 1 } },
+    });
+    attempt(ctx, { kind: 'setup' }, WIN);
+    assert.equal(ctx.store.get().scene.combat.log.length, 20);
+});
+
+test('injuries reach the canon character and the player mirror, serious ones marked', () => {
+    const ctx = makeCanonStore(HERO);
+    const started = ctx.flow.start({
+        participants: [HERO, ENCOUNTER_VILLAIN],
+        openingEdge: { side: 'opponents', text: 'they struck first' },
+    });
+    assert.equal(started.ok, true, started.message);
+    attempt(ctx, { kind: 'setup' }, LOSE); // serious injury
+    attempt(ctx, { kind: 'setup' }, COST, 0.1); // a light one
+    const done = attempt(ctx, { kind: 'finisher' }, WIN);
+    assert.equal(done.applied.endReason, 'victory');
+    const state = ctx.store.get();
+    assert.deepEqual(state.characters[HERO].injuries, ['Cracked ribs (serious)', 'Cut along the forearm']);
+    assert.deepEqual(state.player.injuries, state.characters[HERO].injuries);
+    assert.deepEqual(state.flags.lastCombat.loserIds, [ENCOUNTER_VILLAIN]);
+});
+
+test('a result that cannot apply leaves the state untouched', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    const before = structuredClone(ctx.store.get());
+    assert.equal(ctx.flow.applyAttempt({ checkResult: null }).reason, 'invalid-check');
+    assert.equal(ctx.flow.applyAttempt({ checkResult: { record: null, blocked: 'x' } }).ok, false);
+    const bad = ctx.flow.applyAttempt({ checkResult: { record: {}, events: [{ type: 'NOPE' }], fight: {} } });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, 'rejected');
+    assert.deepEqual(ctx.store.get(), before);
+});
+
+/* ------------------------------------------------------------------ */
+/* Opening a fight from an engage check                                 */
+/* ------------------------------------------------------------------ */
+
+test('an engage check opens the fight through the flow, with the opening edge', () => {
+    const ctx = makeStore();
+    const state = ctx.store.get();
+    ctx.store.dispatch({ type: 'MOVE_CHARACTER', characterId: ENCOUNTER_VILLAIN, locationId: state.scene.locationId });
+    const moved = ctx.store.get();
+    const encounter = detectEncounter({ state: moved, present: [ENCOUNTER_VILLAIN] });
+    const attemptRaw = { text: 'engage', source: 'chip', approach: 'engage' };
+    const win = resolveCheck({
+        state: moved, encounter, attempt: attemptRaw, adjudication: fallbackAdjudication(attemptRaw), random: sequence(WIN),
+    });
+    const applied = ctx.flow.applyAttempt({ checkResult: win });
+    assert.equal(applied.ok, true, applied.message);
+    assert.equal(applied.started, true);
+    const combat = ctx.store.get().scene.combat;
+    assert.deepEqual(combat.participants, ['player', ENCOUNTER_VILLAIN]);
+    assert.deepEqual(combat.edges.player.map((edge) => edge.text), ['the initiative']);
+    assert.equal(ctx.store.get().flags.encounter.checks[win.record.key].engage.outcome, 'success');
+    assert.equal(isTravelBlockedByCombat(ctx.store.get()), true);
+
+    // The other way round: a failure gives the opposition the edge.
+    const lost = makeStore();
+    lost.store.dispatch({ type: 'MOVE_CHARACTER', characterId: ENCOUNTER_VILLAIN, locationId: state.scene.locationId });
+    const lostState = lost.store.get();
+    const lose = resolveCheck({
+        state: lostState,
+        encounter: detectEncounter({ state: lostState, present: [ENCOUNTER_VILLAIN] }),
+        attempt: attemptRaw,
+        adjudication: fallbackAdjudication(attemptRaw),
+        random: sequence(LOSE, 0.1),
+    });
+    assert.equal(lost.flow.applyAttempt({ checkResult: lose }).ok, true);
+    assert.equal(lost.store.get().scene.combat.edges.opponents.length, 1);
+    assert.deepEqual(lost.store.get().scene.combat.edges.player, []);
+});
+
+/* ------------------------------------------------------------------ */
+/* End, surrender, narrated end                                         */
+/* ------------------------------------------------------------------ */
+
+test('surrender and End close the fight and carry its injuries', () => {
     const surrender = makeStore();
-    surrender.flow.start({ participants: ['player', VILLAIN] });
-    const yielded = surrender.flow.resolve({ actorId: 'player', action: 'surrender' });
+    startFight(surrender);
+    attempt(surrender, { kind: 'setup' }, COST, 0.1);
+    const yielded = surrender.flow.surrender();
     assert.equal(yielded.ok, true);
-    assert.equal(yielded.ended, true);
     assert.equal(yielded.endReason, 'surrender');
     assert.equal(surrender.store.get().scene.combat, null);
     assert.equal(surrender.store.get().meta.inCombat, false);
     assert.equal(surrender.store.get().flags.lastCombat.endReason, 'surrender');
+    assert.deepEqual(surrender.store.get().player.injuries, ['Cut along the forearm']);
 
-    const drained = makeStore();
-    drained.store.dispatch({
-        type: 'SET_CHARACTER_STAT',
-        characterId: VILLAIN,
-        path: 'stamina.current',
-        value: 10,
-    });
-    drained.flow.start({ participants: ['player', VILLAIN] });
-    const hit = drained.flow.resolve({
-        actorId: 'player',
-        targetId: VILLAIN,
-        action: 'strike',
-        roll: 20,
-    });
-    assert.equal(hit.endReason, 'stamina-zero');
-    assert.equal(drained.store.get().scene.combat, null);
-    assert.equal(drained.store.get().meta.inCombat, false);
-    assert.deepEqual(drained.store.get().flags.lastCombat.loserIds, [VILLAIN]);
+    const ended = makeStore();
+    startFight(ended);
+    attempt(ended, { kind: 'setup' }, COST, 0.1);
+    const result = ended.flow.end({ reason: 'scene-end' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(ended.store.get().player.injuries, ['Cut along the forearm']);
+    assert.equal(ended.flow.end().reason, 'no-combat');
 
-    const capped = makeStore({ settings: { combat: { maxRounds: 3 } } });
-    capped.flow.start({ participants: ['player', VILLAIN] });
-    const first = capped.flow.resolve({ actorId: 'player', action: 'defend', roll: 10 });
-    const second = capped.flow.resolve({ actorId: 'player', action: 'defend', roll: 10 });
-    const third = capped.flow.resolve({ actorId: 'player', action: 'defend', roll: 10 });
-    assert.equal(first.ended, false);
-    assert.equal(second.ended, false);
-    assert.equal(third.ended, true);
-    assert.equal(third.endReason, 'round-cap');
-    assert.equal(capped.store.get().flags.lastCombat.endReason, 'round-cap');
+    const canon = makeCanonStore(HERO);
+    canon.flow.start({ participants: [HERO, ENCOUNTER_VILLAIN] });
+    canon.flow.surrender();
+    assert.equal(canon.store.get().characters[HERO].status, 'captured');
 });
 
-test('the combat block renders only while active and replaces the scene combat line', () => {
+test('the story can end a fight in a state copy and its injuries still carry out', () => {
+    const ctx = makeStore();
+    startFight(ctx);
+    attempt(ctx, { kind: 'setup' }, COST, 0.1);
+    const next = endCombatInState(ctx.store.get(), { endReason: 'narrated' });
+    assert.equal(next.scene.combat, null);
+    assert.equal(next.meta.inCombat, false);
+    assert.deepEqual(next.player.injuries, ['Cut along the forearm']);
+    assert.equal(next.flags.lastCombat.endReason, 'narrated');
+});
+
+/* ------------------------------------------------------------------ */
+/* Old fights                                                           */
+/* ------------------------------------------------------------------ */
+
+test('an unfinished fight from an older version is closed on load with a Journal note', () => {
+    const { store } = makeStore();
+    store.dispatch({
+        type: 'COMBAT_START',
+        participants: ['player', VILLAIN],
+        id: 'combat-old',
+        sides: { player: 'a', [VILLAIN]: 'b' },
+        round: 2,
+        maxRounds: 8,
+        actions: [{ round: 1, tier: 'success' }],
+    });
+    const old = store.get();
+    assert.ok(old.scene.combat);
+    assert.equal(old.scene.combat.edges, undefined);
+    assert.equal(old.flags.clock.hold.active, true);
+
+    const closed = closeLegacyFight(old);
+    assert.equal(closed.changed, true);
+    assert.equal(closed.state.scene.combat, null);
+    assert.equal(closed.state.meta.inCombat, false);
+    assert.equal(closed.state.flags.clock.hold.active, false);
+    assert.equal(closed.state.recentEvents.at(-1).summary, LEGACY_FIGHT_NOTE);
+    assert.equal(validateWorldState(closed.state).ok, true);
+
+    // Idempotent, and a new-format fight or no fight is left alone.
+    assert.equal(closeLegacyFight(closed.state).changed, false);
+    const fresh = makeStore();
+    startFight(fresh);
+    const untouched = closeLegacyFight(fresh.store.get());
+    assert.equal(untouched.changed, false);
+    assert.equal(untouched.state, fresh.store.get());
+});
+
+/* ------------------------------------------------------------------ */
+/* Context and the rest of the engine                                   */
+/* ------------------------------------------------------------------ */
+
+test('the combat block renders only while active', () => {
     const { store, flow } = makeStore();
     const inactive = renderContext(store.get(), { settings: cloneDefaults() });
     assert.equal(byId(inactive, 'combat'), null);
@@ -368,20 +554,16 @@ test('the combat block renders only while active and replaces the scene combat l
         stakes: 'Keep the bridge',
         intent: 'Stop the courier',
     });
-    flow.resolve({ actorId: 'player', targetId: VILLAIN, action: 'defend', roll: 10 });
-
     const active = renderContext(store.get(), { settings: cloneDefaults() });
     const block = byId(active, 'combat');
     assert.ok(block);
     assert.match(block.text, /\[NEOTERRA_COMBAT\]/);
     assert.match(block.text, /stakes: Keep the bridge/);
-    assert.match(block.text, /Round: 1\/8/);
-    assert.match(block.text, /risk low/);
-    assert.match(block.text, /tier success/);
-    assert.match(block.text, /margin \+0/);
-    assert.match(block.text, /A clean success/);
+    // Words only: no round counter, no resource numbers.
+    assert.doesNotMatch(block.text, /Round:/);
+    assert.doesNotMatch(block.text, /\d/);
+    assert.match(block.text, /Neither side has the upper hand/);
     assert.match(block.text, /Do not decide outcomes/);
-    assert.doesNotMatch(byId(active, 'scene').text, /Combat: active/);
 
     flow.end({ reason: 'test-over' });
     const ended = renderContext(store.get(), { settings: cloneDefaults() });
@@ -426,7 +608,7 @@ test('the state tracker suppresses engine-owned resources during combat only', (
 
     const prompt = buildStateTrackerPrompt({ state: combatState });
     assert.match(prompt, /## Combat/);
-    assert.match(prompt, /resolver owns stamina/);
+    assert.match(prompt, /action checks own stamina/);
 
     const calm = makeStore();
     const normal = normalizeStateTrackerResult({
@@ -466,6 +648,19 @@ test('Engage from a detected encounter starts combat, blocks travel, and End cle
     assert.equal(isTravelBlockedByCombat(store.get()), false);
 });
 
+test('an ambush opens the fight with the opposition holding the edge', () => {
+    const { store, flow } = makeStore();
+    const state = store.get();
+    store.dispatch({ type: 'MOVE_CHARACTER', characterId: ENCOUNTER_VILLAIN, locationId: state.scene.locationId });
+    const moved = store.get();
+    const encounter = detectEncounter({ state: moved, present: [ENCOUNTER_VILLAIN] });
+    const result = startEncounterCombat({
+        flow, state: moved, encounter, openingEdge: { side: 'opponents', text: 'they struck first' },
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(flow.activeCombat().edges.opponents.map((edge) => edge.text), ['they struck first']);
+});
+
 test('a canon player engages as the canon character id', () => {
     const { store, flow } = makeCanonStore(HERO);
     const state = store.get();
@@ -485,10 +680,29 @@ test('a canon player engages as the canon character id', () => {
     assert.deepEqual(flow.activeCombat().participants, [HERO, ENCOUNTER_VILLAIN]);
 });
 
-test('choices re-exports the resolver vocabulary by identity', () => {
-    assert.equal(choices.COMBAT_ACTIONS, resolver.COMBAT_ACTIONS);
-    assert.equal(choices.COMBAT_RISK_TIERS, resolver.COMBAT_RISK_TIERS);
-    assert.deepEqual([...choices.COMBAT_ACTIONS], ['strike', 'defend', 'grapple', 'feint', 'skill', 'retreat', 'surrender', 'talk-down']);
-    assert.deepEqual([...COMBAT_ACTIONS], [...resolver.COMBAT_ACTIONS]);
-    assert.deepEqual([...COMBAT_RISK_TIERS], ['low', 'moderate', 'high', 'extreme']);
+test('a reply that narrates an action check does not charge stamina again', () => {
+    const { store } = makeStore();
+    const result = {
+        changes: [
+            { path: 'stamina.current', value: 50, reason: 'exhausted by the failed cloak' },
+            { path: 'mood', value: 'rattled', reason: 'spotted' },
+        ],
+        relationships: [],
+        rationale: '',
+    };
+    const charged = normalizeStateTrackerResult({ result, state: store.get(), engineCharged: true });
+    assert.deepEqual(charged.suppressed.map((entry) => entry.reason), ['check-engine-owned']);
+    assert.equal(charged.events.some((event) => event.path === 'mood'), true);
+    const plain = normalizeStateTrackerResult({ result, state: store.get() });
+    assert.equal(plain.suppressed.length, 0);
+});
+
+test('injuries from a fight or a check are not added again by the tracker', () => {
+    const { store, flow } = makeStore();
+    const result = { changes: [{ path: 'injuries', value: ['Crystal blade cut on the forearm'], reason: 'cut' }], relationships: [], rationale: '' };
+    const checked = normalizeStateTrackerResult({ result, state: store.get(), engineCharged: true });
+    assert.deepEqual(checked.suppressed.map((entry) => entry.path), ['injuries']);
+    flow.start({ participants: ['player', VILLAIN] });
+    const fighting = normalizeStateTrackerResult({ result, state: store.get() });
+    assert.deepEqual(fighting.suppressed.map((entry) => entry.path), ['injuries']);
 });

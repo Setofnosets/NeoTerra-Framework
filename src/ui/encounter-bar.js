@@ -1,35 +1,28 @@
 /**
- * Encounter bar: the encounter section of the interaction strip (one line of
- * buttons above the input) that turns the persisted
- * `scene.encounter` into explicit Engage / Talk / Avoid actions, and offers
- * Surrender / End while a conflict is active.
+ * Encounter helpers (pure, no DOM). The bar itself is retired: the attempt
+ * card (`attempt-card.js`) is the strip section now, and it reuses
+ * `buildEncounterBarModel` to know which Talk / Avoid / Engage chips apply.
  *
- * The pure helpers own every decision (which actions are valid, the avoided
- * marker, the combat start payload, the frame prose); the DOM layer only paints
- * and forwards clicks. No WorldState ever reaches the chat from here: the shell
- * posts the prose frames built by `buildCombatStartFrameText` /
+ * The helpers own every encounter decision (which actions are valid, the
+ * avoided marker, the combat start payload used by an ambush, the frame
+ * prose). No WorldState ever reaches the chat from here: the shell posts the
+ * prose frames built by `buildCombatStartFrameText` /
  * `buildCombatResolutionFrameText`.
  */
 
 import { createLogger } from '../core/logger.js';
 import { encounterKey, isCombatActive, isSurprisedCombat } from '../flows/encounter.js';
 import { SCENE_KINDS, buildSceneChatMessage, buildSceneKey } from './chat-output.js';
-import { encounterOdds, previousCheck } from '../flows/encounter-check.js';
+import { fallbackAdjudication } from '../core/attempt-contract.js';
+import { previewCheck, previousCheck } from '../flows/action-check.js';
 
 const logger = createLogger('encounter-bar');
 
 const ENGAGE_DISABLED_REASON = 'No individual opponent — resolve this in prose.';
 const DEFAULT_STAKES = 'No retreat — this confrontation is settled here.';
 
-/** Module-level mount mirroring `disposeChoicesBar`. */
-let mounted = null;
-
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function hasDom() {
-    return typeof document !== 'undefined' && typeof window !== 'undefined';
 }
 
 function asStringList(value) {
@@ -156,7 +149,7 @@ export function buildEncounterBarModel(options = {}) {
             && encounter.locationId !== state.scene.locationId) {
             return { visible: false, encounter, key, reason: 'stale-location' };
         }
-        if (state.flags?.encounter?.avoidedKey === key) {
+        if (isAvoidedKey(state.flags?.encounter?.avoidedKey, key)) {
             return { visible: false, encounter, key, reason: 'avoided' };
         }
         const noticed = isObject(state.flags?.encounter?.noticed)
@@ -191,9 +184,15 @@ export function buildEncounterBarModel(options = {}) {
     }
 }
 
+/**
+ * The label the chip shows: the engine's preview of the plain Talk / Avoid /
+ * Engage attempt, judged by the fallback (risky) until the Adjudicator weighs
+ * the player's own words.
+ */
 function oddsOf(state, encounter, approach) {
     try {
-        return encounterOdds({ state, encounter, approach }).label;
+        const adjudication = fallbackAdjudication({ approach }, { inFight: false });
+        return previewCheck({ state, encounter, adjudication }).label;
     } catch {
         return null;
     }
@@ -215,6 +214,22 @@ function checkAction(id, label, state, encounter) {
         reason: tried ? 'Already tried. Delete that action line to try again.' : null,
         odds: oddsOf(state, encounter, id),
     };
+}
+
+/**
+ * Was this encounter already dealt with? Exact key match, or a key recorded
+ * from a fight (no threat part: "location|people|") that covers the same
+ * people at the same place whatever threats the scene attaches later.
+ */
+export function isAvoidedKey(avoidedKey, key) {
+    if (typeof avoidedKey !== 'string' || typeof key !== 'string') {
+        return false;
+    }
+    if (avoidedKey === key) {
+        return true;
+    }
+    const parts = avoidedKey.split('|');
+    return parts.length === 3 && parts[1] !== '' && parts[2] === '' && key.startsWith(avoidedKey);
 }
 
 /**
@@ -262,6 +277,7 @@ export function startEncounterCombat({
     encounter,
     kind = 'skirmish',
     stakes = '',
+    openingEdge = null,
 } = {}) {
     try {
         if (!flow || typeof flow.start !== 'function') {
@@ -293,6 +309,7 @@ export function startEncounterCombat({
             kind,
             stakes: resolvedStakes,
             intent: `Encounter at ${locationNameOf(state, locationId)}.`,
+            ...(openingEdge ? { openingEdge } : {}),
         });
         if (!result?.ok) {
             return {
@@ -518,171 +535,4 @@ export function buildCombatResolutionFrameText({ state, result } = {}) {
         return header;
     }
     return `${header}\n\n${summary}`;
-}
-
-const ACTION_IDS = Object.freeze(['engage', 'talk', 'avoid', 'surrender', 'end']);
-
-/**
- * What one action button shows. The reason (already tried, no individual
- * opponent) is never a permanent line: it is the tooltip and the button's
- * accessible description. Pure.
- */
-export function encounterButtonView(action) {
-    if (!isObject(action) || typeof action.id !== 'string') {
-        return { hidden: true, disabled: true, label: '', title: '', description: '', ariaLabel: '' };
-    }
-    const label = typeof action.label === 'string' && action.label.length > 0 ? action.label : action.id;
-    const reason = typeof action.reason === 'string' ? action.reason.trim() : '';
-    const disabled = action.enabled === false;
-    const odds = typeof action.odds === 'string' && action.odds.length > 0 && !label.includes(action.odds)
-        ? action.odds
-        : '';
-    const title = reason || (odds ? `${label} (${odds})` : '');
-    return {
-        hidden: false,
-        disabled,
-        label,
-        title,
-        description: reason,
-        ariaLabel: reason ? `${label}. ${reason}` : label,
-    };
-}
-
-function encounterBarMarkup() {
-    const buttons = ACTION_IDS.map((id) => `
-            <button type="button" class="menu_button" data-neoterra-encounter-action="${id}"
-                aria-describedby="neoterra-encounter-why-${id}" hidden></button>
-            <span class="neoterra-visually-hidden" id="neoterra-encounter-why-${id}"
-                data-neoterra-encounter-why="${id}"></span>`).join('');
-    return `
-    <div class="neoterra-encounter-bar" data-neoterra-encounter-bar hidden>
-        <span class="neoterra-encounter-title" data-neoterra-encounter-title>Encounter</span>
-        <div class="neoterra-encounter-actions" role="group" aria-label="Encounter actions">${buttons}
-        </div>
-        <p class="neoterra-encounter-status" role="status" aria-live="polite"
-            data-neoterra-encounter-status hidden></p>
-    </div>`;
-}
-
-/**
- * Mount the encounter bar into a host element. The DOM layer writes no state;
- * every click is forwarded once through `onAction(actionId)`.
- */
-export function mountEncounterBar({ root, onAction } = {}) {
-    if (!hasDom()) {
-        return null;
-    }
-    if (!root) {
-        throw new TypeError('mountEncounterBar requires a root element');
-    }
-    disposeEncounterBar();
-    const abort = new AbortController();
-    const state = { root, abort, inFlight: false };
-    mounted = state;
-    root.innerHTML = encounterBarMarkup();
-
-    const bar = root.querySelector('[data-neoterra-encounter-bar]');
-    const title = root.querySelector('[data-neoterra-encounter-title]');
-    const statusLine = root.querySelector('[data-neoterra-encounter-status]');
-
-    const refresh = (model) => {
-        if (mounted !== state) {
-            return;
-        }
-        state.inFlight = false;
-        if (!model?.visible) {
-            root.hidden = true;
-            if (bar) {
-                bar.hidden = true;
-            }
-            return;
-        }
-        root.hidden = false;
-        if (bar) {
-            bar.hidden = false;
-        }
-        if (title) {
-            title.textContent = model.title
-                ?? (model.mode === 'combat' ? 'Combat' : 'Encounter');
-        }
-        const actions = Array.isArray(model.actions) ? model.actions : [];
-        for (const button of root.querySelectorAll('[data-neoterra-encounter-action]')) {
-            const actionId = button.dataset.neoterraEncounterAction;
-            const view = encounterButtonView(actions.find((entry) => entry?.id === actionId) ?? null);
-            button.hidden = view.hidden;
-            button.disabled = view.disabled;
-            button.textContent = view.label;
-            button.title = view.title;
-            if (view.ariaLabel) {
-                button.setAttribute('aria-label', view.ariaLabel);
-            } else {
-                button.removeAttribute('aria-label');
-            }
-            const why = root.querySelector(`[data-neoterra-encounter-why="${actionId}"]`);
-            if (why) {
-                why.textContent = view.description;
-            }
-        }
-    };
-
-    const setStatus = (text, tone = 'info') => {
-        if (mounted !== state) {
-            return;
-        }
-        state.inFlight = false;
-        if (!statusLine) {
-            return;
-        }
-        statusLine.textContent = text ?? '';
-        statusLine.dataset.tone = tone;
-        statusLine.hidden = !text;
-    };
-
-    root.addEventListener('click', (event) => {
-        const button = event.target.closest?.('[data-neoterra-encounter-action]');
-        if (!button || button.hidden || button.disabled) {
-            return;
-        }
-        const actionId = button.dataset.neoterraEncounterAction;
-        if (!actionId || state.inFlight) {
-            return;
-        }
-        state.inFlight = true;
-        try {
-            const result = onAction?.(actionId);
-            if (result && typeof result.then === 'function') {
-                result
-                    .catch((error) => logger.warn('Encounter action failed', error))
-                    .finally(() => {
-                        state.inFlight = false;
-                    });
-            }
-        } catch (error) {
-            state.inFlight = false;
-            logger.warn('Encounter action failed', error);
-        }
-    }, { signal: abort.signal });
-
-    return {
-        root,
-        refresh,
-        setStatus,
-        dispose: () => {
-            if (mounted === state) {
-                disposeEncounterBar();
-            }
-        },
-    };
-}
-
-/** Remove the mounted bar markup and abort its listener. Safe to call twice. */
-export function disposeEncounterBar() {
-    if (!mounted) {
-        return;
-    }
-    mounted.abort?.abort();
-    if (mounted.root?.isConnected) {
-        mounted.root.innerHTML = '';
-    }
-    mounted = null;
 }

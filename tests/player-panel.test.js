@@ -181,9 +181,9 @@ test('injuries and carried items get their own cards, newest item first', () => 
     });
     assert.deepEqual(sheet.injuries, ['Sprained wrist']);
     assert.deepEqual(sheet.carrying, [
-        { name: 'Burner phone', gainedTurn: 7 },
-        { name: 'Old map', gainedTurn: 7 },
-        { name: 'Brass key', gainedTurn: 3 },
+        { name: 'Burner phone', enables: '', damaged: false, gainedTurn: 7 },
+        { name: 'Old map', enables: '', damaged: false, gainedTurn: 7 },
+        { name: 'Brass key', enables: '', damaged: false, gainedTurn: 3 },
     ]);
     const markup = renderPlayerPanelMarkup(sheet);
     assert.match(markup, /data-neoterra-player-injuries[\s\S]*Sprained wrist/);

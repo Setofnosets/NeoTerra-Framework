@@ -231,7 +231,8 @@ test('the narrator sees the sub-scene, open leads, items and unconfirmed changes
 import { salvageJsonValue } from '../src/agents/client.js';
 import { STATE_TRACKER_SCHEMA as TRACKER_SCHEMA } from '../src/agents/state-tracker.js';
 import { locationNamedIn, titleOverlap, MAX_OPEN_LEADS } from '../src/agents/tracker-ops.js';
-import { encounterOdds } from '../src/flows/encounter-check.js';
+import { previewCheck } from '../src/flows/action-check.js';
+import { fallbackAdjudication } from '../src/core/attempt-contract.js';
 
 function inCombat(state, who) {
     return {
@@ -253,6 +254,14 @@ test('B1: the story can end a fight; without one the op is refused', () => {
     assert.equal(ended.meta.inCombat, false);
     assert.equal(ended.flags.lastCombat.endReason, 'narrated');
     assert.equal(fighting.scene.combat.id, 'c1', 'the input state is untouched');
+});
+
+test('phase 4: the story alone cannot end a fight run on action checks', () => {
+    const state = makeStore().get();
+    const who = someCharacter(state);
+    const fighting = inCombat(state, who);
+    const engine = { ...fighting, scene: { ...fighting.scene, combat: { ...fighting.scene.combat, edges: { player: [], opponents: [] }, log: [] } } };
+    assert.equal(normalizeOp({ kind: 'combat', action: 'end', confidence: 0.9 }, engine).reason, 'engine-owned-fight');
 });
 
 test('B2: a cross-district move the player asked for applies at once', () => {
@@ -318,7 +327,7 @@ test('B7: talking down a group of hostiles is not "likely"', () => {
     const state = makeStore().get();
     const ids = Object.keys(state.characters).filter((id) => state.characters[id].controlledBy !== 'player').slice(0, 3);
     const encounter = { locationId: state.scene.locationId, characterIds: ids, threatNames: [], source: 'scene' };
-    const odds = encounterOdds({ state, encounter, approach: 'talk' });
+    const odds = previewCheck({ state, encounter, adjudication: fallbackAdjudication({ approach: 'talk' }) });
     assert.notEqual(odds.label, 'likely');
     assert.ok(odds.factors.some((factor) => factor.name === 'outnumbered'));
 });

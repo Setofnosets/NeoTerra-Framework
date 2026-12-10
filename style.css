@@ -2601,50 +2601,267 @@
     gap: 0.35rem;
 }
 
-/* ---------- Encounter bar ---------- */
+/* ---------- Attempt card ---------- */
 
-.neoterra-encounter-host {
+.neoterra-attempt-host {
     display: contents;
 }
 
-.neoterra-encounter-bar {
+.neoterra-attempt {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+    box-sizing: border-box;
+    border-left: 3px solid var(--nt-accent);
+    border-radius: var(--nt-radius-sm);
+    background: var(--nt-bg-elevated);
+    /* The strip inherits nowrap; reasons and stakes must wrap. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt .menu_button {
+    white-space: nowrap;
+}
+
+.neoterra-attempt[data-context="fight"] {
+    border-left-color: var(--nt-danger);
+}
+
+.neoterra-attempt-title {
+    color: var(--nt-text);
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt-fightline {
+    margin: 0;
+    color: var(--nt-text-muted);
+    font-size: 0.74rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+/* SillyTavern's `.menu_button` sets its own width, margin and display; every
+   button here is a whole button that wraps to the next row as a unit. */
+.neoterra-attempt .menu_button {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.neoterra-attempt-chips,
+.neoterra-attempt-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.neoterra-attempt-form {
+    display: flex;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.neoterra-attempt-input {
+    flex: 1 1 8rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.neoterra-attempt-risky {
+    align-self: flex-start;
+}
+
+.neoterra-attempt-weighing {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.35rem 0.5rem;
-    border-left: 3px solid var(--neoterra-accent, #c9a227);
-    background: rgba(0, 0, 0, 0.25);
+    color: var(--nt-text-muted);
+    font-size: 0.82rem;
 }
 
-.neoterra-encounter-title {
+.neoterra-attempt-spinner {
+    flex: none;
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 2px solid var(--nt-border);
+    border-top-color: var(--nt-accent);
+    border-radius: 50%;
+    animation: neoterra-attempt-spin 0.9s linear infinite;
+}
+
+@keyframes neoterra-attempt-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neoterra-attempt-spinner {
+        animation-duration: 3s;
+    }
+}
+
+.neoterra-attempt-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.neoterra-attempt-asked {
+    margin: 0;
+    color: var(--nt-text-muted);
+    font-size: 0.78rem;
+    font-style: italic;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt-verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.5rem;
+    margin: 0;
+    min-width: 0;
+}
+
+.neoterra-attempt-label {
+    flex: none;
+    padding: 0.05rem 0.55rem;
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+    color: var(--nt-text);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.neoterra-attempt-label[data-label="likely"] {
+    color: var(--nt-success);
+    background: var(--nt-success-soft);
+    border-color: var(--nt-success);
+}
+
+.neoterra-attempt-label[data-label="risky"] {
+    color: var(--nt-warning);
+    background: var(--nt-warning-soft);
+    border-color: var(--nt-warning);
+}
+
+.neoterra-attempt-label[data-label="desperate"] {
+    color: var(--nt-danger);
+    background: var(--nt-danger-soft);
+    border-color: var(--nt-danger);
+}
+
+.neoterra-attempt-label[data-label="impossible"] {
+    color: var(--nt-text-faint);
+    border-style: dashed;
+}
+
+.neoterra-attempt-reason {
+    flex: 1 1 10rem;
+    min-width: 0;
+    color: var(--nt-text);
+    font-size: 0.84rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt-factors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.neoterra-attempt-factor {
+    padding: 0.03rem 0.45rem;
+    border: 1px solid var(--nt-border);
+    border-radius: 999px;
+    color: var(--nt-text-muted);
+    font-size: 0.7rem;
+}
+
+.neoterra-attempt-factor[data-tone="good"] {
+    color: var(--nt-success);
+    border-color: var(--nt-success);
+}
+
+.neoterra-attempt-factor[data-tone="bad"] {
+    color: var(--nt-danger);
+    border-color: var(--nt-danger);
+}
+
+.neoterra-attempt-stakes {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+}
+
+.neoterra-attempt-stake {
+    display: grid;
+    grid-template-columns: 5.2rem minmax(0, 1fr);
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    line-height: 1.3;
+}
+
+.neoterra-attempt-stake dt {
+    color: var(--nt-text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.neoterra-attempt-stake dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-attempt .neoterra-attempt-commit {
+    color: var(--nt-accent-contrast);
+    background: var(--nt-accent);
+    border-color: var(--nt-accent-strong);
     font-weight: 600;
 }
 
-.neoterra-encounter-actions {
-    display: flex;
-    gap: 0.35rem;
+.neoterra-attempt .neoterra-attempt-push[aria-pressed="true"] {
+    background: var(--nt-warning-soft);
+    border-color: var(--nt-warning);
 }
 
-.neoterra-encounter-status {
+.neoterra-attempt .menu_button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.neoterra-attempt-hint {
     margin: 0;
-    font-size: 0.85em;
-    opacity: 0.85;
+    color: var(--nt-text-muted);
+    font-size: 0.74rem;
 }
 
-.neoterra-encounter-status[data-tone="error"] {
-    color: #f28b82;
-}
-
-.neoterra-encounter-bar[hidden] {
-    display: none;
-}
-
-/* SillyTavern's `.menu_button` sets its own display, so the hidden attribute
-   alone would leave inactive actions visible. */
-.neoterra-encounter-bar button[hidden],
-.neoterra-encounter-bar p[hidden] {
-    display: none !important;
+.neoterra-attempt-error {
+    margin: 0;
+    color: var(--nt-danger);
+    font-size: 0.78rem;
 }
 
 /* ---------- Agent config ---------- */
@@ -5392,6 +5609,23 @@ body.neoterra-settings-open {
     font-size: 0.8rem;
 }
 
+/* The fight, in words only: who has the upper hand and how close the end is. */
+.neoterra-hud-fight {
+    border-left: 3px solid var(--nt-danger);
+}
+
+.neoterra-hud-fight[data-danger="critical"] {
+    background: var(--nt-danger-soft);
+}
+
+.neoterra-hud-fight-lines {
+    margin: 0.2rem 0 0;
+    padding-left: 1.1rem;
+    color: var(--nt-text);
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
 .neoterra-hud-counts {
     margin: 0;
 }
@@ -5523,7 +5757,7 @@ body.neoterra-settings-open {
 
 /* ------------------------------------------------------------------ *
  * Interaction strip (phase 3 step 5): one container above the input,
- * sections in a fixed order (waiting changes, encounter, choices).
+ * sections in a fixed order (waiting changes, attempt, choices).
  * ------------------------------------------------------------------ */
 
 .neoterra-strip {
@@ -5543,21 +5777,39 @@ body.neoterra-settings-open {
 .neoterra-strip[hidden],
 .neoterra-strip-section[hidden],
 .neoterra-strip .neoterra-choices-host[hidden],
-.neoterra-strip .neoterra-encounter-host[hidden],
+.neoterra-strip .neoterra-attempt-host[hidden],
 .neoterra-strip .neoterra-confirm-host[hidden] {
     display: none !important;
 }
 
-/* Waiting changes and encounter actions always stay in view. */
-.neoterra-strip-confirm,
-.neoterra-strip-encounter {
+/* Waiting changes always stay in view. */
+.neoterra-strip-confirm {
     flex: none;
+}
+
+/* The attempt card takes the room it needs and scrolls inside the strip when
+   a preview is taller than the cap. */
+.neoterra-strip-attempt {
+    /* Never squeezed by the choices: its input row must stay whole. */
+    flex: 0 0 auto;
+    max-height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* A preview (or a weighing) is the thing to decide on: give it more room. */
+.neoterra-strip:has(.neoterra-attempt-preview),
+.neoterra-strip:has(.neoterra-attempt-weighing) {
+    max-height: 60dvh;
 }
 
 /* The choices take what is left and scroll inside the strip. */
 .neoterra-strip-choices {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
@@ -5608,50 +5860,6 @@ body.neoterra-settings-open {
 
 .neoterra-strip .neoterra-confirm-left {
     white-space: nowrap;
-}
-
-/* Encounter / combat: one line of buttons; reasons live in the tooltip. */
-.neoterra-strip .neoterra-encounter-bar {
-    flex-wrap: nowrap;
-    gap: 0.35rem;
-    padding: 0.25rem 0.45rem;
-    border-left-color: var(--nt-accent);
-    border-radius: var(--nt-radius-sm);
-    background: var(--nt-bg-elevated);
-    min-width: 0;
-}
-
-.neoterra-strip .neoterra-encounter-title {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--nt-text);
-    font-size: 0.78rem;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.neoterra-strip .neoterra-encounter-actions {
-    flex: 1 0 auto;
-    flex-wrap: nowrap;
-    justify-content: flex-end;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-.neoterra-strip .neoterra-encounter-actions .menu_button {
-    flex: none;
-    width: auto;
-    margin: 0;
-    padding: 0.2rem 0.5rem;
-    font-size: 0.78rem;
-    white-space: nowrap;
-}
-
-.neoterra-strip .neoterra-encounter-status {
-    flex: 0 1 auto;
-    min-width: 0;
-    font-size: 0.75rem;
 }
 
 /* Choices: compact rows of at most two lines, never an ellipsis. */
@@ -5735,10 +5943,6 @@ body.neoterra-settings-open {
     .neoterra-strip[data-choices-open='false'] .neoterra-choices-host {
         display: none !important;
     }
-
-    .neoterra-strip .neoterra-encounter-title {
-        font-size: 0.72rem;
-    }
 }
 
 /* ---------- HUD: "This turn" summary (routine deltas that no longer toast) ---------- */
@@ -5787,4 +5991,151 @@ body.neoterra-settings-open {
         width: 2.2rem;
         margin: 0;
     }
+}
+
+/* Phase 4: training */
+
+/* Carrying card: damaged flag and the "enables" line (wrap on a phone). */
+.neoterra-player-carrying li {
+    flex-wrap: wrap;
+}
+
+.neoterra-player-item-damaged {
+    flex: none;
+    padding: 0.05rem 0.4rem;
+    color: var(--nt-warning);
+    background: var(--nt-warning-soft);
+    border: 1px solid var(--nt-warning);
+    border-radius: 999px;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.neoterra-player-item-enables {
+    flex: 1 1 100%;
+    order: 5;
+    min-width: 0;
+    color: var(--nt-text-muted);
+    font-size: 0.76rem;
+    font-style: italic;
+    overflow-wrap: anywhere;
+}
+
+/* Journal: "Known weaknesses" heading above the intel list. */
+.neoterra-journal-subhead {
+    margin: 0.9rem 0 0.35rem;
+    padding-bottom: 0.2rem;
+    color: var(--nt-text-muted);
+    border-bottom: 1px solid var(--nt-border);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* Powers card: learned techniques. */
+.neoterra-chip-learned {
+    color: var(--nt-accent);
+    border-color: var(--nt-accent);
+}
+
+.neoterra-player-power-learned {
+    border-left: 2px solid var(--nt-accent);
+    padding-left: 0.5rem;
+}
+
+/* Player tab: Training card. */
+.neoterra-training-card {
+    border-left: 3px solid var(--nt-accent);
+}
+
+.neoterra-training-card[data-training-status='failed'] {
+    border-left-color: var(--nt-danger);
+}
+
+.neoterra-training-card[data-training-status='ready'] {
+    border-left-color: var(--nt-warning);
+}
+
+.neoterra-training-goal {
+    margin: 0 0 0.25rem;
+    color: var(--nt-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.neoterra-training-progress,
+.neoterra-training-status {
+    margin: 0.1rem 0;
+    color: var(--nt-text-muted);
+    font-size: 0.78rem;
+}
+
+.neoterra-training-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+}
+
+/* Goal prompt (Train with no active goal). */
+.neoterra-training-prompt {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12vh 0.75rem 0;
+    font-family: var(--nt-font);
+}
+
+.neoterra-training-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--nt-backdrop);
+    backdrop-filter: blur(3px);
+}
+
+.neoterra-training-panel {
+    position: relative;
+    box-sizing: border-box;
+    width: min(460px, 100%);
+    max-height: 80vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.9rem;
+    color: var(--nt-text);
+    background: linear-gradient(var(--nt-bg-panel), var(--nt-bg-panel)), #0b1118;
+    border: 1px solid var(--nt-border-strong);
+    border-radius: var(--nt-radius-md);
+    box-shadow: var(--nt-shadow);
+}
+
+.neoterra-training-panel h4 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.neoterra-training-panel textarea,
+.neoterra-training-panel select {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+}
+
+.neoterra-training-panel .neoterra-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.25rem;
+}
+
+.neoterra-training-panel .neoterra-settings-actions .menu_button {
+    width: auto;
+    white-space: nowrap;
 }

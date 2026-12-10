@@ -14,9 +14,14 @@
  *   condition     a player stat path changes (the tracker's player paths)
  *   relationship  standing with a character changes
  *   lead          a lead is found or resolved
- *   item          the player gains or loses an item
+ *   item          the player gains, loses, repairs or learns more about an item
  *   faction       a faction's influence shifts, or the player changes side
  *   fate          a character dies, is captured, transformed, knighted, …
+ *   intel         the player learned one of a character's hidden weaknesses
+ *
+ * Engine-made kind (never in `OP_KINDS`, so the tracker cannot propose it and
+ * `normalizeOp` rejects it): `technique`, a finished training goal the player
+ * keeps or sets aside (see flows/training.js).
  *
  * Pure: no IO, no store. Callers apply the returned state.
  */
@@ -24,10 +29,21 @@
 import { applyWorldEvents } from '../state/reducer.js';
 import { endCombatInState } from '../combat/combat-state.js';
 import { findKnightForm } from '../data/knights.js';
+import {
+    discoveredWeaknessIds,
+    normalizeItem,
+    normalizeWeakness,
+    withDiscoveredWeakness,
+} from '../core/attempt-contract.js';
+import { clearTraining, TECHNIQUE_PENDING_TURNS } from '../flows/training.js';
+import { POWER_COSTS, POWER_TYPES } from '../data/powers.js';
 
 export const OP_KINDS = Object.freeze([
-    'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate', 'combat',
+    'move', 'present', 'condition', 'relationship', 'lead', 'item', 'faction', 'fate', 'combat', 'intel',
 ]);
+
+/** Ops the engine makes itself; they never come from the tracker model. */
+export const ENGINE_OP_KINDS = Object.freeze(['technique']);
 
 export const FATE_OUTCOMES = Object.freeze([
     'dead', 'captured', 'missing', 'corrupted', 'transformed', 'knighted', 'freed', 'recovered',
@@ -74,7 +90,7 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         to: { type: 'string' },
         place: { type: 'string', maxLength: 160 },
         characterId: { type: 'string' },
-        action: { type: 'string', enum: ['enter', 'leave', 'add', 'resolve', 'gain', 'lose', 'end'] },
+        action: { type: 'string', enum: ['enter', 'leave', 'add', 'resolve', 'gain', 'lose', 'repair', 'end'] },
         byPlayer: { type: 'boolean' },
         path: { type: 'string' },
         value: { anyOf: [{ type: 'number' }, { type: 'string' }, { type: 'array', items: { type: 'string' } }] },
@@ -85,6 +101,9 @@ export const TRACKER_OP_SCHEMA = Object.freeze({
         title: { type: 'string', maxLength: 120 },
         detail: { type: 'string', maxLength: MAX_TEXT },
         name: { type: 'string', maxLength: 80 },
+        description: { type: 'string', maxLength: 160 },
+        enables: { type: 'string', maxLength: 160 },
+        weaknessId: { type: 'string' },
         factionId: { type: 'string' },
         influenceDelta: { type: 'number', minimum: -MAX_INFLUENCE_STEP, maximum: MAX_INFLUENCE_STEP },
         allegiance: { type: 'string' },
@@ -144,6 +163,18 @@ export function locationNamedIn(state, value, exceptId = null) {
         }
     }
     return best?.id ?? null;
+}
+
+/** A character's undiscovered weakness by id: `{ ok, characterId, weaknessId, weakness }`. */
+function checkWeakness(state, characterId, weaknessId) {
+    const character = state?.characters?.[characterId];
+    if (!character) return { ok: false, reason: `unknown-character:${characterId}` };
+    const weakness = asArray(character.weaknesses).map(normalizeWeakness).find((entry) => entry?.id === weaknessId);
+    if (!weakness) return { ok: false, reason: `unknown-weakness:${weaknessId}` };
+    if (discoveredWeaknessIds(state, characterId).includes(weaknessId)) {
+        return { ok: false, reason: 'already-discovered' };
+    }
+    return { ok: true, characterId, weaknessId, weakness };
 }
 
 /**
@@ -216,7 +247,18 @@ export function normalizeOp(raw, state) {
                 const leadId = text(raw.leadId, 80);
                 const lead = leads.find((entry) => entry.id === leadId && entry.status === 'open');
                 if (!lead) return { ok: false, reason: `unknown-lead:${leadId}` };
-                return { ok: true, op: { ...base, action, leadId, detail: text(raw.detail) } };
+                // A resolve may reveal a weakness; a bad pair is dropped, not the resolve.
+                const weakness = checkWeakness(state, text(raw.characterId, 160), text(raw.weaknessId, 80));
+                return {
+                    ok: true,
+                    op: {
+                        ...base,
+                        action,
+                        leadId,
+                        detail: text(raw.detail),
+                        ...(weakness.ok ? { characterId: weakness.characterId, weaknessId: weakness.weaknessId } : {}),
+                    },
+                };
             }
             const title = text(raw.title, 120);
             if (!title) return { ok: false, reason: 'lead-needs-title' };
@@ -228,13 +270,34 @@ export function normalizeOp(raw, state) {
             return { ok: true, op: { ...base, action, leadId: id, title, detail: text(raw.detail) } };
         }
         case 'item': {
-            const action = raw.action === 'lose' ? 'lose' : 'gain';
+            const action = raw.action === 'lose' ? 'lose' : raw.action === 'repair' ? 'repair' : 'gain';
             const name = text(raw.name, 80);
             if (!name) return { ok: false, reason: 'item-needs-name' };
-            const held = asArray(state?.flags?.inventory).some((item) => item.name.toLowerCase() === name.toLowerCase());
-            if (action === 'gain' && held) return { ok: false, reason: 'already-held' };
-            if (action === 'lose' && !held) return { ok: false, reason: 'not-held' };
-            return { ok: true, op: { ...base, action, name } };
+            const held = asArray(state?.flags?.inventory).map(normalizeItem).find((item) => item && item.name.toLowerCase() === name.toLowerCase());
+            const description = text(raw.description, 160);
+            const enables = text(raw.enables, 160);
+            if (action === 'gain' && held) {
+                // Gaining what is already carried only refreshes its text.
+                const changes = (description && description !== held.description) || (enables && enables !== held.enables);
+                if (!changes) return { ok: false, reason: 'already-held' };
+            }
+            if (action !== 'gain' && !held) return { ok: false, reason: 'not-held' };
+            if (action === 'repair' && held.status !== 'damaged') return { ok: false, reason: 'no-change' };
+            return {
+                ok: true,
+                op: {
+                    ...base,
+                    action,
+                    name,
+                    ...(action === 'gain' && description ? { description } : {}),
+                    ...(action === 'gain' && enables ? { enables } : {}),
+                },
+            };
+        }
+        case 'intel': {
+            const weakness = checkWeakness(state, text(raw.characterId, 160), text(raw.weaknessId, 80));
+            if (!weakness.ok) return { ok: false, reason: weakness.reason };
+            return { ok: true, op: { ...base, characterId: weakness.characterId, weaknessId: weakness.weaknessId } };
         }
         case 'faction': {
             const factionId = text(raw.factionId, 120);
@@ -249,6 +312,11 @@ export function normalizeOp(raw, state) {
         case 'combat': {
             const active = state?.meta?.inCombat === true || isObject(state?.scene?.combat);
             if (!active) return { ok: false, reason: 'no-combat' };
+            // Fights run on action checks: only a check, Surrender or End
+            // closes one, never the narration alone.
+            if (Array.isArray(state?.scene?.combat?.log) || isObject(state?.scene?.combat?.edges)) {
+                return { ok: false, reason: 'engine-owned-fight' };
+            }
             return { ok: true, op: { ...base, action: 'end' } };
         }
         case 'fate': {
@@ -265,6 +333,54 @@ export function normalizeOp(raw, state) {
         default:
             return { ok: false, reason: 'unknown-kind' };
     }
+}
+
+/** The record a learned technique is stored as (`learnedPowers[]`). */
+export function normalizeLearnedPower(raw, turn = 0) {
+    if (!isObject(raw)) return null;
+    const name = text(raw.name, 48);
+    const description = text(raw.description, 200);
+    if (!name || !description) return null;
+    return {
+        name,
+        description,
+        type: POWER_TYPES.includes(raw.type) ? raw.type : 'utility',
+        cost: POWER_COSTS.includes(raw.cost) ? raw.cost : 'none',
+        extendsPower: text(raw.extendsPower, 60) || null,
+        learnedTurn: Number.isFinite(turn) ? turn : 0,
+    };
+}
+
+/**
+ * Validate an engine-made technique op: `{ characterId|null, goal, technique }`.
+ * `characterId` null means the custom persona on `state.player`. Returns
+ * `{ ok, op }` or `{ ok: false, reason }`.
+ */
+export function normalizeTechniqueOp(raw, state) {
+    if (!isObject(raw) || raw.kind !== 'technique') {
+        return { ok: false, reason: 'unknown-kind' };
+    }
+    const characterId = typeof raw.characterId === 'string' && raw.characterId ? raw.characterId : null;
+    if (characterId && !isObject(state?.characters?.[characterId])) {
+        return { ok: false, reason: `unknown-character:${characterId}` };
+    }
+    if (!characterId && !isObject(state?.player)) {
+        return { ok: false, reason: 'no-player' };
+    }
+    const technique = normalizeLearnedPower(raw.technique, state?.meta?.turn ?? 0);
+    if (!technique) return { ok: false, reason: 'technique-needs-name-and-description' };
+    const goal = text(raw.goal, 200);
+    return {
+        ok: true,
+        op: {
+            kind: 'technique',
+            confidence: 1,
+            evidence: text(raw.evidence) || `Training: ${goal}`.slice(0, MAX_TEXT),
+            characterId,
+            goal,
+            technique,
+        },
+    };
 }
 
 /** Big changes the player confirms before they become canon. */
@@ -302,7 +418,15 @@ export function describeOp(op, state) {
                 ? `Lead resolved: ${asArray(state?.flags?.leads).find((entry) => entry.id === op.leadId)?.title ?? op.leadId}`
                 : `New lead: ${op.title}`;
         case 'item':
-            return `${op.action === 'gain' ? 'Gained' : 'Lost'}: ${op.name}`;
+            return `${op.action === 'gain' ? 'Gained' : op.action === 'repair' ? 'Repaired' : 'Lost'}: ${op.name}`;
+        case 'technique': {
+            const gist = text(op.technique?.description, 90).split(/(?<=[.!?])\s/)[0];
+            return `Learned: ${op.technique?.name ?? 'a new technique'}${gist ? ` - ${gist}` : ''}`;
+        }
+        case 'intel': {
+            const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).find((entry) => entry?.id === op.weaknessId);
+            return `Learned about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}`;
+        }
         case 'faction':
             return op.allegiance
                 ? `You side with ${state?.factions?.[op.factionId]?.name ?? op.factionId}`
@@ -346,6 +470,15 @@ export function planOps({ ops = [], state, settings = {}, playerMessage = '' } =
         if (op.confidence < threshold) {
             plan.ignored.push({ op, reason: 'low-confidence' });
             continue;
+        }
+        if (op.kind === 'intel' && op.confidence < LEAD_CONFIDENCE) {
+            plan.ignored.push({ op, reason: 'low-confidence' });
+            continue;
+        }
+        if (op.kind === 'lead' && op.action === 'resolve' && op.weaknessId && op.confidence < LEAD_CONFIDENCE) {
+            // Too unsure to reveal a weakness: still settle the lead.
+            delete op.characterId;
+            delete op.weaknessId;
         }
         if (op.kind === 'lead' && op.action === 'add') {
             if (op.confidence < LEAD_CONFIDENCE) {
@@ -438,6 +571,15 @@ function knightEffect(op, state, targetId, context) {
     return { events, followUps };
 }
 
+function intelEvent(state, op) {
+    const weakness = asArray(state?.characters?.[op.characterId]?.weaknesses).map(normalizeWeakness).find((entry) => entry?.id === op.weaknessId);
+    return {
+        type: 'ADD_EVENT',
+        summary: `You learned something about ${nameOf(state, op.characterId)}: ${weakness?.name ?? op.weaknessId}.`,
+        tags: ['intel'],
+    };
+}
+
 /** Reducer events plus a flags patch for one op. Throws when it cannot apply. */
 function opEffect(op, state, context = {}) {
     const turn = state?.meta?.turn ?? 0;
@@ -500,10 +642,14 @@ function opEffect(op, state, context = {}) {
                 lead.status = 'resolved';
                 lead.resolvedTurn = turn;
                 if (op.detail) lead.resolution = op.detail;
-                return {
-                    events: [{ type: 'ADD_EVENT', summary: `Lead resolved: ${lead.title}.`, tags: ['lead'] }],
-                    flags: { leads },
-                };
+                const events = [{ type: 'ADD_EVENT', summary: `Lead resolved: ${lead.title}.`, tags: ['lead'] }];
+                const flags = { leads };
+                // The weakness may have been learned since the op was checked.
+                if (op.weaknessId && op.characterId && checkWeakness(state, op.characterId, op.weaknessId).ok) {
+                    flags.intel = withDiscoveredWeakness(state, op.characterId, op.weaknessId);
+                    events.push(intelEvent(state, op));
+                }
+                return { events, flags };
             }
             leads.push({
                 id: op.leadId,
@@ -525,11 +671,48 @@ function opEffect(op, state, context = {}) {
             };
         }
         case 'item': {
-            const inventory = asArray(state?.flags?.inventory).map((entry) => ({ ...entry }));
-            const next = op.action === 'gain'
-                ? [...inventory, { name: op.name, gainedTurn: turn }].slice(-MAX_ITEMS)
-                : inventory.filter((entry) => entry.name.toLowerCase() !== op.name.toLowerCase());
+            const inventory = asArray(state?.flags?.inventory).map(normalizeItem).filter(Boolean);
+            const same = (entry) => entry.name.toLowerCase() === op.name.toLowerCase();
+            let next;
+            if (op.action === 'lose') {
+                next = inventory.filter((entry) => !same(entry));
+            } else if (op.action === 'repair') {
+                next = inventory.map((entry) => (same(entry) ? { ...entry, status: 'ok' } : entry));
+            } else if (inventory.some(same)) {
+                next = inventory.map((entry) => (same(entry)
+                    ? { ...entry, ...(op.description ? { description: op.description } : {}), ...(op.enables ? { enables: op.enables } : {}) }
+                    : entry));
+            } else {
+                const added = normalizeItem({ name: op.name, description: op.description, enables: op.enables, status: 'ok', gainedTurn: turn });
+                next = [...inventory, added].slice(-MAX_ITEMS);
+            }
             return { events: [], flags: { inventory: next } };
+        }
+        case 'technique': {
+            const learned = normalizeLearnedPower(op.technique, turn);
+            if (!learned) throw new Error('technique has no name or description');
+            const holder = op.characterId ? state?.characters?.[op.characterId] : state?.player;
+            if (!isObject(holder)) throw new Error('nobody to learn the technique');
+            const known = asArray(holder.learnedPowers);
+            if (known.some((entry) => entry?.name?.toLowerCase() === learned.name.toLowerCase())) {
+                throw new Error('technique already learned');
+            }
+            const updated = { ...holder, learnedPowers: [...known, learned] };
+            const replaced = op.characterId
+                ? { ...state, characters: { ...state.characters, [op.characterId]: updated } }
+                : { ...state, player: updated };
+            return {
+                replace: clearTraining(replaced),
+                events: [{ type: 'ADD_EVENT', summary: `You learned ${learned.name}.`, tags: ['training', 'technique'] }],
+                flags: {},
+            };
+        }
+        case 'intel': {
+            if (!checkWeakness(state, op.characterId, op.weaknessId).ok) throw new Error('weakness already known or unknown');
+            return {
+                events: [intelEvent(state, op)],
+                flags: { intel: withDiscoveredWeakness(state, op.characterId, op.weaknessId) },
+            };
         }
         case 'faction': {
             const events = [];
@@ -660,6 +843,7 @@ export function readPendingOps(state) {
 
 /** Queue big ops for confirmation; they lapse after `ttl` turns. */
 export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) {
+    // A finished training goal waits longer than a routine change (see below).
     if (asArray(ops).length === 0) {
         return state;
     }
@@ -672,7 +856,7 @@ export function addPendingOps(state, ops, { ttl = DEFAULT_PENDING_TURNS } = {}) 
         createdTurn: turn,
         // Ops are queued before this reply's clock tick, so count from the
         // next turn: the player gets `ttl` full turns to decide.
-        expiresTurn: turn + 1 + ttl,
+        expiresTurn: turn + 1 + (op.kind === 'technique' ? Math.max(ttl, TECHNIQUE_PENDING_TURNS) : ttl),
     }));
     return withFlags(state, { pendingOps: [...existing, ...added].slice(-MAX_PENDING) });
 }
@@ -689,13 +873,19 @@ export function resolvePendingOp(state, id, accept, { context = {} } = {}) {
     }
     const remaining = pending.filter((item) => item.id !== id);
     let next = withFlags(state, { pendingOps: remaining });
+    const isTechnique = entry.op?.kind === 'technique';
     if (!accept) {
-        next = applyWorldEvents(next, [{ type: 'ADD_EVENT', summary: `Set aside: ${entry.summary}.`, tags: ['tracker', 'rejected'] }], context);
+        const events = [{ type: 'ADD_EVENT', summary: `Set aside: ${entry.summary}.`, tags: ['tracker', 'rejected'] }];
+        if (isTechnique) {
+            events.push({ type: 'ADD_EVENT', summary: 'The training ended without a new technique.', tags: ['training'] });
+            next = clearTraining(next);
+        }
+        next = applyWorldEvents(next, events, context);
         return { ok: true, state: next, accepted: false, entry };
     }
     const result = applyOps(next, [entry.op], { context });
     if (result.failed.length > 0) {
-        return { ok: false, state: next, error: result.failed[0].error, entry };
+        return { ok: false, state: isTechnique ? clearTraining(next) : next, error: result.failed[0].error, entry };
     }
     return { ok: true, state: result.state, accepted: true, entry, followUps: result.followUps };
 }
@@ -709,6 +899,8 @@ export function expirePendingOps(state, { context = {} } = {}) {
         return { state, lapsed: [] };
     }
     let next = withFlags(state, { pendingOps: pending.filter((item) => item.expiresTurn > turn) });
+    // A lapsed technique ends its training; the goal must not stay stuck on "ready".
+    if (lapsed.some((item) => item.op?.kind === 'technique')) next = clearTraining(next);
     next = applyWorldEvents(next, lapsed.map((item) => ({
         type: 'ADD_EVENT',
         summary: `Unconfirmed, let go: ${item.summary}.`,

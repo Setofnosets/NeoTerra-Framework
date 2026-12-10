@@ -26,9 +26,11 @@ import {
 import { buildCastProfiles } from './worldbook.js';
 import { encounterKey } from '../flows/encounter.js';
 import { powerLines } from '../data/powers.js';
+import { effectivePowers } from '../core/attempt-contract.js';
 import {
     describeAffinity,
     describeCorruption,
+    describeFight,
     describeInfluence,
     describeProgress,
     describeResource,
@@ -295,8 +297,11 @@ function renderPlayer(state, settings) {
         lines.push(`Appearance: ${character.appearance}`);
     }
     // The player's own powers: without them the narrator invents some.
-    const powers = Array.isArray(character.powers) && character.powers.length > 0
-        ? powerLines(character.powers)
+    // Base powers plus learned techniques (the contract merges them).
+    const hasTyped = (Array.isArray(character.powers) && character.powers.length > 0)
+        || (Array.isArray(character.learnedPowers) && character.learnedPowers.length > 0);
+    const powers = hasTyped
+        ? powerLines(effectivePowers(character))
         : (Array.isArray(character.abilities) ? character.abilities.filter((line) => typeof line === 'string' && line.trim()) : []);
     if (powers.length > 0) {
         lines.push('Powers:');
@@ -341,14 +346,17 @@ function combatParticipantEntry(state, characterId) {
     return state?.characters?.[characterId] ?? null;
 }
 
-function formatMargin(value) {
-    const number = Number(value);
-    if (!Number.isFinite(number)) {
-        return '—';
-    }
-    return number >= 0 ? `+${number}` : String(number);
-}
+const FIGHT_OUTCOME_WORDS = Object.freeze({
+    success: 'it worked',
+    cost: 'it worked, but not for free',
+    failure: 'it failed',
+});
 
+/**
+ * The fight in words only: who is in it, who holds the upper hand, how hurt
+ * and worn the player is, the last attempt and what it came to. No odds, no
+ * rolls, no resource or round numbers: the engine already decided outcomes.
+ */
 function renderCombat(state, settings) {
     const combat = isObject(state?.scene?.combat) ? state.scene.combat : null;
     if (!combat && state?.meta?.inCombat !== true) {
@@ -357,8 +365,6 @@ function renderCombat(state, settings) {
     const active = combat ?? {};
     const participants = Array.isArray(active.participants) ? active.participants : [];
     const sides = isObject(active.sides) ? active.sides : {};
-    const round = Number.isInteger(active.round) ? active.round : 0;
-    const maxRounds = Number.isInteger(active.maxRounds) ? active.maxRounds : 8;
     const lines = [];
 
     const kind = active.kind ?? 'skirmish';
@@ -369,7 +375,6 @@ function renderCombat(state, settings) {
     if (typeof active.intent === 'string' && active.intent.length > 0) {
         lines.push(`Intent: ${active.intent}`);
     }
-    lines.push(`Round: ${round}/${maxRounds}`);
 
     if (participants.length > 0) {
         lines.push('Participants:');
@@ -378,22 +383,20 @@ function renderCombat(state, settings) {
             const side = sides[participantId] ? `side ${sides[participantId]}` : 'side unknown';
             const name = characterName(state, participantId);
             const status = entry?.status ?? 'active';
-            const stamina = formatResource(entry?.stamina) ?? '—';
-            const willpower = formatResource(entry?.willpower) ?? '—';
-            lines.push(`- ${side}: ${name} — ${status}, stamina ${stamina}, willpower ${willpower}`);
+            lines.push(`- ${side}: ${name} — ${status}`);
         }
     }
 
-    const actions = Array.isArray(active.actions) ? active.actions : [];
-    const last = actions.length > 0 ? actions[actions.length - 1] : null;
-    if (isObject(last)) {
-        const actor = characterName(state, last.actorId);
-        const target = last.targetId ? ` → ${characterName(state, last.targetId)}` : '';
-        lines.push(
-            `Last action: ${actor} — ${last.action ?? 'unknown'}${target}, risk ${last.risk ?? 'unknown'}, tier ${last.tier ?? 'unknown'}, margin ${formatMargin(last.margin)}`,
-        );
-        if (typeof last.contract === 'string' && last.contract.length > 0) {
-            lines.push(`Outcome contract: ${last.contract}`);
+    if (combat) {
+        const fight = describeFight(state, { perspective: 'player' });
+        for (const line of fight.lines) {
+            lines.push(line);
+        }
+        const log = Array.isArray(combat.log) ? combat.log : [];
+        const last = log.length > 0 ? log[log.length - 1] : null;
+        if (isObject(last)) {
+            const attempt = typeof last.attempt === 'string' && last.attempt.trim() ? last.attempt.trim() : last.kind;
+            lines.push(`Last attempt: ${attempt ?? 'something'} — ${FIGHT_OUTCOME_WORDS[last.outcome] ?? 'unclear'}.`);
         }
     }
     lines.push('Describe only the resolved result. Do not decide outcomes, invent numbers, or add HP/damage.');

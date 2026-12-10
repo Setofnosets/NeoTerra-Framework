@@ -5,17 +5,18 @@
  * state and never sends a message: clicking a chip routes the chosen label
  * through SillyTavern's ordinary player input path.
  *
- * Exploration and tactical combat choices are independent settings. Combat
- * chips are restricted to actions the dice resolver understands, and both modes
- * use the resolver's risk vocabulary.
+ * Exploration and tactical combat choices are independent settings. There is
+ * no combat move list: a combat chip is a short attempt in the player's own
+ * words, built on what their character can actually do (their powers). The
+ * action check judges it when it is sent.
  */
 
 import { AgentAbortedError } from './client.js';
 import { applyContentGate, applyContentGateToPrompt, resolveContentLevel } from '../core/content-gate.js';
 import { renderPromptTemplate } from './prompts.js';
 import { isEndingScreenActive } from '../flows/ending.js';
-import { isSurprisedCombat, SURPRISED_COMBAT_ACTIONS } from '../flows/encounter.js';
-import { COMBAT_ACTIONS, COMBAT_RISK_TIERS } from '../combat/resolver.js';
+import { isSurprisedCombat } from '../flows/encounter.js';
+import { effectivePowers, playerRole } from '../core/attempt-contract.js';
 import { isPlayerCharacter } from '../state/selectors.js';
 
 export const CHOICES_SCHEMA_VERSION = 1;
@@ -29,19 +30,11 @@ export const MAX_CONNECTED_CHOICES = 8;
  * Routable chip kinds. `prose` (the default) sends the label as ordinary player
  * text; `travel` moves the player to `target` through the travel flow; `combat`
  * engages the current encounter. A chip without a routable payload always stays
- * `prose`, so a malformed model can never trigger an engine action.
+ * `prose`, so a malformed model can never trigger an engine action. A combat
+ * chip exists only in exploration (it starts a fight); inside a fight every
+ * chip is a prose attempt.
  */
 export const CHOICE_KINDS = Object.freeze(['prose', 'travel', 'combat']);
-
-/**
- * Only offensive combat actions can start a fight from a chip. Defend,
- * retreat, surrender, and talk-down stay prose: a stale row from a finished
- * fight must never re-open combat.
- */
-const ENGAGE_COMBAT_ACTIONS = Object.freeze(['strike', 'grapple', 'feint', 'skill']);
-
-/** The resolver owns the combat vocabulary; choices re-export it. */
-export { COMBAT_ACTIONS, COMBAT_RISK_TIERS } from '../combat/resolver.js';
 
 export const CHOICE_THEMES = Object.freeze([
     'auto',
@@ -81,10 +74,8 @@ export const CHOICES_SCHEMA = Object.freeze({
                 required: ['label'],
                 properties: {
                     label: { type: 'string', minLength: 1, maxLength: DEFAULT_MAX_LABEL_LENGTH },
-                    action: { type: 'string', maxLength: 40 },
                     intent: { type: 'string', maxLength: 40 },
                     tone: { type: 'string', maxLength: 40 },
-                    risk: { type: 'string', maxLength: 40 },
                     kind: { type: 'string', enum: [...CHOICE_KINDS] },
                     target: { type: 'string', maxLength: 120 },
                 },
@@ -439,12 +430,28 @@ export function buildChoicesPrompt({
 
     const surprised = combat && isSurprisedCombat(state);
     if (combat) {
+        const fight = isObject(state?.scene?.combat) ? state.scene.combat : {};
         lines.push('## Combat');
-        lines.push(`Active: yes`);
-        lines.push(`Participants: ${asArray(state?.scene?.combat?.participants).join(', ') || '(unknown)'}`);
-        lines.push('Combat choices must be concrete actions, not narration.');
+        lines.push('Active: yes');
+        lines.push(`Participants: ${asArray(fight.participants).join(', ') || '(unknown)'}`);
         if (surprised) {
-            lines.push('Surprised: this is the opening beat of an ambush. Only defensive/escape actions are allowed this round.');
+            lines.push('Ambush: they struck first, so the player starts on the back foot.');
+        }
+        for (const edge of asArray(fight.edges?.player)) {
+            lines.push(`The player holds an edge: ${edge.text}`);
+        }
+        for (const edge of asArray(fight.edges?.opponents)) {
+            lines.push(`The opposition holds an edge: ${edge.text}`);
+        }
+        lines.push('');
+        lines.push("## The player's powers");
+        const powers = effectivePowers(playerRole(state));
+        if (powers.length === 0) {
+            lines.push('(no particular powers: improvise with what is at hand)');
+        } else {
+            for (const power of powers.slice(0, 8)) {
+                lines.push(`- ${power.name}${power.description ? ` — ${String(power.description).slice(0, 120)}` : ''}`);
+            }
         }
         lines.push('');
     }
@@ -471,15 +478,10 @@ export function buildChoicesPrompt({
     lines.push('Every choice must be plausible in this scene and distinct from the others.');
     lines.push(`Content mix weights: ${contentMixLine(config.contentMix)}.`);
     if (combat) {
-        const allowedActions = surprised ? SURPRISED_COMBAT_ACTIONS : COMBAT_ACTIONS;
-        lines.push(`Allowed actions: ${allowedActions.join(', ')}.`);
-        lines.push(`Risk tiers: ${COMBAT_RISK_TIERS.join(', ')}.`);
-        if (surprised) {
-            lines.push('The ambush restricts this round: do not offer strike, grapple, feint, or skill.');
-        }
-        lines.push('Every choice requires an action from the allowed list and a risk tier.');
-        lines.push('Prefer actions the resolver can settle: strike, defend, grapple, feint, skill, retreat, surrender, talk down.');
-        lines.push('Combat choices are already inside the fight; the narrator resolves them from the label. Never omit the action.');
+        lines.push('Each choice is a short attempt in the player\'s own words: what they try, using one of their powers or a plain move.');
+        lines.push('Mix the kinds: set something up, press for the finish, or break away. Draw on the powers listed above.');
+        lines.push('Do not use fixed move names, risk labels, or numbers.');
+        lines.push('The choices are already inside the fight; the action check judges them when sent.');
     } else {
         lines.push(`Allowed intents: ${CHOICE_INTENTS.join(', ')}.`);
         lines.push('Exploration choices may include dialogue, investigation, travel, romance, or lewd content when the mix allows it.');
@@ -506,8 +508,8 @@ export function buildChoicesPrompt({
             count: String(resolvedCount),
             theme: resolvedTheme,
             maxLabelLength: String(labelLimit),
-            actions: COMBAT_ACTIONS.join(', '),
-            riskTiers: COMBAT_RISK_TIERS.join(', '),
+            actions: '',
+            riskTiers: '',
         })
         : sections;
     const prompt = override.length > 0
@@ -560,7 +562,6 @@ export function normalizeChoicesResult({
 } = {}) {
     const config = settingsForMode(settings, mode);
     const combat = mode === 'combat' || isCombatScene(state);
-    const surprised = combat && isSurprisedCombat(state);
     const travelLocations = connectedLocations({ state, connections });
     const allowedTravelIds = new Set(travelLocations.map((location) => location.id));
     const hostiles = choiceHostiles({ state });
@@ -608,21 +609,6 @@ export function normalizeChoicesResult({
             continue;
         }
 
-        const action = typeof raw.action === 'string'
-            ? raw.action.trim().toLowerCase()
-            : '';
-        if (combat) {
-            const allowedActions = surprised ? SURPRISED_COMBAT_ACTIONS : COMBAT_ACTIONS;
-            if (!allowedActions.includes(action)) {
-                rejected.push({ reason: `unknown-combat-action:${action || 'none'}`, label });
-                continue;
-            }
-        }
-        const risk = typeof raw.risk === 'string' ? raw.risk.trim().toLowerCase() : '';
-        if (combat && risk.length > 0 && !COMBAT_RISK_TIERS.includes(risk)) {
-            rejected.push({ reason: `unknown-risk-tier:${risk}`, label });
-            continue;
-        }
         const intent = typeof raw.intent === 'string' && CHOICE_INTENTS.includes(raw.intent)
             ? raw.intent
             : (combat ? 'action' : 'other');
@@ -636,17 +622,7 @@ export function normalizeChoicesResult({
         let kind = 'prose';
         let target = null;
         let targetName = null;
-        if (combat) {
-            // An offensive action can start/continue a fight; defensive ones
-            // are prose so a surviving row cannot re-engage after combat ends.
-            if (ENGAGE_COMBAT_ACTIONS.includes(action)) {
-                kind = 'combat';
-                target = 'engage';
-                targetName = hostiles.length > 0
-                    ? hostiles.map((hostile) => hostile.name).join(', ')
-                    : null;
-            }
-        } else {
+        if (!combat) {
             const rawKind = typeof raw.kind === 'string' ? raw.kind.trim().toLowerCase() : 'prose';
             const rawTarget = typeof raw.target === 'string' ? raw.target.trim() : '';
             if (rawKind === 'travel') {
@@ -678,10 +654,8 @@ export function normalizeChoicesResult({
             kind,
             ...(target ? { target } : {}),
             ...(targetName ? { targetName } : {}),
-            ...(combat ? { action } : {}),
             intent,
             ...(tone ? { tone } : {}),
-            ...(combat ? { risk: COMBAT_RISK_TIERS.includes(risk) ? risk : 'moderate' } : {}),
         });
     }
 

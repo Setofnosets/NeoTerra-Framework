@@ -7,7 +7,8 @@
  * deterministic "previously on" paragraph; the fallback always produces text.
  *
  * A second view lists leads (`flags.leads`): open first, then resolved, then
- * the ones that went cold.
+ * the ones that went cold. Below the leads, "Known weaknesses" lists what the
+ * player has learned about each character (`flags.intel`).
  *
  * Entry extraction is pure so dedupe and filtering can be tested in Node.
  */
@@ -15,6 +16,7 @@
 import { createLogger } from '../core/logger.js';
 import { buildPreviouslyOn as buildDeterministicRecap } from './session-home.js';
 import { readOpenLeads } from '../agents/tracker-ops.js';
+import { discoveredWeaknesses } from '../core/attempt-contract.js';
 
 const logger = createLogger('journal');
 
@@ -273,6 +275,30 @@ export function buildJournalLeads(state) {
     ].map(toView);
 }
 
+/**
+ * Known weaknesses per character, newest discovery first (characters in the
+ * order they were first learned about, latest on top).
+ */
+export function buildJournalIntel(state) {
+    const byCharacter = state?.flags?.intel?.weaknesses;
+    if (!isObject(byCharacter)) {
+        return [];
+    }
+    return Object.keys(byCharacter)
+        .reverse()
+        .map((characterId) => {
+            const found = discoveredWeaknesses(state, characterId);
+            return {
+                characterId,
+                name: state?.characters?.[characterId]?.displayName ?? characterId,
+                weaknesses: found
+                    .map((weakness) => ({ id: weakness.id, name: weakness.name, description: weakness.description }))
+                    .reverse(),
+            };
+        })
+        .filter((entry) => entry.weaknesses.length > 0);
+}
+
 /** Filter by type, act, location, or a case-insensitive text query. */
 export function filterJournalEntries(entries, {
     type = 'all',
@@ -365,6 +391,17 @@ export function renderJournalLeadsMarkup(leads = []) {
     return `<ol class="neoterra-journal-list neoterra-journal-leads">${leads.map(renderLead).join('')}</ol>`;
 }
 
+export function renderJournalIntelMarkup(intel = []) {
+    if (asArray(intel).length === 0) {
+        return '<p class="neoterra-empty">Nothing yet. What you learn about people shows up here.</p>';
+    }
+    return `<ul class="neoterra-journal-list neoterra-journal-intel">${intel.map((entry) => `
+        <li class="neoterra-journal-entry" data-journal-intel="${escapeJournalHtml(entry.characterId)}">
+            <p class="neoterra-journal-lead-title">${escapeJournalHtml(entry.name)}</p>
+            ${entry.weaknesses.map((weakness) => `<p class="neoterra-journal-text"><strong>${escapeJournalHtml(weakness.name)}</strong>${weakness.description ? `: ${escapeJournalHtml(weakness.description)}` : ''}</p>`).join('')}
+        </li>`).join('')}</ul>`;
+}
+
 function renderViewToggle(view, leads) {
     const openCount = asArray(leads).filter((lead) => lead.status === 'open').length;
     const labels = { timeline: 'Timeline', leads: openCount > 0 ? `Leads (${openCount} open)` : 'Leads' };
@@ -386,6 +423,7 @@ export function renderJournalMarkup({
     locationId = '',
     view = 'timeline',
     leads = [],
+    intel = [],
 } = {}) {
     const types = ['all', ...Object.keys(TYPE_LABELS)];
     const activeView = normalizeJournalView(view);
@@ -403,6 +441,8 @@ export function renderJournalMarkup({
     <section class="neoterra-journal" data-neoterra-journal data-journal-view="leads">
         ${head}
         ${renderJournalLeadsMarkup(leads)}
+        <h4 class="neoterra-journal-subhead">Known weaknesses</h4>
+        ${renderJournalIntelMarkup(intel)}
     </section>`;
     }
     return `
@@ -496,6 +536,7 @@ export function mountJournal({
             locationId,
             view,
             leads: buildJournalLeads(state),
+            intel: buildJournalIntel(state),
         };
     };
 

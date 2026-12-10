@@ -9,7 +9,44 @@
  * Pure module: no DOM, no SillyTavern globals, no agent calls.
  */
 
-import { rollD20 } from '../combat/resolver.js';
+/* ------------------------------------------------------------------ */
+/* Seeded dice                                                         */
+/* ------------------------------------------------------------------ */
+
+/** mulberry32: small, fast, deterministic, browser-safe. */
+function createSeededRng(seed) {
+    let state = Number.isFinite(Number(seed)) ? Math.floor(Number(seed)) : 0;
+    state = state >>> 0;
+    return function rng() {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/** FNV-1a-style stable hash. Never returns a negative or fractional value. */
+function stableHash(input) {
+    let hash = 0x811c9dc5;
+    const text = String(input);
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return hash >>> 0;
+}
+
+/**
+ * One d20 from a stable hash of every input, so a reload of the same arrival
+ * reproduces the same perception roll. Only the arrival notice uses it; the
+ * action check rolls a d100 from the caller's random source.
+ */
+function rollD20({ seed = 0, round = 0, actorId = null, targetId = null, action = null, sequence = 0 } = {}) {
+    const hash = stableHash([seed, round, actorId ?? '', targetId ?? '', action ?? '', sequence ?? 0].join('|'));
+    const rng = createSeededRng(hash);
+    return Math.min(20, Math.max(1, Math.floor(rng() * 20) + 1));
+}
 
 /** The side that opposes a player side. Neutrals oppose nobody. */
 export const OPPOSITE_SIDE = Object.freeze({
@@ -154,18 +191,7 @@ export function describeEncounter(state, encounter) {
 /* Notice and ambush (deterministic perception check)                  */
 /* ------------------------------------------------------------------ */
 
-/**
- * Ambush's entire mechanical penalty: the first combat round only offers
- * defensive/escape actions. The engine resolves no hostile action on its own.
- */
-export const SURPRISED_COMBAT_ACTIONS = Object.freeze([
-    'defend',
-    'retreat',
-    'talk-down',
-    'surrender',
-]);
-
-/** True on the opening round of an ambush (`scene.combat.opening`). */
+/** True while an ambush is still on its opening beat (`scene.combat.opening`). */
 export function isSurprisedCombat(state) {
     const combat = state?.scene?.combat;
     return isObject(combat)
