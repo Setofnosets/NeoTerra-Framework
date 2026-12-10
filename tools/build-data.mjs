@@ -11,6 +11,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parseAliases, parseCardProfile } from '../src/data/card-profile.js';
+import { resolvePowers } from '../src/data/powers.js';
 import { requirePngCard } from './png-card.mjs';
 import {
     FORM_KINDS,
@@ -27,6 +28,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY_PATH = join(ROOT, 'data', 'characters', 'index.json');
 const PROFILES_PATH = join(ROOT, 'data', 'characters', 'profiles.json');
 const OVERRIDES_PATH = join(ROOT, 'data', 'characters', 'overrides.json');
+const POWERS_PATH = join(ROOT, 'data', 'characters', 'powers.json');
 const FORM_GROUPS_PATH = join(ROOT, 'data', 'form-groups.json');
 const FORM_RULES_PATH = join(ROOT, 'data', 'form-rules.json');
 const SEASON_DIR_PATH = join(ROOT, 'data', 'seasons');
@@ -537,7 +539,7 @@ export function buildRegistry({ cards, overrides, formGroups, seasonIds = SEASON
  *   registry: { entries: Array<{ id: string, file: string, cardPath: string }> },
  * }} input
  */
-export function buildProfiles({ cards, registry }) {
+export function buildProfiles({ cards, registry, powerOverrides = null }) {
     if (!Array.isArray(cards)) {
         throw new Error('buildProfiles: cards must be an array');
     }
@@ -549,6 +551,15 @@ export function buildProfiles({ cards, registry }) {
     const profiles = {};
     const errors = [];
     let missingAppearance = 0;
+    const overridePowers = powerOverrides?.powers && typeof powerOverrides.powers === 'object'
+        ? powerOverrides.powers
+        : {};
+    const knownIds = new Set(registry.entries.map((entry) => entry.id));
+    for (const id of Object.keys(overridePowers)) {
+        if (!knownIds.has(id)) {
+            errors.push(`powers.json: no registry entry "${id}"`);
+        }
+    }
 
     for (const entry of registry.entries) {
         const card = cardsByFile.get(normalizeKey(entry.file));
@@ -577,6 +588,12 @@ export function buildProfiles({ cards, registry }) {
         if (profile.missing.includes('appearance')) {
             missingAppearance += 1;
         }
+        const powers = resolvePowers(profile, overridePowers[entry.id]);
+        for (const error of powers.errors) {
+            errors.push(`powers.json "${entry.id}": ${error}`);
+        }
+        profile.powers = powers.powers;
+        profile.powersSource = powers.source;
         profiles[entry.id] = profile;
     }
 
@@ -861,7 +878,8 @@ function buildAndValidate() {
         errors.push(...formatValidationErrors('index.json', registryValidation));
     }
 
-    const { artifact: profiles, errors: profileErrors } = buildProfiles({ cards, registry });
+    const powerOverrides = readJson(POWERS_PATH);
+    const { artifact: profiles, errors: profileErrors } = buildProfiles({ cards, registry, powerOverrides });
     errors.push(...profileErrors);
     if (profileErrors.length > 0) {
         return { errors };
@@ -920,7 +938,10 @@ export function compareGeneratedFile(path, serialized, label, errors) {
         errors.push(`${relative(ROOT, path)}: cannot read generated file (${error.message})`);
         return;
     }
-    if (existing !== serialized) {
+    // A Windows checkout (core.autocrlf) stores CRLF; content, not line
+    // endings, decides whether the generated file is current.
+    const lf = (text) => text.replace(/\r\n/g, '\n');
+    if (lf(existing) !== lf(serialized)) {
         errors.push(`${relative(ROOT, path)}: ${label} out of date; run node tools/build-data.mjs`);
     }
 }

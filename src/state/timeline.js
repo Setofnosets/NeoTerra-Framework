@@ -19,6 +19,11 @@
  *   does not match the message's active swipe is ignored (SillyTavern copies
  *   `extra` between swipes).
  *
+ * - `message.extra.neoterra.snapshot = { v, swipe, index, state }`: the full
+ *   world after that message, written every SNAPSHOT_INTERVAL messages so a
+ *   rebuild replays at most that many deltas. It is valid only for the same
+ *   swipe at the same index; rewriting the message's delta drops it.
+ *
  * Patch ops (compact arrays, paths are key arrays):
  * - `['s', path, value]`        set
  * - `['d', path]`               delete
@@ -28,6 +33,9 @@
 
 export const TIMELINE_VERSION = 1;
 export const DELTA_VERSION = 1;
+export const SNAPSHOT_VERSION = 1;
+/** A full world snapshot at most this many messages apart. */
+export const SNAPSHOT_INTERVAL = 50;
 const METADATA_KEY = 'neoterra';
 
 function isObject(value) {
@@ -261,6 +269,10 @@ export function writeMessageDelta(message, ops, { turn = undefined } = {}) {
         }
         : null;
     writeInto(message, delta);
+    // The world after this message changed: its snapshot no longer holds.
+    if (isObject(message.extra?.[METADATA_KEY]?.snapshot)) {
+        delete message.extra[METADATA_KEY].snapshot;
+    }
     if (hasSwipeInfo(message)) {
         writeInto(message.swipe_info[swipe], delta ? clone(delta) : null);
     }
@@ -298,18 +310,75 @@ export function writeTimeline(metadata, { base, baseIndex }) {
     return timeline;
 }
 
+/* ------------------------------------------------------------------ */
+/* Snapshots                                                            */
+/* ------------------------------------------------------------------ */
+
+/** The world after message `index`, when a valid snapshot is stored on it. */
+export function readMessageSnapshot(message, index) {
+    const snapshot = message?.extra?.[METADATA_KEY]?.snapshot;
+    if (!isObject(snapshot) || !isObject(snapshot.state)
+        || snapshot.index !== index || (snapshot.swipe ?? 0) !== activeSwipeOf(message)) {
+        return null;
+    }
+    return snapshot.state;
+}
+
+/** Store (or, with `null`, clear) the world after message `index` on it. */
+export function writeMessageSnapshot(message, state, index) {
+    if (!isObject(message)) {
+        return null;
+    }
+    message.extra = isObject(message.extra) ? message.extra : {};
+    message.extra[METADATA_KEY] = isObject(message.extra[METADATA_KEY]) ? message.extra[METADATA_KEY] : {};
+    if (!isObject(state)) {
+        delete message.extra[METADATA_KEY].snapshot;
+        return null;
+    }
+    const snapshot = { v: SNAPSHOT_VERSION, swipe: activeSwipeOf(message), index, state: clone(state) };
+    message.extra[METADATA_KEY].snapshot = snapshot;
+    return snapshot;
+}
+
+/**
+ * The index the rebuild of message `upTo` starts after: the nearest message at
+ * or before it with a valid snapshot, else `baseIndex - 1` (the base).
+ */
+export function nearestSnapshotIndex(timeline, chat, upTo) {
+    const messages = Array.isArray(chat) ? chat : [];
+    const floor = Math.max(0, timeline?.baseIndex ?? 0);
+    for (let index = Math.min(upTo, messages.length - 1); index >= floor; index -= 1) {
+        if (readMessageSnapshot(messages[index], index)) {
+            return index;
+        }
+    }
+    return floor - 1;
+}
+
+/** True when message `index` is due a snapshot (far enough from the last). */
+export function needsSnapshot(timeline, chat, index, interval = SNAPSHOT_INTERVAL) {
+    if (!timeline || !Number.isInteger(index) || index < Math.max(0, timeline.baseIndex)) {
+        return false;
+    }
+    return index - nearestSnapshotIndex(timeline, chat, index) >= interval;
+}
+
 /**
  * Rebuild the state after message `upTo` (inclusive; `-1` = before any
- * message). Messages before `timeline.baseIndex` carry no world changes.
+ * message). Messages before `timeline.baseIndex` carry no world changes. The
+ * rebuild starts from the nearest snapshot.
  */
 export function rebuildState(timeline, chat, upTo = (Array.isArray(chat) ? chat.length - 1 : -1)) {
     if (!timeline) {
         return null;
     }
-    let state = clone(timeline.base);
     const messages = Array.isArray(chat) ? chat : [];
     const last = Math.min(upTo, messages.length - 1);
-    for (let index = Math.max(0, timeline.baseIndex); index <= last; index += 1) {
+    const from = nearestSnapshotIndex(timeline, messages, last);
+    let state = from >= Math.max(0, timeline.baseIndex)
+        ? clone(readMessageSnapshot(messages[from], from))
+        : clone(timeline.base);
+    for (let index = Math.max(0, timeline.baseIndex, from + 1); index <= last; index += 1) {
         const delta = readMessageDelta(messages[index]);
         if (delta && delta.ops.length > 0) {
             state = applyOps(state, delta.ops);

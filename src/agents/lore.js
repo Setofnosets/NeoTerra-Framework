@@ -21,6 +21,7 @@ import {
 } from '../context/worldbook.js';
 import { applyEventBatch } from '../flows/initiative.js';
 import { selectPresentRelationships } from '../state/selectors.js';
+import { isAgentEnabled } from './availability.js';
 
 /** Relationship kinds the Lore Agent may record. */
 export const RELATIONSHIP_TYPES = Object.freeze([
@@ -690,7 +691,7 @@ export function createLoreAgent({ runner = null, getSettings = null, log = null 
             return {
                 ...emptyResult(),
                 prompt: prepared.prompt,
-                enabled: prepared.settings?.agents?.lore?.enabled !== false,
+                enabled: isAgentEnabled(prepared.settings, 'lore'),
                 calls: 0,
             };
         }
@@ -713,7 +714,7 @@ export function createLoreAgent({ runner = null, getSettings = null, log = null 
 
     async function run(request = {}) {
         const prepared = prepare(request);
-        if (prepared.settings?.agents?.lore?.enabled === false) {
+        if (!isAgentEnabled(prepared.settings, 'lore')) {
             return {
                 enabled: false,
                 calls: 0,
@@ -894,7 +895,7 @@ export async function runLorePass({
     if (!store || typeof store.get !== 'function' || !agent || typeof agent.run !== 'function') {
         return base;
     }
-    if (settings?.agents?.lore?.enabled === false) {
+    if (!isAgentEnabled(settings, 'lore')) {
         return { ...base, source: 'disabled' };
     }
 

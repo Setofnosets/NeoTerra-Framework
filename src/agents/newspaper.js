@@ -20,6 +20,7 @@ import {
     buildDeterministicEdition,
     deriveNewspaperStyle,
 } from '../data/newsroom.js';
+import { isAgentEnabled } from './availability.js';
 
 export const NEWSPAPER_SCHEMA = Object.freeze({
     type: 'object',
@@ -199,7 +200,7 @@ export function createNewspaperAgent({ runner = null, getSettings = null, log = 
             events: request.events,
         });
         const fallback = buildNewspaperFallback({ ...request, settings });
-        if (settings?.agents?.newspaper?.enabled === false
+        if (!isAgentEnabled(settings, 'newspaper')
             || typeof runner?.runAgent !== 'function') {
             return {
                 ok: false,

@@ -1028,3 +1028,54 @@ test('story time: an explicit hint wins over the tracker, and no tracker uses th
     });
     assert.equal(store.get().meta.storyTurn, before.meta.storyTurn + 1);
 });
+
+test('with defer, agent passes leave the critical path and run later with a signal', async () => {
+    const store = makeStore('s1');
+    const calls = [];
+    const initiative = {
+        afterTurn: async ({ signal }) => { calls.push(['storyline', signal instanceof AbortSignal]); return { ran: true }; },
+        runLore: async () => { calls.push(['lore']); return { ran: false, reason: 'not-due' }; },
+        runAudit: async () => { calls.push(['auditor']); return { ran: false, reason: 'not-due', findings: [] }; },
+    };
+    const scene = {
+        refreshCast: async ({ runDirector }) => { calls.push(['cast', runDirector]); return { applied: [] }; },
+    };
+    let job = null;
+    const result = await runTurnPipeline({
+        store,
+        initiative,
+        scene,
+        getSettings: () => ({ castDirector: { cadence: 1 } }),
+        message: 'A blow lands.',
+        defer: (deferred) => { job = deferred; },
+        log: () => {},
+    });
+    assert.equal(result.deferred, true);
+    assert.equal(result.storyline.reason, 'deferred');
+    assert.deepEqual(calls, [['cast', false]], 'only the deterministic cast refresh ran inline');
+    assert.equal(typeof job, 'function');
+
+    const controller = new AbortController();
+    const report = await job({ signal: controller.signal, onStage: () => {} });
+    assert.deepEqual(calls.slice(1, 4).map((entry) => entry[0]), ['storyline', 'lore', 'auditor']);
+    assert.equal(calls[1][1], true, 'the job passes its abort signal to the agents');
+    assert.equal(report.storyline.ran, true);
+    assert.ok(Array.isArray(report.errors));
+    // The cast pass in the job is the Director pass only, and only when due.
+    const castCalls = calls.filter((entry) => entry[0] === 'cast');
+    assert.ok(castCalls.length === 1 || castCalls[1][1] === true);
+});
+
+test('without defer, the pipeline still runs every stage inline', async () => {
+    const store = makeStore('s1');
+    let ran = false;
+    const result = await runTurnPipeline({
+        store,
+        initiative: { afterTurn: async () => { ran = true; return { ran: true }; } },
+        getSettings: () => ({}),
+        log: () => {},
+    });
+    assert.equal(ran, true);
+    assert.equal(result.deferred, false);
+    assert.equal(result.storyline.ran, true);
+});

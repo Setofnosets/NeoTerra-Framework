@@ -11,6 +11,7 @@
 
 import { splitListText } from '../data/card-profile.js';
 import { abilitySummaryLines } from '../data/card-facets.js';
+import { powerLines } from '../data/powers.js';
 
 /** Fields an overlay may replace on the live CharacterState. */
 export const FORM_PROFILE_FIELDS = Object.freeze([
@@ -42,6 +43,9 @@ function cardTraits(profile) {
 }
 
 function cardAbilities(profile) {
+    if (Array.isArray(profile.powers) && profile.powers.length > 0) {
+        return powerLines(profile.powers);
+    }
     if (Array.isArray(profile.abilitySummary) && profile.abilitySummary.length > 0) {
         return abilitySummaryLines(profile.abilitySummary);
     }
@@ -65,6 +69,7 @@ export function buildFormProfileOverlay(profile, { source = 'card', formId = nul
         appearance: typeof profile.appearance === 'string' ? profile.appearance : '',
         outfit: typeof profile.attire === 'string' ? profile.attire : '',
         abilities: cardAbilities(profile),
+        powers: Array.isArray(profile.powers) ? profile.powers.map((power) => ({ ...power })) : [],
         skills: Array.isArray(profile.skills) ? profile.skills.slice() : [],
         traits: cardTraits(profile),
         likes: Array.isArray(profile.likes) ? profile.likes.slice() : [],

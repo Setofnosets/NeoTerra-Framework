@@ -193,23 +193,26 @@ export function createGenerationInterceptor(options = {}) {
                 return;
             }
             const registry = await getRegistry(ctx);
+            const season = getSeason(ctx);
             const result = render(state, {
                 settings,
-                season: getSeason(ctx),
+                season,
                 registry,
+                // The narrator reads world numbers as words.
+                descriptive: true,
             });
             const depth = settings?.context?.depth ?? DEFAULT_CONTEXT_DEPTH;
             // Legacy chats still hold templated "Neo Terra" frames; the model
             // copies their headers, so they never reach the prompt.
             stripLegacySceneFrames(chat);
             const contextText = typeof result?.text === 'string' && result.text.trim().length > 0
-                ? `${result.text}\n\n${NARRATION_RULES}`
+                ? `${result.text}\n\n${buildNarrationRules({ pov: season?.narrationPov })}`
                 : '';
             injectContextPrompt(chat, contextText, {
                 depth,
                 generation: type,
             });
-            injectDirectives(chat, collectPendingDirectives(ctx?.chat ?? chat), { generation: type });
+            injectDirectives(chat, collectPendingDirectives(directiveSource(ctx?.chat, chat, type)), { generation: type });
         } catch (error) {
             // Never abort a generation because context rendering failed.
             log.warn('Context injection failed; generation continues', error);
@@ -218,13 +221,50 @@ export function createGenerationInterceptor(options = {}) {
     };
 }
 
+/**
+ * The messages whose trailing action lines are still pending. On a swipe or
+ * regenerate the live chat still ends with the reply being replaced; its
+ * action's directives belong to the new swipe too.
+ */
+export function directiveSource(live, chat, type) {
+    const source = Array.isArray(live) ? live : chat;
+    if (!Array.isArray(source)) {
+        return [];
+    }
+    if ((type === 'swipe' || type === 'regenerate') && source.length > 0) {
+        let end = source.length;
+        while (end > 0 && source[end - 1]?.is_user !== true
+            && (source[end - 1]?.extra?.neoterra?.context === true || source[end - 1]?.is_system === true)) {
+            end -= 1;
+        }
+        if (end > 0 && source[end - 1]?.is_user !== true) {
+            return source.slice(0, end - 1);
+        }
+    }
+    return source;
+}
+
 /** Standing output rules: the chat is narration only. */
-export const NARRATION_RULES = [
-    '[NEOTERRA_RULES]',
-    'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
-    'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
-    'The framework shows game information in its own interface; you turn the facts above into prose.',
-].join('\n');
+const POV_RULES = Object.freeze({
+    second: 'Narrate the player character in the second person ("you") in every reply; never switch them to the third person.',
+    third: 'Narrate the player character in the third person by name in every reply; never switch them to "you".',
+});
+
+/**
+ * The narrator's standing rules. A season may set `narrationPov: 'third'`;
+ * the default keeps the player in the second person.
+ */
+export function buildNarrationRules({ pov = 'second' } = {}) {
+    return [
+        '[NEOTERRA_RULES]',
+        'Write in-world narration and dialogue only. Never print headers, labels, status lines, lists,',
+        'bracketed action lines, stat values, or summaries such as "Location changed:" or "Present:".',
+        'The framework shows game information in its own interface; you turn the facts above into prose.',
+        POV_RULES[pov] ?? POV_RULES.second,
+    ].join('\n');
+}
+
+export const NARRATION_RULES = buildNarrationRules();
 
 /** Remove templated scene frames (pre-1.4 chats) from the prompt copy. */
 export function stripLegacySceneFrames(chat) {

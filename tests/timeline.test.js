@@ -9,10 +9,14 @@ import { createWorldStateStore } from '../src/state/store.js';
 import {
     applyOps,
     diffState,
+    SNAPSHOT_INTERVAL,
+    nearestSnapshotIndex,
     readMessageDelta,
+    readMessageSnapshot,
     readTimeline,
     rebuildState,
     writeMessageDelta,
+    writeMessageSnapshot,
     writeTimeline,
 } from '../src/state/timeline.js';
 import { createTimelineController } from '../src/state/timeline-controller.js';
@@ -209,4 +213,141 @@ test('a legacy chat with a world but no timeline gets a base at its last message
     context.chat[0].swipe_id = 1;
     controller.rollback('swipe');
     assert.notEqual(store.get().meta.timeOfDay, 'night');
+});
+
+test('an anchored background change lands on the reply it analysed, not the newer message', () => {
+    const { context, store, controller } = harness();
+    store.setInitial(makeState());
+    context.chat.push(narratorMessage('one'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'night' });
+    controller.markTurnProcessed(0);
+
+    const anchor = controller.anchorTo(0);
+    // The player answers while the background passes still run.
+    context.chat.push({ mes: 'I wait.', is_user: true, extra: {}, send_date: 'u1' });
+    store.dispatch({ type: 'SET_CLOCK_HOLD', active: true, reason: 'manual' });
+    anchor.release();
+    assert.equal(readMessageDelta(context.chat[1]), null, 'the player line has no delta');
+    assert.ok(readMessageDelta(context.chat[0]).ops.some((op) => op[1].includes('hold')));
+    assert.equal(controller.wasTurnProcessed(0), true, 'the turn flag survives the merge');
+
+    // The next reply's delta starts from a world that already has the hold.
+    context.chat.push(narratorMessage('two'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'morning' });
+    assert.ok(!readMessageDelta(context.chat[2]).ops.some((op) => op[1].includes('hold')));
+
+    // Deleting the newer messages keeps the background result.
+    context.chat.length = 1;
+    controller.rollback('delete');
+    assert.equal(store.get().flags.clock.hold.active, true);
+    assert.equal(store.get().meta.timeOfDay, 'night');
+});
+
+test('a background change for a reply that was swiped away is dropped', async () => {
+    const { context, store, controller } = harness();
+    store.setInitial(makeState());
+    context.chat.push(narratorMessage('one'));
+    store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1, timeOfDay: 'night' });
+    const anchor = controller.anchorTo(0);
+
+    const message = context.chat[0];
+    message.swipes.push('two');
+    message.swipe_info.push({ send_date: 'd-two', extra: structuredClone(message.extra) });
+    message.swipe_id = 1;
+    controller.rollback('swipe');
+    assert.equal(anchor.stale(), true);
+
+    // A late result from the old swipe's passes.
+    store.dispatch({ type: 'SET_CLOCK_HOLD', active: true, reason: 'manual' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    anchor.release();
+    assert.notEqual(store.get().flags?.clock?.hold?.active, true, 'the stale change was rebuilt away');
+    assert.equal(readMessageDelta(context.chat[0]), null);
+});
+
+
+/* -------------------------------- snapshots ------------------------ */
+
+/** Play `count` exchanges, each reply moving the clock one turn. */
+function play(context, store, count) {
+    for (let index = 0; index < count; index += 1) {
+        context.chat.push({ mes: `go ${index}`, is_user: true, extra: {}, send_date: `u${context.chat.length}` });
+        context.chat.push(narratorMessage(`r${context.chat.length}`));
+        store.dispatch({ type: 'TICK_TIME', turns: 1, storyTurns: 1 });
+    }
+}
+
+test('a long chat stores a world snapshot every SNAPSHOT_INTERVAL messages', () => {
+    const { context, store } = harness();
+    store.setInitial(makeState());
+    play(context, store, 60);
+    const snapshots = context.chat
+        .map((message, index) => (readMessageSnapshot(message, index) ? index : null))
+        .filter((index) => index !== null);
+    assert.ok(snapshots.length >= 2, `snapshots at ${snapshots}`);
+    const timeline = readTimeline(context.chatMetadata);
+    let previous = timeline.baseIndex - 1;
+    for (const index of snapshots) {
+        assert.ok(index - previous >= SNAPSHOT_INTERVAL && index - previous <= SNAPSHOT_INTERVAL + 2, `gap ${previous}→${index}`);
+        previous = index;
+    }
+    assert.ok(context.chat.length - 1 - nearestSnapshotIndex(timeline, context.chat, context.chat.length - 1) <= SNAPSHOT_INTERVAL + 2);
+    // A rebuild from the snapshot matches the live world.
+    assert.deepEqual(rebuildState(timeline, context.chat), store.get());
+    // And from the base alone (snapshots removed) too.
+    const bare = context.chat.map((message) => {
+        const copy = structuredClone(message);
+        delete copy.extra?.neoterra?.snapshot;
+        return copy;
+    });
+    assert.deepEqual(rebuildState(timeline, bare), store.get());
+});
+
+test('the rebuild starts at the snapshot: earlier deltas are not replayed', () => {
+    const base = makeState();
+    const chat = [narratorMessage('a'), narratorMessage('b'), narratorMessage('c')];
+    const timeline = { baseIndex: 0, base };
+    writeMessageDelta(chat[0], [['s', ['meta', 'timeOfDay'], 'garbage-never-replayed']]);
+    const atB = { ...base, meta: { ...base.meta, timeOfDay: 'night' } };
+    writeMessageSnapshot(chat[1], atB, 1);
+    writeMessageDelta(chat[2], diffState(atB, { ...atB, meta: { ...atB.meta, inGameDate: '2037-03-02' } }));
+    const rebuilt = rebuildState(timeline, chat);
+    assert.equal(rebuilt.meta.timeOfDay, 'night');
+    assert.equal(rebuilt.meta.inGameDate, '2037-03-02');
+});
+
+test('a snapshot is dropped when its message moves, swipes, or its delta changes', () => {
+    const state = makeState();
+    const message = narratorMessage('x');
+    writeMessageSnapshot(message, state, 5);
+    assert.ok(readMessageSnapshot(message, 5));
+    assert.equal(readMessageSnapshot(message, 4), null, 'an earlier message was deleted');
+    message.swipe_id = 1;
+    assert.equal(readMessageSnapshot(message, 5), null, 'another swipe');
+    message.swipe_id = 0;
+    writeMessageDelta(message, []);
+    assert.equal(readMessageSnapshot(message, 5), null, 'the delta was rewritten');
+});
+
+test('deleting back past a snapshot rebuilds correctly; an anchored change clears later snapshots', () => {
+    const { context, store, controller } = harness();
+    store.setInitial(makeState());
+    play(context, store, 30);
+    const turnAt60 = store.get().meta.turn;
+    const snapshotIndex = context.chat.findIndex((message, index) => readMessageSnapshot(message, index));
+    assert.ok(snapshotIndex > 0);
+    context.chat.length = 21;
+    controller.rollback('delete');
+    assert.equal(store.get().meta.turn, turnAt60 - 20);
+
+    play(context, store, 30);
+    const later = context.chat.findIndex((message, index) => readMessageSnapshot(message, index));
+    assert.ok(later > 0);
+    const handle = controller.anchorTo(later - 1);
+    store.dispatch({ type: 'SET_SCENE_FRAMING', framing: 'Found by a background pass.' });
+    handle.release();
+    assert.equal(readMessageSnapshot(context.chat[later], later), null);
+    const rebuilt = rebuildState(readTimeline(context.chatMetadata), context.chat);
+    assert.equal(rebuilt.scene.framing, 'Found by a background pass.');
+    assert.deepEqual(rebuilt, store.get());
 });

@@ -12,6 +12,7 @@
 import { AgentAbortedError } from './client.js';
 import { applyContentGateToPrompt } from '../core/content-gate.js';
 import { createLogger } from '../core/logger.js';
+import { isAgentEnabled } from './availability.js';
 
 const logger = createLogger('scene-describer');
 
@@ -218,7 +219,7 @@ export function createSceneDescriber({ runner = null, getSettings = null, log = 
         try {
             const settings = settingsFor(request);
             const agentSettings = settings?.agents?.sceneDescriber ?? {};
-            if (agentSettings.enabled === false) {
+            if (agentSettings.enabled === false || !isAgentEnabled(settings, 'sceneDescriber')) {
                 return { ok: false, skipped: true, error: 'Scene description is disabled', description: null, sensory: [] };
             }
             if (typeof runner?.runAgent !== 'function') {

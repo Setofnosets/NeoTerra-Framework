@@ -697,7 +697,33 @@ export function buildAgentConfigMarkup() {
             <p class="neoterra-hint" data-neoterra-test-status="${id}" role="status"></p>
         </section>`;
     }).join('');
-    return `<datalist id="neoterra-model-options" data-neoterra-model-options></datalist>${rows}`;
+    const sharedPath = 'agentDefaults.connectionProfileId';
+    const shared = `<section class="neoterra-agent-row" data-neoterra-agent-defaults>
+            <header class="neoterra-agent-head">
+                <span><strong>Agent connection (shared)</strong></span>
+            </header>
+            <p class="neoterra-hint">Agents read the story and return JSON; a fast, non-thinking model is best.
+                Each agent uses its own profile, else this one, else the main connection.</p>
+            <div class="neoterra-settings-grid">
+                <label class="neoterra-field">
+                    <span>Default agent profile</span>
+                    <select data-neoterra-profile-select="${sharedPath}">
+                        <option value="">Main connection</option>
+                        <option value="__custom__">Custom id…</option>
+                    </select>
+                </label>
+                <label class="neoterra-field" data-neoterra-profile-custom="${sharedPath}" hidden>
+                    <span>Custom profile id</span>
+                    <input type="text" data-neoterra-path="${sharedPath}">
+                </label>
+                <p class="neoterra-hint" data-neoterra-profile-hint="${sharedPath}" hidden></p>
+                <label class="neoterra-check">
+                    <input type="checkbox" data-neoterra-path="agentDefaults.optionalNeedProfile">
+                    <span>Keep lore, auditor, newspaper, and scene descriptions off until a profile is set</span>
+                </label>
+            </div>
+        </section>`;
+    return `<datalist id="neoterra-model-options" data-neoterra-model-options></datalist>${shared}${rows}`;
 }
 
 let agentPickerState = { available: false, profiles: [], currentModel: '' };

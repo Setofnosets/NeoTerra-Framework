@@ -7,18 +7,27 @@
  *   plus the deltas on the active timeline, then install it in the store
  *   without recording a new delta.
  *
+ * - Background work (agent passes that analysed one reply) runs under an
+ *   anchor: its changes are added to that reply's delta even when newer
+ *   messages exist, and are dropped when that reply was swiped, deleted, or
+ *   edited in the meantime.
+ *
  * The controller never decides what happens in the story; it only records and
  * replays. It needs a `getContext` that returns SillyTavern's live context.
  */
 
 import {
     activeSwipeOf,
+    applyOps,
     diffState,
+    needsSnapshot,
     readMessageDelta,
+    readMessageSnapshot,
     readTimeline,
     rebuildState,
     wasTurnProcessed,
     writeMessageDelta,
+    writeMessageSnapshot,
     writeTimeline,
 } from './timeline.js';
 import { saveWorldStateToMetadata } from './store.js';
@@ -48,6 +57,7 @@ export function createTimelineController({
     let syncedKey = null;
     let preState = null;
     let muted = false;
+    let anchor = null;
 
     const warn = (message, error) => {
         try {
@@ -190,6 +200,8 @@ export function createTimelineController({
             return timeline.base;
         }
         const pre = rebuildState(timeline, messages, last - 1);
+        // A long chat without snapshots gets one here, so the next load is short.
+        maybeSnapshot(timeline, messages, last - 1, pre);
         const delta = readMessageDelta(messages[last]);
         const post = delta && delta.ops.length > 0
             ? rebuildState({ base: pre, baseIndex: last }, messages, last)
@@ -201,6 +213,22 @@ export function createTimelineController({
             install(post, reason);
         }
         return post;
+    }
+
+    /**
+     * Store the world after message `index` when it is a settled message (not
+     * the last) far enough from the previous snapshot.
+     */
+    function maybeSnapshot(timeline, messages, index, state) {
+        if (!state || index >= messages.length - 1 || !needsSnapshot(timeline, messages, index)) {
+            return;
+        }
+        try {
+            writeMessageSnapshot(messages[index], state, index);
+            saveSoon();
+        } catch (error) {
+            warn('Could not store a world snapshot', error);
+        }
     }
 
     function onStoreChange(prev, next, { kind } = {}) {
@@ -227,6 +255,9 @@ export function createTimelineController({
         }
         const messages = chat();
         const last = messages.length - 1;
+        if (anchor && recordAnchored(prev, next, messages, last, timeline)) {
+            return;
+        }
         if (last < 0 || last < timeline.baseIndex) {
             // No message to anchor to yet: the change is part of the base.
             writeTimeline(metadata(), { base: next, baseIndex: Math.max(0, timeline.baseIndex) });
@@ -242,12 +273,57 @@ export function createTimelineController({
             preState = onlyAppended ? clone(prev) : rebuildState(timeline, messages, last - 1);
             syncedIndex = last;
             syncedKey = keyOf(last);
+            maybeSnapshot(timeline, messages, last - 1, preState);
         }
         try {
             writeMessageDelta(messages[last], diffState(preState, next));
         } catch (error) {
             warn('Could not record the world delta on the last message', error);
         }
+    }
+
+    /**
+     * A change made under an anchor. Returns true when it was handled (added to
+     * an older message, or dropped as stale); false lets the normal path
+     * record it on the last message (the anchor is the last message).
+     */
+    function recordAnchored(prev, next, messages, last, timeline) {
+        if (keyOf(anchor.index) !== anchor.key) {
+            // The analysed reply is gone or replaced: rebuild without this work.
+            warn('Dropping background world changes for a message that changed');
+            queueMicrotask(() => {
+                if (liveChatId() === chatId) {
+                    resync({ reason: 'stale-background' });
+                }
+            });
+            return true;
+        }
+        if (anchor.index === last || anchor.index < timeline.baseIndex) {
+            return false;
+        }
+        const target = messages[anchor.index];
+        const ops = diffState(prev, next);
+        if (ops.length === 0) {
+            return true;
+        }
+        try {
+            const existing = readMessageDelta(target);
+            writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
+            // Snapshots after the target were taken without this change.
+            for (let index = anchor.index + 1; index <= last; index += 1) {
+                if (readMessageSnapshot(messages[index], index)) {
+                    writeMessageSnapshot(messages[index], null, index);
+                }
+            }
+            // The newer messages' deltas start from a world that already has it.
+            if (preState !== null) {
+                preState = applyOps(preState, ops);
+            }
+            saveSoon();
+        } catch (error) {
+            warn('Could not record an anchored world delta', error);
+        }
+        return true;
     }
 
     /** Start a new world: the base is `state`, anchored after the current messages. */
@@ -304,6 +380,7 @@ export function createTimelineController({
         },
 
         detach() {
+            anchor = null;
             bindStore(null);
             chatId = null;
             preState = null;
@@ -333,6 +410,23 @@ export function createTimelineController({
         },
 
         resetBase,
+
+        /**
+         * Attribute store changes to message `index` until released. Used by
+         * background agent passes; one anchor at a time.
+         */
+        anchorTo(index) {
+            const handle = { index, key: keyOf(index) };
+            anchor = handle;
+            return {
+                stale: () => keyOf(handle.index) !== handle.key,
+                release: () => {
+                    if (anchor === handle) {
+                        anchor = null;
+                    }
+                },
+            };
+        },
 
         wasTurnProcessed(index) {
             return wasTurnProcessed(chat()[index]);

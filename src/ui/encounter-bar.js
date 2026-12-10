@@ -13,6 +13,7 @@
 import { createLogger } from '../core/logger.js';
 import { encounterKey, isCombatActive, isSurprisedCombat } from '../flows/encounter.js';
 import { SCENE_KINDS, buildSceneChatMessage, buildSceneKey } from './chat-output.js';
+import { encounterOdds, previousCheck } from '../flows/encounter-check.js';
 
 const logger = createLogger('encounter-bar');
 
@@ -174,18 +175,45 @@ export function buildEncounterBarModel(options = {}) {
             actions: [
                 {
                     id: 'engage',
-                    label: 'Engage',
+                    label: engageEnabled ? withOdds('Engage', state, encounter, 'engage') : 'Engage',
                     enabled: engageEnabled,
                     reason: engageEnabled ? null : ENGAGE_DISABLED_REASON,
+                    odds: oddsOf(state, encounter, 'engage'),
                 },
-                { id: 'talk', label: 'Talk', enabled: true },
-                { id: 'avoid', label: 'Avoid', enabled: true },
+                checkAction('talk', 'Talk', state, encounter),
+                checkAction('avoid', 'Avoid', state, encounter),
             ],
         };
     } catch (error) {
         logger.debug('Could not build the encounter bar model', error);
         return { visible: false };
     }
+}
+
+function oddsOf(state, encounter, approach) {
+    try {
+        return encounterOdds({ state, encounter, approach }).label;
+    } catch {
+        return null;
+    }
+}
+
+/** "Talk · risky": rough odds as words, never numbers. */
+function withOdds(label, state, encounter, approach) {
+    const odds = oddsOf(state, encounter, approach);
+    return odds ? `${label} · ${odds}` : label;
+}
+
+/** A Talk/Avoid action: one roll per encounter, retried only by deleting it. */
+function checkAction(id, label, state, encounter) {
+    const tried = previousCheck(state, encounter, id);
+    return {
+        id,
+        label: tried ? `${label} · tried` : withOdds(label, state, encounter, id),
+        enabled: !tried,
+        reason: tried ? 'Already tried. Delete that action line to try again.' : null,
+        odds: oddsOf(state, encounter, id),
+    };
 }
 
 /**

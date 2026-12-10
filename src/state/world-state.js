@@ -25,6 +25,7 @@ import {
 import { SIDES } from '../data/schema.js';
 import { buildFormProfileOverlay } from './form-profiles.js';
 import { seedExplorationFor } from './exploration.js';
+import { powerLines } from '../data/powers.js';
 
 export const WORLD_STATE_SCHEMA_VERSION = 2;
 
@@ -178,16 +179,22 @@ function cardProfileFor(member, profiles) {
 
 function cardFacets(card) {
     if (!card) {
-        return { skills: [], traits: [], abilities: [] };
+        return { skills: [], traits: [], abilities: [], powers: [] };
     }
+    const powers = Array.isArray(card.powers) ? card.powers.map((power) => ({ ...power })) : [];
     return {
+        powers,
         skills: Array.isArray(card.skills) ? card.skills.slice() : [],
         traits: Array.isArray(card.traits) && card.traits.length > 0
             ? card.traits.slice()
             : listLikeTraits(card.personality || card.speech),
-        abilities: Array.isArray(card.abilitySummary) && card.abilitySummary.length > 0
-            ? abilitySummaryLines(card.abilitySummary)
-            : splitListText(card.abilities),
+        // Typed powers (hand-written for the playable cast) read best; the
+        // summary and the raw text are fallbacks for older data.
+        abilities: powers.length > 0
+            ? powerLines(powers)
+            : Array.isArray(card.abilitySummary) && card.abilitySummary.length > 0
+                ? abilitySummaryLines(card.abilitySummary)
+                : splitListText(card.abilities),
     };
 }
 
@@ -269,6 +276,7 @@ function seedCharacter(member, { isPlayer, season, profiles = null, formGroups =
         appearance: activeOverlay?.appearance ?? card?.appearance ?? '',
         outfit: activeOverlay?.outfit ?? card?.attire ?? '',
         abilities: activeOverlay?.abilities ?? facets.abilities,
+        powers: activeOverlay?.powers ?? facets.powers,
         skills: activeOverlay?.skills ?? facets.skills,
         traits: activeOverlay?.traits ?? facets.traits,
         aliases: activeOverlay?.aliases ?? asArray(activeEntry?.aliases),

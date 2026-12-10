@@ -61,7 +61,9 @@ import {
     WAL_PREFIX,
 } from '../state/store.js';
 import { createTimelineController } from '../state/timeline-controller.js';
-import { trackWorldWork } from '../core/turn-barrier.js';
+import { isWorldBusy, trackWorldWork } from '../core/turn-barrier.js';
+import { runSmoke } from '../debug/smoke.js';
+import { describeAgentProfiles } from '../agents/availability.js';
 import { selectPresenceIds } from '../state/selectors.js';
 import { createTravelFlow, attachTravelToMessage } from '../flows/travel.js';
 import { createSceneFlow } from '../flows/scene.js';
@@ -112,6 +114,11 @@ import {
     startEncounterCombat,
     surrenderEncounterCombat,
 } from './encounter-bar.js';
+import { buildConfirmBarModel, disposeConfirmBar, paintConfirmBar } from './confirm-bar.js';
+import { describeOp, resolvePendingOp } from '../agents/tracker-ops.js';
+import { previousCheck, recordCheckFlags, resolveEncounterCheck } from '../flows/encounter-check.js';
+import { applyWorldEvents } from '../state/reducer.js';
+import { validateWorldState } from '../state/world-state.js';
 import {
     SCENE_KINDS,
     buildOpeningFrameText,
@@ -248,9 +255,15 @@ function startWorldTimeline(context) {
             logger.debug(`Could not subscribe to ${event}`, error);
         }
     };
-    subscribe(types.MESSAGE_SWIPED ?? 'message_swiped', () => worldTimeline?.rollback('swipe'));
-    subscribe(types.MESSAGE_DELETED ?? 'message_deleted', () => worldTimeline?.rollback('delete'));
-    subscribe(types.MESSAGE_SWIPE_DELETED ?? 'message_swipe_deleted', () => worldTimeline?.rollback('swipe-delete'));
+    // Background passes analysed a reply that is now gone: stop them, then
+    // rebuild (the anchor also drops any change that lands late).
+    const rollbackAfterCancel = (reason) => {
+        void cancelBackgroundWork(reason);
+        worldTimeline?.rollback(reason);
+    };
+    subscribe(types.MESSAGE_SWIPED ?? 'message_swiped', () => rollbackAfterCancel('swipe'));
+    subscribe(types.MESSAGE_DELETED ?? 'message_deleted', () => rollbackAfterCancel('delete'));
+    subscribe(types.MESSAGE_SWIPE_DELETED ?? 'message_swipe_deleted', () => rollbackAfterCancel('swipe-delete'));
     subscribe(types.MESSAGE_EDITED ?? 'message_edited', (messageId) => {
         const live = refreshContext();
         const messages = Array.isArray(live?.chat) ? live.chat : [];
@@ -260,8 +273,11 @@ function startWorldTimeline(context) {
         // the turn again against the new text.
         if (message && message.is_user !== true && index === messages.length - 1
             && worldTimeline?.wasTurnProcessed(index)) {
-            worldTimeline.revertLast('edit');
-            void enqueueAssistantTurn(message, index, live);
+            void (async () => {
+                await cancelBackgroundWork('edit');
+                worldTimeline?.revertLast('edit');
+                void enqueueAssistantTurn(message, index, live);
+            })();
         }
     });
 }
@@ -1894,6 +1910,9 @@ async function runTravelTo(context, runtime, panelRef, to, { remountOnChatSwitch
     if (!travel || typeof to !== 'string' || to.length === 0) {
         return { ok: false, reason: travel ? 'no-destination' : 'no-travel' };
     }
+    // Travel is a new action: the last reply's background passes stop first,
+    // so none of their changes land on the travel line.
+    await cancelBackgroundWork('travel');
     // The user may have switched chats with the map open. Never write into
     // the previous chat's timeline (or onto the new chat's message).
     const live = refreshContext();
@@ -2523,6 +2542,7 @@ async function mountPlayerPanelComponent(context) {
  * the rebuilt runtime is accepted again.
  */
 function disposeChatRuntimes({ keepChatId = null } = {}) {
+    void cancelBackgroundWork('chat-change');
     const chatIds = [...new Set(
         [mapRuntime?.chatId, interactionRuntime?.chatId, mountedPlayerChatId, mountedCodexChatId].filter(Boolean),
     )];
@@ -2531,6 +2551,7 @@ function disposeChatRuntimes({ keepChatId = null } = {}) {
     interactionRuntime = null;
     choicesBar = null;
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     // The sheet holds the same store; a released store must never be written
     // back through a stale manual edit.
@@ -2563,6 +2584,7 @@ function invalidateChatRuntimes(context, { keepCodex = false } = {}) {
     disposeMapPanel();
     disposeChoicesBar();
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     if (!keepCodex) {
         disposeCodex();
@@ -3134,7 +3156,35 @@ async function engageEncounterWithRuntime(runtime, live, encounter) {
  * One delegated action from the encounter bar. Every branch re-reads the live
  * context and the shared runtime: the bar is UI-only, the frames carry prose.
  */
+/**
+ * Roll one encounter check, apply its state as the open action line's delta,
+ * and attach the outcome directive (and the roll record) to that line.
+ */
+async function runEncounterCheck(runtime, live, approach, encounter, { state: stateBefore = null } = {}) {
+    const current = runtime.store.get();
+    const check = resolveEncounterCheck({
+        // Engage rolls against the pre-fight picture (combat clears the encounter).
+        state: stateBefore ? { ...current, flags: stateBefore.flags, characters: current.characters } : current,
+        encounter,
+        approach,
+        settings: getSettings(live),
+    });
+    let next = applyWorldEvents(current, check.events, {});
+    next = { ...next, flags: { ...(next.flags ?? {}), encounter: recordCheckFlags(next, check) } };
+    const validation = validateWorldState(next);
+    if (!validation.ok) {
+        throw new Error(validation.errors.map((error) => `${error.path}: ${error.message}`).join('; '));
+    }
+    runtime.store.replace(next);
+    const key = buildSceneKey('check', runtime.chatId, check.record.key ?? 'encounter', approach);
+    const message = buildSceneChatMessage({ kind: SCENE_KINDS.ENCOUNTER, text: check.directive, key });
+    message.extra = { ...(message.extra ?? {}), neoterra: { ...(message.extra?.neoterra ?? {}), check: check.record } };
+    await postSceneMessage(live, message, { dedupeKey: key });
+    return check;
+}
+
 async function handleEncounterAction(actionId) {
+    await cancelBackgroundWork('encounter');
     const live = refreshContext();
     const runtime = buildInteractionRuntime(live);
     if (!runtime) {
@@ -3146,19 +3196,24 @@ async function handleEncounterAction(actionId) {
         settings: getSettings(live),
     });
 
-    if (actionId === 'talk') {
-        document.getElementById('send_textarea')?.focus?.();
-        const index = (Array.isArray(live?.chat) ? live.chat.length : 0) - 1;
-        const view = runtime.controller?.getView?.();
-        if (index >= 0 && !view?.visible) {
-            await requestChoicesFor(live, index);
+    if (actionId === 'talk' || actionId === 'avoid') {
+        const encounter = state.scene?.encounter ?? model.encounter;
+        if (previousCheck(state, encounter, actionId)) {
+            encounterBar?.setStatus('Already tried. Delete that action line to try again.', 'error');
+            return;
         }
-        return;
-    }
-
-    if (actionId === 'avoid') {
-        avoidEncounter(runtime.store, state.scene?.encounter ?? model.encounter);
-        bus.emit(EVENTS.MAP_UPDATED, { reason: 'encounter-avoided' });
+        // The roll anchors on its own action line: a swipe re-narrates it,
+        // deleting the line undoes it.
+        await beginSceneAction(live, { kind: 'encounter', label: actionId === 'talk' ? 'Talk' : 'Avoid' });
+        try {
+            await runEncounterCheck(runtime, refreshContext() ?? live, actionId, encounter);
+        } catch (error) {
+            logger.warn('Encounter check failed; nothing changed', error);
+            await abandonSceneAction(refreshContext() ?? live);
+            encounterBar?.setStatus('The check could not be resolved.', 'error');
+            return;
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: `encounter-${actionId}` });
         await refreshInteractionUi(live);
         return;
     }
@@ -3171,6 +3226,19 @@ async function handleEncounterAction(actionId) {
             await abandonSceneAction(refreshContext() ?? live);
             encounterBar?.setStatus(outcome.message, 'error');
             return;
+        }
+        // The opening is rolled: a failure hands them the first move.
+        try {
+            const check = await runEncounterCheck(runtime, refreshContext() ?? live, 'engage', model.encounter, { state });
+            if (check.openingSurprised) {
+                const actorId = model.encounter?.characterIds?.[0] ?? null;
+                markAmbushOpening(runtime.store, {
+                    actorId,
+                    actorName: actorId ? runtime.store.get()?.characters?.[actorId]?.displayName ?? actorId : null,
+                });
+            }
+        } catch (error) {
+            logger.warn('Engage check failed; the fight opens evenly', error);
         }
         // Paint the combat controls (Surrender/End) before the choices round-trip.
         await refreshInteractionUi(live);
@@ -3226,6 +3294,7 @@ async function refreshInteractionUi(context = null) {
         choicesBar = null;
         disposeChoicesBar();
         disposeEncounterBar();
+        disposeConfirmBar();
         encounterBar = null;
         disposeEndingPanel();
         disposeBadEndPanel();
@@ -3268,7 +3337,27 @@ async function refreshInteractionUi(context = null) {
         disposeBadEndPanel();
     }
     paintEncounterBar(runtime, live);
+    paintConfirmations(runtime, live);
     return runtime;
+}
+
+/** Keep / Set aside rows for the big changes the tracker is holding. */
+function paintConfirmations(runtime, live) {
+    try {
+        paintConfirmBar(buildConfirmBarModel(runtime.store.get()), {
+            onResolve: async (id, accept) => {
+                const result = resolvePendingOp(runtime.store.get(), id, accept);
+                if (!result.ok) {
+                    globalThis.toastr?.warning?.(`Could not apply: ${result.entry?.summary ?? 'change'} (${result.error})`);
+                }
+                runtime.store.replace(result.state);
+                bus.emit(EVENTS.MAP_UPDATED, { reason: 'tracker-confirm' });
+                await refreshInteractionUi(refreshContext() ?? live);
+            },
+        });
+    } catch (error) {
+        logger.debug('Could not refresh the confirmation bar', error);
+    }
 }
 
 function recentMessagesBefore(messages, messageIndex) {
@@ -3446,8 +3535,11 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         const messages = Array.isArray(live?.chat) ? live.chat : [];
         const beforeState = snapshotWorldState(runtime.store.get());
         status = beginTurnStatus();
+        let backgroundJob = null;
         try {
-            turnResult = await trackWorldWork(runTurnPipeline({
+            // A newer reply supersedes the previous reply's background passes;
+            // stopping them is part of the work the next prompt waits for.
+            turnResult = await trackWorldWork(cancelBackgroundWork('new-turn').then(() => runTurnPipeline({
                 store: runtime.store,
                 tracker: runtime.tracker,
                 initiative: runtime.initiative,
@@ -3461,8 +3553,11 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
                 elapsedMinutes: answersTimedAction(messages, messageIndex) ? 0 : undefined,
                 worldTick: runtime.worldTick,
                 onStage: (event) => status?.event(event),
+                // Storyline, lore, auditor, and the Cast Director never hold up
+                // the next reply: they run after this, anchored to this message.
+                defer: (job) => { backgroundJob = job; },
                 log: (m, e) => logger.warn(m, e),
-            }));
+            })));
         } catch (error) {
             status?.finish({ errors: [{ stage: 'pipeline', error: error?.message ?? String(error) }] });
             throw error;
@@ -3473,6 +3568,10 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
             abortStaleTurnRuntime(chatId);
             return;
         }
+        if (backgroundJob) {
+            startBackgroundWork(backgroundJob, { live, runtime, chatId, messageIndex });
+        }
+        noticeAgentProfilesOnce(live);
         // Bad-end detection is opt-in. When disabled the flow makes zero
         // calls; a failure is reported as a non-blocking turn error.
         try {
@@ -3499,24 +3598,11 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
         // Batch the visible deltas once per turn; the toast stack dedupes ids so
         // a repeated MAP_UPDATED cannot repeat a line.
         try {
-            const continuity = turnResult?.auditor;
-            const findingCount = Array.isArray(continuity?.findings) ? continuity.findings.length : 0;
-            const summary = continuity?.summary ?? null;
-            const extra = continuity?.ran === true && findingCount > 0
-                ? [{
-                    id: `continuity:${turnResult?.turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
-                    type: 'continuity',
-                    title: 'Continuity',
-                    message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
-                        (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
-                        (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
-                    tone: summary?.errors ? 'warning' : 'info',
-                    href: '#neoterra-agent-log',
-                }]
-                : [];
+            const extra = buildContinuityToasts(turnResult?.auditor, turnResult?.turn);
             ensureToasts().push([
                 ...diffWorldState(beforeState, runtime.store.get()),
                 ...extra,
+                ...buildOpsToasts(turnResult?.tracker?.ops, beforeState, turnResult?.turn),
                 ...buildErrorToasts(turnResult?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
             ]);
         } catch (error) {
@@ -3571,6 +3657,163 @@ async function handleAssistantMessage(message, messageIndex, context = null) {
 }
 
 /** Serialize turns so two events for one index cannot interleave a tick. */
+/* ------------------------------------------------------------------ */
+/* Background agent passes (off the critical path)                     */
+/* ------------------------------------------------------------------ */
+
+/** The one running background job: { abort, promise, chatId, index }. */
+let backgroundWork = null;
+const BACKGROUND_CANCEL_WAIT_MS = 3000;
+
+/**
+ * Abort the running background passes and wait (briefly) for them to stop, so
+ * no late change is attributed to the wrong message.
+ */
+async function cancelBackgroundWork(reason = 'cancel') {
+    const current = backgroundWork;
+    if (!current) {
+        return;
+    }
+    logger.debug(`Cancelling background agent passes (${reason})`);
+    try {
+        current.abort.abort();
+    } catch {
+        // ignore
+    }
+    let timer = null;
+    await Promise.race([
+        current.promise.catch(() => {}),
+        new Promise((resolve) => { timer = setTimeout(resolve, BACKGROUND_CANCEL_WAIT_MS); }),
+    ]);
+    clearTimeout(timer);
+    current.release();
+    if (backgroundWork === current) {
+        backgroundWork = null;
+    }
+}
+
+function isBackgroundWorkRunning() {
+    return backgroundWork !== null;
+}
+
+const AGENT_LABELS_SHORT = Object.freeze({
+    lore: 'lore',
+    auditor: 'continuity auditor',
+    newspaper: 'newspaper',
+    sceneDescriber: 'scene descriptions',
+});
+let agentProfileNoticeShown = false;
+
+/** Once per page load: name the optional agents that wait for a profile. */
+function noticeAgentProfilesOnce(live) {
+    if (agentProfileNoticeShown) {
+        return;
+    }
+    try {
+        const { waiting } = describeAgentProfiles(getSettings(live));
+        if (waiting.length === 0) {
+            return;
+        }
+        agentProfileNoticeShown = true;
+        const names = waiting.map((id) => AGENT_LABELS_SHORT[id] ?? id);
+        ensureToasts().push([{
+            id: 'agent-profile-notice',
+            type: 'event',
+            title: 'Agents',
+            message: `Off until an agent connection profile is set: ${names.join(', ')}. `
+                + 'Choose one under Extensions → Neo Terra → Agents.',
+            tone: 'info',
+            ttlMs: 20000,
+        }]);
+    } catch (error) {
+        logger.debug('Could not build the agent profile notice', error);
+    }
+}
+
+/** Continuity findings become one toast, as they did inline. */
+/** Leads, items and held changes the tracker read from the reply. */
+function buildOpsToasts(report, before, turn) {
+    if (!report || report.ok !== true) {
+        return [];
+    }
+    const toasts = [];
+    for (const op of report.applied ?? []) {
+        if (op.kind === 'lead' || op.kind === 'item' || (op.kind === 'move' && op.place)) {
+            const message = describeOp(op, before);
+            toasts.push({ id: `op:${turn ?? ''}:${message}`, type: op.kind, title: op.kind === 'lead' ? 'Journal' : 'Scene', message, tone: 'info' });
+        }
+    }
+    for (const entry of report.pending ?? []) {
+        toasts.push({ id: `op-pending:${entry.id}`, type: 'confirm', title: 'Confirm?', message: `${entry.summary} — keep or set aside above the input.`, tone: 'warning' });
+    }
+    return toasts;
+}
+
+function buildContinuityToasts(report, turn) {
+    const findingCount = Array.isArray(report?.findings) ? report.findings.length : 0;
+    if (report?.ran !== true || findingCount === 0) {
+        return [];
+    }
+    const summary = report?.summary ?? null;
+    return [{
+        id: `continuity:${turn ?? ''}:${findingCount}:${summary?.warnings ?? 0}:${summary?.errors ?? 0}`,
+        type: 'continuity',
+        title: 'Continuity',
+        message: `${findingCount} finding${findingCount === 1 ? '' : 's'}` +
+            (summary?.warnings ? ` · ${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : '') +
+            (summary?.errors ? ` · ${summary.errors} error${summary.errors === 1 ? '' : 's'}` : ''),
+        tone: summary?.errors ? 'warning' : 'info',
+        href: '#neoterra-agent-log',
+    }];
+}
+
+function startBackgroundWork(job, { live, runtime, chatId, messageIndex }) {
+    const abort = new AbortController();
+    const anchor = worldTimeline?.anchorTo(messageIndex) ?? null;
+    const before = snapshotWorldState(runtime.store.get());
+    const entry = {
+        abort,
+        chatId,
+        index: messageIndex,
+        release: () => anchor?.release?.(),
+        promise: null,
+    };
+    entry.promise = (async () => {
+        let report = null;
+        try {
+            report = await job({
+                signal: abort.signal,
+                onStage: (event) => logger.debug(`background ${event.stage}: ${event.status}`),
+            });
+        } catch (error) {
+            logger.warn('Background agent passes failed', error);
+        } finally {
+            entry.release();
+            if (backgroundWork === entry) {
+                backgroundWork = null;
+            }
+        }
+        if (abort.signal.aborted || !chatStillCurrent(chatId) || anchor?.stale?.()) {
+            return report;
+        }
+        try {
+            ensureToasts().push([
+                ...diffWorldState(before, runtime.store.get()),
+                ...buildContinuityToasts(report?.auditor, runtime.store.get()?.meta?.turn),
+                ...buildErrorToasts(report?.errors ?? [], { detailsHref: '#neoterra-agent-log' }),
+            ]);
+        } catch (error) {
+            logger.debug('Could not build background toasts', error);
+        }
+        bus.emit(EVENTS.MAP_UPDATED, { reason: 'background' });
+        mapRuntime?.panelRef?.refresh?.();
+        void refreshInteractionUi(refreshContext() ?? live);
+        return report;
+    })();
+    backgroundWork = entry;
+    return entry;
+}
+
 function enqueueAssistantTurn(message, messageIndex, context = null) {
     turnQueue = turnQueue
         .then(() => handleAssistantMessage(message, messageIndex, context))
@@ -4002,6 +4245,84 @@ async function resetChatWorld(context = null) {
     return true;
 }
 
+/** Live debugging tools: the smoke playthrough and a state/timeline peek. */
+function buildDebugTools() {
+    const liveChat = () => {
+        const live = refreshContext();
+        return Array.isArray(live?.chat) ? live.chat : [];
+    };
+    const liveState = () => {
+        const live = refreshContext();
+        return buildInteractionRuntime(live)?.store?.get?.() ?? null;
+    };
+    const hooks = {
+        getChat: liveChat,
+        getState: liveState,
+        send: (text) => sendChoiceText(text),
+        travel: async (to) => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const map = ensureMapRuntimeForChoices(live, runtime);
+            if (!map?.travel) {
+                return { ok: false, reason: 'no-travel' };
+            }
+            const panelRef = map.panelRef
+                && (typeof map.panelRef.refresh === 'function' || typeof map.panelRef.getSources === 'function')
+                ? map.panelRef
+                : null;
+            return runTravelTo(live, map, panelRef, to);
+        },
+        neighbours: async () => {
+            const live = refreshContext();
+            const runtime = buildInteractionRuntime(live);
+            const state = runtime?.store?.get?.();
+            const connections = await buildChoiceConnections(runtime, state);
+            const list = connections?.[state?.scene?.locationId] ?? [];
+            return list.map((entry) => entry.id);
+        },
+        swipe: () => document.querySelector('#chat .last_mes .swipe_right')?.click?.(),
+        edit: async (index, text) => {
+            const live = refreshContext();
+            const message = live?.chat?.[index];
+            if (!message) {
+                return;
+            }
+            message.mes = text;
+            if (Array.isArray(message.swipes)) {
+                message.swipes[message.swipe_id ?? 0] = text;
+            }
+            await live.saveChat?.();
+            const type = live.eventTypes?.MESSAGE_EDITED ?? 'message_edited';
+            await live.eventSource?.emit?.(type, index);
+        },
+        deleteLast: async (count = 1) => {
+            for (let step = 0; step < count; step += 1) {
+                await refreshContext()?.deleteLastMessage?.();
+            }
+        },
+        isSettled: () => {
+            const chat = liveChat();
+            const stop = document.getElementById('mes_stop');
+            const generating = stop ? getComputedStyle(stop).display !== 'none' : false;
+            const index = chat.length - 1;
+            const last = chat[index];
+            const processed = last && last.is_user !== true
+                ? worldTimeline?.wasTurnProcessed(index) !== false
+                : true;
+            return !generating && !isWorldBusy() && processed;
+        },
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    };
+    return {
+        smoke: (options = {}) => runSmoke(hooks, {
+            log: (entry) => logger.info(`smoke ${entry.step}: ${entry.ok ? (entry.skipped ? 'skipped' : 'pass') : 'FAIL'}`, entry.detail),
+            ...options,
+        }),
+        inspect: () => ({ state: liveState(), timeline: worldTimeline?.inspect?.() ?? null }),
+        hooks,
+    };
+}
+
 function exposeDebugApi(context) {
     const api = {
         version: EXTENSION_VERSION,
@@ -4027,6 +4348,7 @@ function exposeDebugApi(context) {
         },
         mount: initialize,
         dispose,
+        debug: buildDebugTools(),
     };
     globalThis.NeoTerra = Object.assign(globalThis.NeoTerra ?? {}, api);
     return api;
@@ -4158,6 +4480,7 @@ function subscribeChatChanges(context) {
         disposeSeasonMenu();
         disposeChoicesBar();
         disposeEncounterBar();
+        disposeConfirmBar();
         encounterBar = null;
         disposeEndingPanel();
         disposeBadEndPanel();
@@ -4257,6 +4580,7 @@ export function dispose() {
     disposeCommandPalette();
     disposeChoicesBar();
     disposeEncounterBar();
+    disposeConfirmBar();
     encounterBar = null;
     disposeEndingPanel();
     disposeBadEndPanel();
