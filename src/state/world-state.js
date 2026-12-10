@@ -920,6 +920,15 @@ function validateCharacter(errors, id, character, state) {
             max: 100,
         });
     }
+    if (character.conversion !== undefined && character.conversion !== null) {
+        if (!isObject(character.conversion)) {
+            add(errors, `${path}.conversion`, 'must be null or { methodId, ownerId, turn }');
+        } else {
+            requireString(errors, `${path}.conversion.methodId`, character.conversion.methodId);
+            requireString(errors, `${path}.conversion.ownerId`, character.conversion.ownerId);
+            requireInteger(errors, `${path}.conversion.turn`, character.conversion.turn, { min: 0 });
+        }
+    }
     for (const field of ['personality', 'speech']) {
         if (character[field] !== undefined) {
             requireString(errors, `${path}.${field}`, character[field], { nonEmpty: false });

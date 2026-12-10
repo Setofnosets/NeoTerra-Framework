@@ -12,6 +12,7 @@ import { abilitySummaryLines } from '../data/card-facets.js';
 import { isUsableGoal } from '../data/goals.js';
 import { isPlayerCharacter } from './selectors.js';
 import { applyWorldEvents } from './reducer.js';
+import { methodsInPlay, seasonMainMethod } from '../data/methods.js';
 const STATUSES = Object.freeze([
     'active',
     'offscreen',
@@ -367,6 +368,64 @@ export function refreshCanonPowers(raw, profiles) {
     return updated.length > 0
         ? { state: { ...raw, characters }, changed: true, updated }
         : { state: raw, changed: false, updated };
+}
+
+/**
+ * Older chats marked a converted character `status: 'corrupted'` and nothing
+ * else (and the world tick froze them). Phase 5 records the conversion on the
+ * character instead (decision O1). Each such character is given the
+ * conversion of the method in play whose victims become their current card's
+ * kind (`registry` supplies the card kind), else the season's main method.
+ *
+ * Their status goes back to 'active': the conversion now carries the meaning,
+ * and 'corrupted' alone is terminal for the world tick (they would stay
+ * frozen off-screen). Side, card and everything else are left as they are.
+ *
+ * Needs the methods: with none in play nothing changes and `pending` is true,
+ * so the caller runs it again once the shipped methods have loaded. A run on
+ * a migrated chat changes nothing (idempotent).
+ *
+ * `methods` defaults to the registry (`methodsInPlay`); tests pass fixtures.
+ *
+ * @returns {{ state: object, changed: boolean, adopted: string[], pending: boolean }}
+ */
+export function adoptCorruptedConversions(raw, { registry = null, methods = null } = {}) {
+    if (!isObject(raw) || !isObject(raw.characters)) {
+        return { state: raw, changed: false, adopted: [], pending: false };
+    }
+    const stuck = Object.values(raw.characters).filter((character) => isObject(character)
+        && character.status === 'corrupted'
+        && !isObject(character.conversion)
+        && !isPlayerCharacter(raw, character.charId));
+    if (stuck.length === 0) {
+        return { state: raw, changed: false, adopted: [], pending: false };
+    }
+    const inPlay = Array.isArray(methods) ? methods : methodsInPlay(raw);
+    if (inPlay.length === 0) {
+        return { state: raw, changed: false, adopted: [], pending: true };
+    }
+    const fallback = Array.isArray(methods)
+        ? (inPlay.find((method) => method.ownerId !== 'player') ?? null)
+        : seasonMainMethod(raw);
+    const kindOf = (character) => {
+        const entry = asArray(registry?.entries).find((candidate) => candidate?.id === character.formId);
+        return entry?.formKind ?? character.formKind ?? null;
+    };
+    const next = clone(raw);
+    const turn = asInteger(next.meta?.turn, 0);
+    const adopted = [];
+    for (const character of stuck) {
+        const kind = kindOf(character);
+        const method = (kind && inPlay.find((candidate) => candidate.becomes.formKind === kind)) || fallback;
+        if (!method) {
+            continue;
+        }
+        const target = next.characters[character.charId];
+        target.conversion = { methodId: method.id, ownerId: method.ownerId, turn };
+        target.status = 'active';
+        adopted.push(character.charId);
+    }
+    return { state: adopted.length > 0 ? next : raw, changed: adopted.length > 0, adopted, pending: false };
 }
 
 /** Journal note left when an old-format fight is closed on load. */

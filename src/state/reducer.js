@@ -14,6 +14,8 @@ import { FACTION_STATUSES } from '../data/factions.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { applyFormProfileOverlay, FORM_PROFILE_FIELDS } from './form-profiles.js';
 import { LOCATION_STATUSES } from '../data/locations.js';
+import { SIDES } from '../data/schema.js';
+import { normalizeConversion } from '../core/phase5-contract.js';
 import {
     BAD_END_STATUS,
     BAD_END_TYPES,
@@ -482,6 +484,50 @@ const HANDLERS = Object.freeze({
         const character = requireCharacter(state, event.characterId);
         applyStatus(character, event.status);
         character.lastUpdatedTurn = state.meta.turn;
+        syncPlayerMirror(state);
+    },
+
+    /**
+     * Record or clear a conversion (phase 5). `conversion` is
+     * `{ methodId, ownerId, turn }` or null; `side` moves the character to
+     * their converter's side (or back); `corruption` is the player's
+     * `{ stage, progress, source }` when the target is the player
+     * (`characterId` "player" is the custom persona, or the canon player).
+     */
+    SET_CONVERSION(state, event) {
+        const wantsPlayer = event.characterId === 'player';
+        const target = wantsPlayer
+            ? (state.player?.identity === 'canon' ? requireCharacter(state, state.player.characterId) : state.player)
+            : requireCharacter(state, event.characterId);
+        if (!isObject(target)) {
+            fail('SET_CONVERSION requires a character');
+        }
+        if (event.conversion !== undefined) {
+            if (event.conversion === null) {
+                delete target.conversion;
+            } else {
+                const conversion = normalizeConversion(event.conversion);
+                if (!conversion) {
+                    fail('SET_CONVERSION conversion must be { methodId, ownerId, turn } or null');
+                }
+                target.conversion = conversion;
+            }
+        }
+        if (event.side !== undefined) {
+            if (!SIDES.includes(event.side)) {
+                fail(`SET_CONVERSION side "${String(event.side)}" is not a side`);
+            }
+            target.side = event.side;
+        }
+        if (event.corruption !== undefined) {
+            const { stage, progress, source } = isObject(event.corruption) ? event.corruption : {};
+            if (!Number.isInteger(stage) || stage < 0 || !Number.isFinite(progress)
+                || (source !== null && typeof source !== 'string')) {
+                fail('SET_CONVERSION corruption must be { stage, progress, source }');
+            }
+            target.corruption = { ...(isObject(target.corruption) ? target.corruption : {}), stage, progress: clamp(progress, 0, 100), source };
+        }
+        target.lastUpdatedTurn = state.meta.turn;
         syncPlayerMirror(state);
     },
 
