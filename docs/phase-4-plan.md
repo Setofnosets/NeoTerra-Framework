@@ -126,14 +126,27 @@ Two waves. Wave 1 tasks touch separate files and run in parallel. Wave 2 builds 
 | Step | Wave | What | Main files | Status |
 |---|---|---|---|---|
 | 0 | — | Shared contract and this plan | `src/core/attempt-contract.js`, `docs/phase-4-plan.md` | Done |
-| 1 | 1 | Action check engine and fight rework; retire the d20 resolver and the roll tool | `src/flows/action-check.js` (new), `src/combat/*`, `src/flows/encounter-check.js` (removed), `src/agents/choices.js`, `src/state/migrations.js`, `src/state/world-state.js`, minimal `src/ui/shell.js` and `src/ui/encounter-bar.js` import fixes | |
-| 2 | 1 | Adjudicator and Technique Writer agents, and their registration | `src/agents/adjudicator.js`, `src/agents/technique-writer.js` (new), `prompts.js`, `availability.js`, `src/core/constants.js`, `src/core/defaults.js`, `src/ui/settings.js` | |
-| 3 | 1 | Hidden weaknesses for the 40 roster characters (data), copied into state | `data/characters/powers.json`, `tools/build-data.mjs`, `src/data/powers.js`, `data/characters/profiles.json`, `src/state/world-state.js` (character facets), `refreshCanonPowers` | |
-| 4 | 1 | Items with effects, intel and the tracker | `src/agents/tracker-ops.js`, `src/agents/state-tracker.js`, `src/ui/player-panel.js` (Carrying), `src/ui/journal.js` (intel) | |
-| 5 | 2 | Attempt UI and wiring: the strip section, preview card, chips, fight messages as checks, HUD fight state, narrator context | `src/ui/interaction-strip.js`, new `src/ui/attempt-card.js`, `src/ui/shell.js`, `src/ui/hud.js`, `src/context/*`, `style.css` | |
-| 6 | 2 | Training: downtime goal, progress, technique via Keep / Set aside | `src/flows/downtime.js`, `src/agents/tracker-ops.js` (`technique` pending op), `src/ui/player-panel.js` (Training card), small `shell.js` hook | |
-| 7 | — | Live check, smoke run update, docs | main session | |
+| 1 | 1 | Action check engine and fight rework; retire the d20 resolver and the roll tool | `src/flows/action-check.js` (new), `src/combat/*`, `src/flows/encounter-check.js` (removed), `src/agents/choices.js`, `src/state/migrations.js`, `src/state/world-state.js`, minimal `src/ui/shell.js` and `src/ui/encounter-bar.js` import fixes || Done |
+| 2 | 1 | Adjudicator and Technique Writer agents, and their registration | `src/agents/adjudicator.js`, `src/agents/technique-writer.js` (new), `prompts.js`, `availability.js`, `src/core/constants.js`, `src/core/defaults.js`, `src/ui/settings.js` || Done |
+| 3 | 1 | Hidden weaknesses for the 40 roster characters (data), copied into state | `data/characters/powers.json`, `tools/build-data.mjs`, `src/data/powers.js`, `data/characters/profiles.json`, `src/state/world-state.js` (character facets), `refreshCanonPowers` || Done |
+| 4 | 1 | Items with effects, intel and the tracker | `src/agents/tracker-ops.js`, `src/agents/state-tracker.js`, `src/ui/player-panel.js` (Carrying), `src/ui/journal.js` (intel) || Done |
+| 5 | 2 | Attempt UI and wiring: the strip section, preview card, chips, fight messages as checks, HUD fight state, narrator context | `src/ui/interaction-strip.js`, new `src/ui/attempt-card.js`, `src/ui/shell.js`, `src/ui/hud.js`, `src/context/*`, `style.css` || Done |
+| 6 | 2 | Training: downtime goal, progress, technique via Keep / Set aside | `src/flows/downtime.js`, `src/agents/tracker-ops.js` (`technique` pending op), `src/ui/player-panel.js` (Training card), small `shell.js` hook || Done |
+| 7 | — | Live check, smoke run update, docs | main session || Done (see below) |
 
 ## Out of scope (phase 5)
 
 The villain strategy layer (nightly orders, district pressure, Dawn Report), squad play and POV cuts, relationship and corruption thresholds that unlock scenes, and leads as map markers with scene setups.
+
+## Live check (step 7)
+
+Checked live in SillyTavern on the S1 Vaiva chat (restored from a backup afterwards):
+
+- Attempt preview from the strip and from the chat input during a fight (send guard); Push and Rethink; Commit posts the action line and the narrator follows the outcome.
+- Engage opens a fight with an opening edge; setup at a cost, finisher with an edge (victory, injury carried out), escape, and a knock-out when the player is spent.
+- HUD and Combat card show the fight in words only.
+- Training: goal prompt, mentor halves the sessions, the Technique Writer offers a technique, Keep adds it to the Powers card; the Adjudicator then reasons with it.
+- Weaknesses are filled into an older chat on load; the Carrying card renders existing items.
+- 375 px layout of the attempt card and the training prompt; smoke run passes; no console errors.
+
+Unit tests only: discovering a weakness through a lead or intel and the Known weaknesses list, items with `enables` and damage/repair, Set aside, a facility halving sessions, failure-streak and serious-injury defeats, stalemate, and swipes on an attempt line.
