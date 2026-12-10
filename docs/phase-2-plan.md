@@ -73,3 +73,7 @@ Each step is usable on its own and gets its own commit.
 ### 6. Snapshots
 
 - A full world snapshot every 50 messages, so a rebuild replays at most 50 deltas.
+
+## Status
+
+Done on `narrative-link`: step 1 `2ded16e`, step 2 `9db599c`, step 3 `08caf7c`, step 4 `d393a95`, step 5 `eb374b7`, step 6 (this commit).

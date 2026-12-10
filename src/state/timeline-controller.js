@@ -20,11 +20,14 @@ import {
     activeSwipeOf,
     applyOps,
     diffState,
+    needsSnapshot,
     readMessageDelta,
+    readMessageSnapshot,
     readTimeline,
     rebuildState,
     wasTurnProcessed,
     writeMessageDelta,
+    writeMessageSnapshot,
     writeTimeline,
 } from './timeline.js';
 import { saveWorldStateToMetadata } from './store.js';
@@ -197,6 +200,8 @@ export function createTimelineController({
             return timeline.base;
         }
         const pre = rebuildState(timeline, messages, last - 1);
+        // A long chat without snapshots gets one here, so the next load is short.
+        maybeSnapshot(timeline, messages, last - 1, pre);
         const delta = readMessageDelta(messages[last]);
         const post = delta && delta.ops.length > 0
             ? rebuildState({ base: pre, baseIndex: last }, messages, last)
@@ -208,6 +213,22 @@ export function createTimelineController({
             install(post, reason);
         }
         return post;
+    }
+
+    /**
+     * Store the world after message `index` when it is a settled message (not
+     * the last) far enough from the previous snapshot.
+     */
+    function maybeSnapshot(timeline, messages, index, state) {
+        if (!state || index >= messages.length - 1 || !needsSnapshot(timeline, messages, index)) {
+            return;
+        }
+        try {
+            writeMessageSnapshot(messages[index], state, index);
+            saveSoon();
+        } catch (error) {
+            warn('Could not store a world snapshot', error);
+        }
     }
 
     function onStoreChange(prev, next, { kind } = {}) {
@@ -252,6 +273,7 @@ export function createTimelineController({
             preState = onlyAppended ? clone(prev) : rebuildState(timeline, messages, last - 1);
             syncedIndex = last;
             syncedKey = keyOf(last);
+            maybeSnapshot(timeline, messages, last - 1, preState);
         }
         try {
             writeMessageDelta(messages[last], diffState(preState, next));
@@ -287,6 +309,12 @@ export function createTimelineController({
         try {
             const existing = readMessageDelta(target);
             writeMessageDelta(target, [...(existing?.ops ?? []), ...ops]);
+            // Snapshots after the target were taken without this change.
+            for (let index = anchor.index + 1; index <= last; index += 1) {
+                if (readMessageSnapshot(messages[index], index)) {
+                    writeMessageSnapshot(messages[index], null, index);
+                }
+            }
             // The newer messages' deltas start from a world that already has it.
             if (preState !== null) {
                 preState = applyOps(preState, ops);
