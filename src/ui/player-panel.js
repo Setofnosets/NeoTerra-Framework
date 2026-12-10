@@ -18,6 +18,7 @@ import { avatarMarkup, initAvatars } from './avatar.js';
 import { resourceLabels } from './resource-labels.js';
 import { effectivePowers } from '../core/attempt-contract.js';
 import { readTraining } from '../flows/training.js';
+import { ascensionView, corruptionView } from '../flows/player-corruption.js';
 import {
     applyManualPlayerEdit,
     getManualEditPaths,
@@ -235,6 +236,8 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
 
     const corruptionStage = Number(role.corruption?.stage ?? 0);
     const corruptionProgress = Number(role.corruption?.progress ?? 0);
+    const corruption = corruptionView(state, null, role);
+    const ascension = ascensionView(state, role);
 
     return {
         identity: player.identity ?? 'custom',
@@ -279,11 +282,23 @@ export function buildPlayerSheet({ state, season = null, registry = null } = {})
         notes: role.notes ?? '',
         allegiance: role.allegiance ?? 'neutral',
         corruption: {
-            label: labels.corruption,
+            // The bar is named for the source method once there is one.
+            label: corruption.sourceName ?? labels.corruption,
             stage: corruptionStage,
             progress: clamp(corruptionProgress, 0, 100),
             active: corruptionStage > 0 || corruptionProgress > 0,
+            word: corruption.word,
+            sourceName: corruption.sourceName,
         },
+        // Villain seasons only: Ascension is a meter of its own.
+        ascension: villainPov
+            ? {
+                label: labels.ascension,
+                progress: ascension.progress,
+                active: ascension.progress > 0,
+                full: ascension.full,
+            }
+            : null,
         relationships: relationshipsFor(state, character?.charId ?? null),
         manualEditPaths: getManualEditPaths(state),
         editable: true,
@@ -450,9 +465,13 @@ export function renderPlayerPanelMarkup(sheet, { editable = true } = {}) {
                 <p>${escapeHtml(sheet.allegiance)}</p>
             </section>
             <section class="neoterra-player-card">
-                <h5>${escapeHtml(sheet.labels.corruption)}</h5>
-                <p>Stage ${sheet.corruption.stage} — ${sheet.corruption.progress}%</p>
+                <h5>${escapeHtml(sheet.corruption.label)}</h5>
+                <p>${escapeHtml(sheet.corruption.word)} — stage ${sheet.corruption.stage} — ${sheet.corruption.progress}%</p>
             </section>
+            ${sheet.ascension ? `<section class="neoterra-player-card" data-neoterra-player-ascension>
+                <h5>${escapeHtml(sheet.ascension.label)}</h5>
+                <p>${sheet.ascension.progress}%${sheet.ascension.full ? ' — complete' : ''}</p>
+            </section>` : ''}
             <section class="neoterra-player-card">
                 <h5>Agenda</h5>
                 <p>${escapeHtml(sheet.agenda || 'No agenda recorded.')}</p>

@@ -12,6 +12,8 @@ import {
 } from '../agents/bad-end.js';
 import { validateJsonSchema } from '../agents/client.js';
 import { applyEventBatch } from './initiative.js';
+import { findKnightForm } from '../data/knights.js';
+import { allMethods, methodById } from '../data/methods.js';
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -94,11 +96,22 @@ export function listContinuationOptionsFor({
         }))
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
+    // A corruption bad end by a method also offers the converted self (phase 5).
+    const method = typeof record?.methodId === 'string'
+        ? methodById(allMethods(state), record.methodId)
+        : null;
+    const convertedAvailable = Boolean(method) && selfAvailable && record.type === 'corruption';
+
     return {
         self: {
             available: selfAvailable,
             characterId,
             record,
+        },
+        converted: {
+            available: convertedAvailable,
+            methodId: convertedAvailable ? method.id : null,
+            methodName: convertedAvailable ? method.name : null,
         },
         other: {
             available: true,
@@ -358,6 +371,9 @@ export function createBadEndFlow({
                 continuityKey: resolvedKey,
                 reversibility: candidate.reversibility ?? 'none',
                 notes: candidate.notes ?? '',
+                ...(typeof candidate.methodId === 'string'
+                    ? { methodId: candidate.methodId, methodName: candidate.methodName ?? '', becomes: candidate.becomes }
+                    : {}),
             });
             events.push({
                 type: 'ADD_EVENT',
@@ -451,6 +467,72 @@ export function createBadEndFlow({
         };
     }
 
+    /**
+     * Continue as your converted self (a corruption bad end by a method): the
+     * player switches to the owner's side, and their card becomes the form
+     * group's card of the method's kind when one exists (else the card stays
+     * and only the side changes). One atomic batch.
+     */
+    function continueAsConvertedSelf({ characterId } = {}) {
+        const state = currentState();
+        const character = requireCharacter(state, characterId);
+        const record = state.badEnds?.[characterId];
+        if (!record) {
+            throw new Error(`No bad end record for character "${characterId}"`);
+        }
+        const options = optionsFor(state, characterId);
+        if (!options.converted.available) {
+            throw new Error(`Cannot continue as the converted self of "${characterId}": no corruption method on record`);
+        }
+        const method = methodById(allMethods(state), record.methodId);
+        const owner = state.characters?.[method.ownerId] ?? null;
+        const side = owner?.side ?? state.factions?.[method.factionId]?.side ?? 'villain';
+        const events = [{
+            type: 'CONTINUE_BAD_END',
+            action: 'self',
+            characterId,
+            converted: true,
+            methodId: method.id,
+            allowDeadContinuation: settings()?.badEnds?.allowDeadContinuation === true,
+        }];
+        // The card of the method's kind in their form group, when the declared
+        // rules reach it (or one was generated earlier in this chat).
+        const found = findKnightForm({
+            state,
+            characterId,
+            registry: worldContext.registry ?? null,
+            formGroups: worldContext.formGroups ?? null,
+            formRules: worldContext.formRules ?? null,
+            formKind: method.becomes.formKind,
+        });
+        let formId = null;
+        const canTransform = Boolean(worldContext.formRules && worldContext.formGroups);
+        if (canTransform && found?.source === 'registry' && found.legal !== false) {
+            formId = found.formId;
+            events.push({ type: 'TRANSFORM', characterId, formId });
+        } else if (canTransform && found?.source === 'generated') {
+            formId = found.formId;
+            events.push({ type: 'TRANSFORM', characterId, formId, dynamicForm: found.record });
+        }
+        events.push({ type: 'SET_CHARACTER_FIELDS', characterId, side, allegiance: side });
+        events.push({
+            type: 'ADD_EVENT',
+            summary: `${character.displayName ?? characterId} goes on as ${method.name}'s own${formId ? '' : ', their card unchanged'}.`,
+            actors: [characterId],
+            tags: ['bad-end', 'converted'],
+        });
+        const next = apply(events);
+        return {
+            ok: true,
+            characterId,
+            methodId: method.id,
+            side,
+            formId,
+            record: next.badEnds?.[characterId] ?? record,
+            state: next,
+        };
+    }
+
     function continueAsSomeoneElse({ identity = 'custom', characterId = null, displayName = null } = {}) {
         const state = currentState();
         if (identity !== 'custom' && identity !== 'canon') {
@@ -523,6 +605,7 @@ export function createBadEndFlow({
         detectAndRecord,
         listContinuationOptions,
         continueAsBadEnded,
+        continueAsConvertedSelf,
         continueAsSomeoneElse,
         endHere,
         reverseBadEnd,

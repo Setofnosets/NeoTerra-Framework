@@ -15,6 +15,7 @@ import {
     DEFAULT_BAD_END_PROMPT,
 } from '../core/defaults.js';
 import { BAD_END_TYPES } from '../state/world-state.js';
+import { allMethods, methodById } from '../data/methods.js';
 
 const DEFAULT_MIN_CONFIDENCE = 0.6;
 const DEFAULT_MAX_CORRUPTION_STAGE = 3;
@@ -27,6 +28,7 @@ const PERMANENT_FORM_TRIGGERS = Object.freeze([
     'poisoned',
     'coldhearted',
     'knighted',
+    'treated',
 ]);
 
 const LETHAL_KEYWORDS = /\b(kill(?:ed|ing|s)?|slain|slays?|dead|dies|dying|lethal|executed?|fatal)\b/i;
@@ -141,6 +143,21 @@ function clampMinConfidence(value) {
     return number === null ? DEFAULT_MIN_CONFIDENCE : clamp(number, 0, 1);
 }
 
+/**
+ * The corruption method behind a character's stage (phase 5): the method id
+ * the corruption carries as its source, looked up in the shipped and chat
+ * methods (`options.methods` overrides them for tests). Null when the source
+ * is empty or unknown.
+ */
+export function corruptionMethodOf(state, character, options = {}) {
+    const source = character?.corruption?.source;
+    if (typeof source !== 'string' || source.length === 0) {
+        return null;
+    }
+    const methods = Array.isArray(options?.methods) ? options.methods : allMethods(state);
+    return methodById(methods, source);
+}
+
 function causeFor(type, evidence) {
     const lead = {
         death: 'Death recorded',
@@ -163,19 +180,22 @@ function makeRecord({
     evidence,
     options,
     continuityKey,
+    method = null,
 }) {
     const locationId = character.locationId ?? state?.scene?.locationId ?? null;
-    return {
+    // A corruption by a method names its owner, faction and what victims become.
+    const methodOwner = method && isObject(state?.characters?.[method.ownerId]) ? method.ownerId : null;
+    const record = {
         characterId: character.charId,
         badEndType: type,
         severity,
-        cause: causeFor(type, evidence),
+        cause: causeFor(type, method ? [...evidence, `claimed by ${method.name}`] : evidence),
         sourceCharacterId: typeof options?.sourceCharacterId === 'string'
             ? options.sourceCharacterId
-            : null,
+            : methodOwner,
         sourceFactionId: typeof options?.sourceFactionId === 'string'
             ? options.sourceFactionId
-            : null,
+            : (method?.factionId ?? null),
         turn: Number.isInteger(state?.meta?.turn) ? state.meta.turn : 0,
         date: state?.meta?.inGameDate ?? null,
         locationId,
@@ -184,6 +204,12 @@ function makeRecord({
         reversibility,
         evidence: evidence.slice(),
     };
+    if (method) {
+        record.methodId = method.id;
+        record.methodName = method.name;
+        record.becomes = { formKind: method.becomes.formKind, text: method.becomes.text };
+    }
+    return record;
 }
 
 /**
@@ -415,6 +441,7 @@ export function evaluateBadEndRecord({
                 evidence: [`corruption.stage=${corruptionStage}`],
                 options,
                 continuityKey,
+                method: corruptionMethodOf(state, character, options),
             }),
             ambiguous: null,
             skipped: null,
@@ -690,11 +717,26 @@ export function buildBadEndEpiloguePrompt({ state, record, settings = {} } = {})
         ].join(' '),
         candidates: safeJson(record ?? null),
     });
+    const method = typeof record?.methodId === 'string'
+        ? methodById(allMethods(state), record.methodId)
+        : null;
+    const methodSection = method
+        ? [
+            '## Corruption method',
+            `Name: ${method.name}`,
+            `How it works: ${method.how}`,
+            `What its victims become: ${method.becomes.text || method.becomes.formKind}`,
+            `Applied by: ${state?.characters?.[method.ownerId]?.displayName ?? method.ownerId}`,
+            'The epilogue shows the character claimed by this method and becoming what it makes.',
+            '',
+        ]
+        : [];
     const sections = [
         '',
         '## Recorded bad end',
         safeJson(record ?? null),
         '',
+        ...methodSection,
         '## Character',
         safeJson(character),
         '',

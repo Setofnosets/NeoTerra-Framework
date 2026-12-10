@@ -273,12 +273,15 @@ test('pushing a power spends that power\'s resource; corruption powers add corru
         attempt: { text: 'Lean on the dark', source: 'free', approach: null },
         adjudication: judged({ powersUsed: ['Dark Surge'], odds: 'desperate' }, allowed),
     });
-    const corruption = pushed.events.find((event) => event.path === 'corruption.progress');
-    assert.equal(corruption.value, custom.player.corruption.progress + 10);
+    // Corruption arrives through the roll-over event, not a raw progress set.
+    const corruption = pushed.events.find((event) => event.type === 'ADD_PLAYER_CORRUPTION');
+    assert.equal(corruption.amount, 10);
+    assert.equal(pushed.events.some((event) => event.path === 'corruption.progress'), false);
     assert.equal(pushed.events.some((event) => event.path === 'stamina.current'), false);
     assert.deepEqual(pushed.record.push, { resource: 'corruption', amount: 10 });
 
-    const gone = { ...custom, player: { ...custom.player, corruption: { ...custom.player.corruption, progress: 95 } } };
+    // A push that would reach the last stage is refused.
+    const gone = { ...custom, player: { ...custom.player, corruption: { ...custom.player.corruption, stage: 2, progress: 95 } } };
     const refused = previewCheck({ state: gone, encounter, adjudication: judged({ powersUsed: ['Dark Surge'] }, allowed), push: true });
     assert.equal(refused.canPush, false);
     assert.equal(refused.pushed, false);

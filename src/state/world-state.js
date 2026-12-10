@@ -97,6 +97,11 @@ function emptyCorruption() {
     return { stage: 0, source: null, progress: 0 };
 }
 
+/** Ascension (villain seasons): a meter of its own, separate from corruption. */
+function emptyAscension() {
+    return { progress: 0 };
+}
+
 export function createCustomPlayer({ displayName = 'The Player', personaNotes = '', locationId = null } = {}) {
     return {
         identity: 'custom',
@@ -128,6 +133,7 @@ export function createCustomPlayer({ displayName = 'The Player', personaNotes = 
         dislikes: [],
         relationships: [],
         corruption: emptyCorruption(),
+        ascension: emptyAscension(),
         lastUpdatedTurn: 0,
         notes: '',
     };
@@ -288,6 +294,7 @@ function seedCharacter(member, { isPlayer, season, profiles = null, formGroups =
         dislikes: activeOverlay?.dislikes ?? (Array.isArray(card?.dislikes) ? card.dislikes.slice() : []),
         relationships: [],
         corruption: emptyCorruption(),
+        ascension: emptyAscension(),
         lastUpdatedTurn: 0,
         notes: activeOverlay?.notes ?? card?.background ?? '',
         ...(formProfiles ? { formProfiles, profileFormId: member.formId, profileSource: 'card' } : {}),
@@ -920,6 +927,16 @@ function validateCharacter(errors, id, character, state) {
             max: 100,
         });
     }
+    if (character.ascension !== undefined) {
+        if (!isObject(character.ascension)) {
+            add(errors, `${path}.ascension`, 'must be an object');
+        } else {
+            requireNumber(errors, `${path}.ascension.progress`, character.ascension.progress, {
+                min: 0,
+                max: 100,
+            });
+        }
+    }
     for (const field of ['personality', 'speech']) {
         if (character[field] !== undefined) {
             requireString(errors, `${path}.${field}`, character[field], { nonEmpty: false });
@@ -1271,6 +1288,17 @@ function validateInner(state, errors) {
                     min: 0,
                 });
                 requireNumber(errors, 'player.corruption.progress', state.player.corruption.progress, {
+                    min: 0,
+                    max: 100,
+                });
+                requireNullableString(errors, 'player.corruption.source', state.player.corruption.source ?? null);
+            }
+        }
+        if (state.player.ascension !== undefined) {
+            if (!isObject(state.player.ascension)) {
+                add(errors, 'player.ascension', 'must be an object');
+            } else {
+                requireNumber(errors, 'player.ascension.progress', state.player.ascension.progress, {
                     min: 0,
                     max: 100,
                 });

@@ -189,6 +189,16 @@ export function buildHudView({
                 stage: sheet.corruption.stage,
                 progress: sheet.corruption.progress,
                 active: sheet.corruption.active,
+                word: sheet.corruption.word ?? null,
+                sourceName: sheet.corruption.sourceName ?? null,
+            }
+            : null,
+        ascension: sheet?.ascension
+            ? {
+                label: sheet.ascension.label,
+                progress: sheet.ascension.progress,
+                active: sheet.ascension.active,
+                full: sheet.ascension.full,
             }
             : null,
         threat: home.threat,
@@ -258,10 +268,28 @@ function renderCorruption(corruption) {
     <div class="neoterra-hud-corruption" data-neoterra-hud-corruption="${corruption.active ? 'true' : 'false'}">
         <div class="neoterra-hud-meter-head">
             <span>${escapeHtml(corruption.label)}</span>
-            <span>${escapeHtml(corruption.stage)}</span>
+            <span>${escapeHtml(corruption.word ?? corruption.stage)}</span>
         </div>
         <div class="neoterra-hud-meter-track" role="meter" aria-valuemin="0" aria-valuemax="100"
             aria-valuenow="${percent}" aria-label="${escapeHtml(corruption.label)}">
+            <span class="neoterra-hud-meter-fill neoterra-hud-corruption-fill" style="width:${percent}%"></span>
+        </div>
+    </div>`;
+}
+
+function renderAscension(ascension) {
+    if (!ascension) {
+        return '';
+    }
+    const percent = clamp(ascension.progress, 0, 100);
+    return `
+    <div class="neoterra-hud-corruption neoterra-hud-ascension" data-neoterra-hud-ascension="${ascension.active ? 'true' : 'false'}">
+        <div class="neoterra-hud-meter-head">
+            <span>${escapeHtml(ascension.label)}</span>
+            <span>${ascension.full ? 'complete' : ''}</span>
+        </div>
+        <div class="neoterra-hud-meter-track" role="meter" aria-valuemin="0" aria-valuemax="100"
+            aria-valuenow="${percent}" aria-label="${escapeHtml(ascension.label)}">
             <span class="neoterra-hud-meter-fill neoterra-hud-corruption-fill" style="width:${percent}%"></span>
         </div>
     </div>`;
@@ -410,7 +438,7 @@ export function renderHudMarkup(view, { mode = 'rail' } = {}) {
             <button type="button" class="neoterra-hud-section neoterra-hud-link" data-neoterra-hud-action="player"
                 aria-label="Condition: open the player sheet">
                 <h4>Condition</h4>
-                <div class="neoterra-hud-meters">${view.resources.map(renderMeter).join('')}${renderCorruption(view.corruption)}</div>
+                <div class="neoterra-hud-meters">${view.resources.map(renderMeter).join('')}${renderCorruption(view.corruption)}${renderAscension(view.ascension)}</div>
                 ${(view.injuries ?? []).length > 0
         ? `<p class="neoterra-hud-injuries">Injured: ${escapeHtml(view.injuries.join(', '))}</p>`
         : ''}

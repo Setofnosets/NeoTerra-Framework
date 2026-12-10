@@ -64,7 +64,8 @@ import { loadFormGroups, loadFormRules } from '../data/forms.js';
 import { knightFormsFor, knightKindOf } from '../data/knights.js';
 import { loadLocations } from '../data/locations.js';
 import { loadProfiles } from '../data/profiles.js';
-import { closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { backfillPlayerCorruptionSource, closeLegacyFight, refreshCanonPowers } from '../state/migrations.js';
+import { loadShippedMethods } from '../data/methods.js';
 import { loadDistricts } from '../data/map.js';
 import { createWorldBookAdapter } from '../context/worldbook.js';
 import {
@@ -3010,6 +3011,32 @@ async function refreshStoredPowers(store, chatId) {
     }
 }
 
+/**
+ * An older chat whose player is already corrupted gets the season's main
+ * method as the source (phase 5, O1). Needs the shipped methods, so it runs
+ * once they have loaded; with none it changes nothing.
+ */
+const corruptionSourceFilled = new Set();
+async function backfillStoredCorruptionSource(store, chatId) {
+    if (!store?.get || corruptionSourceFilled.has(chatId)) {
+        return;
+    }
+    corruptionSourceFilled.add(chatId);
+    try {
+        const shipped = await loadShippedMethods();
+        if (interactionRuntime?.store !== store) {
+            return;
+        }
+        const result = backfillPlayerCorruptionSource(store.get(), shipped);
+        if (result.changed) {
+            store.replace(result.state);
+            logger.debug('Gave the player\'s corruption its source method');
+        }
+    } catch (error) {
+        logger.debug('Could not fill the corruption source', error);
+    }
+}
+
 /** A fight left open by an older version is closed on load, with a Journal note. */
 function closeOldFight(store) {
     try {
@@ -3331,6 +3358,11 @@ function withContinuationGoalInference(flow, { store = null, season = null, cont
         runGoals(result?.characterId ?? options?.characterId ?? null);
         return result;
     };
+    wrapper.continueAsConvertedSelf = (options = {}) => {
+        const result = flow.continueAsConvertedSelf(options);
+        runGoals(result?.characterId ?? options?.characterId ?? null);
+        return result;
+    };
     wrapper.continueAsSomeoneElse = (options = {}) => {
         const result = flow.continueAsSomeoneElse(options);
         if (result?.identity === 'canon') {
@@ -3480,6 +3512,7 @@ function buildInteractionRuntime(context) {
     });
     closeOldFight(store);
     void refreshStoredPowers(store, chatId);
+    void backfillStoredCorruptionSource(store, chatId);
     interactionRuntime = {
         chatId,
         store,

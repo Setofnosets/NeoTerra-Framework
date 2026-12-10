@@ -12,6 +12,7 @@
 
 import { applyWorldEvent } from '../state/reducer.js';
 import { resourceLabels } from './resource-labels.js';
+import { corruptionView } from '../flows/player-corruption.js';
 import { buildFormIndex, isLegalTransform } from '../data/forms.js';
 import { findFormSection, splitListText } from '../data/card-profile.js';
 import { abilityItems, abilitySummaryLines } from '../data/card-facets.js';
@@ -943,6 +944,9 @@ function buildDetail({
             stage: Number(character?.corruption?.stage ?? 0),
             progress: clamp(Number(character?.corruption?.progress ?? 0), 0, 100),
             source: character?.corruption?.source ?? null,
+            // The source method's name and stage word (phase 5).
+            sourceName: corruptionView(state, null, character ?? {}).sourceName,
+            word: corruptionView(state, null, character ?? {}).word,
         },
         profile: {
             aliases: asArray(character?.aliases).length > 0
@@ -1620,8 +1624,8 @@ function renderDetail(detail, state) {
             </section>
             <section class="neoterra-codex-section">
                 <h5>Corruption</h5>
-                <p>Stage ${detail.corruption.stage} — ${detail.corruption.progress}%</p>
-                <p class="neoterra-hint">Source: ${escapeCodexHtml(detail.corruption.source ?? 'none')}</p>
+                <p>${escapeCodexHtml(detail.corruption.word)} — stage ${detail.corruption.stage} — ${detail.corruption.progress}%</p>
+                <p class="neoterra-hint">Source: ${escapeCodexHtml(detail.corruption.sourceName ?? detail.corruption.source ?? 'none')}</p>
             </section>
             <section class="neoterra-codex-section">
                 <h5>Agenda</h5>

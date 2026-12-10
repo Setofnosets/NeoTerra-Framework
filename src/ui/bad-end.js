@@ -56,6 +56,7 @@ export function buildBadEndView({ state, characterId = null, settings = {} } = {
         ? listContinuationOptionsFor({ state, characterId: id, settings })
         : {
             self: { available: false },
+            converted: { available: false, methodId: null, methodName: null },
             other: { available: true, characters: [], custom: { available: true } },
             end: { available: true },
         };
@@ -85,6 +86,8 @@ export function buildBadEndView({ state, characterId = null, settings = {} } = {
                 reversedTurn: record.reversedTurn ?? null,
                 reversalReason: record.reversalReason ?? null,
                 restoredStatus: record.restoredStatus ?? null,
+                methodId: record.methodId ?? null,
+                methodName: record.methodName ?? null,
             }
             : null,
         epilogueText: record?.epilogueText ?? '',
@@ -130,11 +133,17 @@ export function renderBadEndMarkup(view) {
             ? '<p class="neoterra-hint">Dead continuation is enabled in settings.</p>'
             : '<p class="neoterra-hint">Dead continuation is disabled in settings.</p>')
         : '';
-    const selfButton = view.options?.self?.available
-        ? `<button type="button" class="menu_button" data-neoterra-bad-end-choice="self">
+    // A corruption bad end by a method continues as the converted self (phase 5).
+    const selfButton = view.options?.converted?.available
+        ? `<button type="button" class="menu_button" data-neoterra-bad-end-choice="converted"
+                title="Switch to ${escapeHtml(view.options.converted.methodName ?? 'their')} side">
+                Continue as your converted self
+            </button>`
+        : (view.options?.self?.available
+            ? `<button type="button" class="menu_button" data-neoterra-bad-end-choice="self">
                 Continue as ${escapeHtml(view.displayName)}
             </button>`
-        : '';
+            : '');
     const otherButton = view.options?.other?.available
         ? `<button type="button" class="menu_button" data-neoterra-bad-end-choice="other">
                 Continue as someone else
@@ -231,6 +240,9 @@ export function mountBadEndPanel({ root, store, flow } = {}) {
             if (choice === 'self') {
                 await flow.continueAsBadEnded({ characterId });
                 state.status = 'Continuing as the bad-ended character.';
+            } else if (choice === 'converted') {
+                await flow.continueAsConvertedSelf({ characterId });
+                state.status = 'Continuing as your converted self.';
             } else if (choice === 'other') {
                 const select = root.querySelector('[data-neoterra-bad-end-target]');
                 const value = select?.value ?? 'custom';

@@ -15,6 +15,8 @@ import { applyWorldEvents } from '../state/reducer.js';
 import { cloneWorldState, validateWorldState } from '../state/world-state.js';
 import { playerRole } from '../core/attempt-contract.js';
 import { FIGHT_ROUND_CAP } from '../flows/action-check.js';
+import { methodsInPlay } from '../data/methods.js';
+import { conversionOfferForCapture, defeatCorruptionPlan } from '../flows/player-corruption.js';
 
 const SERIOUS_SUFFIX = ' (serious)';
 
@@ -24,6 +26,20 @@ function isObject(value) {
 
 function failure(reason, message) {
     return { ok: false, reason, message: message ?? reason };
+}
+
+/**
+ * A capture by a converter after a lost fight offers the player a conversion.
+ * Returns the offer (`{ characterId, methodId, ownerId }`) or null.
+ */
+function captureOffer(state) {
+    const offer = conversionOfferForCapture(state, methodsInPlay(state));
+    if (offer) {
+        // phase5-wire: queueConversionOffer(state, offer)
+        // Step 2 adds `queueConversionOffer` in `src/flows/corruption.js`; the
+        // merge connects it here. Until then the offer only rides on the result.
+    }
+    return offer;
 }
 
 function logWarning(log, message, error) {
@@ -324,6 +340,7 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
             const patch = isObject(checkResult.combatPatch) ? checkResult.combatPatch : null;
             let started = false;
             let ended = false;
+            let conversionOffer = null;
             if (isObject(next.scene?.combat)) {
                 if (patch) {
                     next = {
@@ -354,6 +371,7 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
                     extra: { result },
                 });
                 ended = true;
+                conversionOffer = result === 'defeat' ? captureOffer(next) : null;
             }
             const validation = validateWorldState(next);
             if (!validation.ok) {
@@ -369,6 +387,7 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
                 endReason: ended ? (fight.endReason ?? 'ended') : null,
                 result: ended ? (fight.result ?? null) : null,
                 combat: store.get().scene?.combat ?? null,
+                ...(conversionOffer ? { conversionOffer } : {}),
             };
         } catch (error) {
             logWarning(log, 'Combat attempt rejected; state unchanged', error);
@@ -388,12 +407,17 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
             return failure('unknown-actor', `"${String(actorId)}" is not a participant`);
         }
         try {
+            // Yielding to a converter's side leaves its mark (phase 5, M7).
+            const player = actorId === defaultActorId(state);
+            const plan = player
+                ? defeatCorruptionPlan({ state, combat, methods: methodsInPlay(state) })
+                : null;
             let next = applyWorldEvents(state, [{
                 type: 'ADD_EVENT',
                 summary: `${characterName(state, actorId)} yields, ending the conflict.`,
                 actors: [actorId].filter((id) => Boolean(state.characters?.[id])),
                 tags: ['combat', 'surrender'],
-            }]);
+            }, ...(plan ? plan.events : [])]);
             if (state.player?.identity === 'canon'
                 && actorId === state.player.characterId
                 && state.characters?.[actorId]) {
@@ -409,7 +433,14 @@ export function createCombatFlow({ store, getSettings = null, now = Date.now, lo
                 extra: { lastAction: 'surrender', result: 'defeat' },
             });
             store.replace(next);
-            return { ok: true, ended: true, endReason: 'surrender', state: store.get() };
+            const conversionOffer = captureOffer(next);
+            return {
+                ok: true,
+                ended: true,
+                endReason: 'surrender',
+                state: store.get(),
+                ...(conversionOffer ? { conversionOffer } : {}),
+            };
         } catch (error) {
             logWarning(log, 'Combat surrender rejected; state unchanged', error);
             return failure('rejected', error?.message ?? String(error));

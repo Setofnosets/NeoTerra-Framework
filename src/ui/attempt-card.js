@@ -48,6 +48,7 @@ export const PUSH_WORDS = Object.freeze({
     stamina: 'costs stamina',
     willpower: 'costs willpower',
     corruption: 'feeds your corruption',
+    ascension: 'feeds your ascension',
 });
 
 /** The encounter chips, in display order. */
@@ -300,7 +301,8 @@ export function buildPushView(preview) {
     if (preview.label === 'likely' && preview.pushed !== true) {
         return hidden;
     }
-    const words = PUSH_WORDS[preview.push.resource] ?? 'costs something';
+    // Villain seasons feed Ascension instead of corruption (phase 5, M8).
+    const words = PUSH_WORDS[preview.pushMeter ?? preview.push.resource] ?? 'costs something';
     const active = preview.pushed === true;
     const enabled = active || preview.canPush === true;
     return {
