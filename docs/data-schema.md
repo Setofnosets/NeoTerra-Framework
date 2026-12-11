@@ -182,6 +182,16 @@ fields at all; seeding guessed traits from `personality`/`speech` and left
 Skills are still empty for 21 cards and traits for 19 (mostly cards whose
 `Abilities:` block is missing or describe a normal human). The optional
 enricher (plan step 7) exists for that gap but stays off by default.
+- `corruptionMethod` is the `Corruption Method:` section (how this character
+  converts the people they defeat). It is card prose; the playable rules for a
+  method still live in `data/corruption/methods.json`.
+- `relationships` holds named ties: `Relationship with X`, `History with X`,
+  `Rivalry with X`, and `Dynamic with X` become `{ with, label, text }`.
+- `counters` holds matchup sections whose label ends in `Countermeasures` or
+  `Counters` (for example `Draconic Countermeasures`) as `{ label, text }`.
+  `Weaknesses`, `Main Weaknesses/Counters`, and `Weaknesses/Counters` map to
+  `weakness`.
+- The card's closing `]` is stripped from the last section.
 - `sensitive` keeps NSFW-labelled sections (`Sexual Information`,
   `Sexual Preference`, `Sexual Personality`, `Kink`) verbatim so the content
   gate, not the parser, decides visibility.

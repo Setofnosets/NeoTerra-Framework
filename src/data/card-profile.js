@@ -385,10 +385,15 @@ function collectSections(text) {
         const next = matches[index + 1];
         const start = (match.index ?? 0) + match[0].length;
         const end = next ? next.index : text.length;
+        let body = text.slice(start, end).trim();
+        if (!next) {
+            // The last section carries the card's closing `]`.
+            body = body.replace(/\]\s*$/, '').trim();
+        }
         sections.push({
             rawLabel: match[1].trim(),
             normalizedLabel: normalizeLabel(match[1]),
-            body: text.slice(start, end).trim(),
+            body,
         });
     }
     return sections;

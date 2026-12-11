@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neo Terra Character Creator</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #0e0f17;
+    --panel: #161826;
+    --panel-2: #1d2032;
+    --line: #2b2f47;
+    --text: #e7e8f2;
+    --muted: #9298b5;
+    --accent: #8f7bff;
+    --accent-2: #39d0c8;
+    --warn: #f3b74f;
+    --error: #ff6b7d;
+    --radius: 10px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+header.top {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5;
+}
+header.top h1 { font-size: 16px; margin: 0 12px 0 0; letter-spacing: .02em; }
+header.top h1 span { color: var(--accent); }
+#status { margin-left: auto; color: var(--muted); font-size: 12px; }
+main { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 0.9fr); height: calc(100vh - 53px); }
+#sidebar, #editor, #preview { overflow-y: auto; padding: 16px; }
+#sidebar { border-right: 1px solid var(--line); background: var(--panel); }
+#preview { border-left: 1px solid var(--line); background: var(--panel); }
+button, .file-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap;
+}
+button:hover, .file-btn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.link-btn { background: none; border: none; color: var(--accent-2); padding: 0 4px; font-size: 12px; }
+.link-btn.danger { color: var(--error); }
+input[type=text], input[type=password], select, textarea {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 9px; font: inherit;
+}
+textarea { resize: vertical; line-height: 1.45; min-height: 38px; }
+textarea::placeholder, input::placeholder { color: #5d6283; }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+label { display: block; color: var(--muted); font-size: 12px; }
+label > input, label > select { margin-top: 4px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
+.group h2 { margin: 0 0 6px; font-size: 18px; }
+.group h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-2); }
+.group-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.group-head h3 { margin: 0; }
+.help { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.field { margin-bottom: 12px; }
+.field-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.field-head label { color: var(--text); font-size: 13px; font-weight: 600; }
+.field.sensitive .field-head label::after { content: " · NSFW"; color: var(--muted); font-weight: 400; }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; }
+.badge.inherit { background: #22263d; color: var(--muted); }
+.badge.changed { background: #3a2f12; color: var(--warn); }
+.ai-btn { margin-left: auto; padding: 2px 8px; font-size: 12px; }
+.list-item { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 10px; }
+.list-item textarea { margin-top: 6px; }
+.check { display: flex; gap: 6px; align-items: center; color: var(--muted); margin-bottom: 6px; white-space: nowrap; }
+.check input { width: auto; }
+.identity { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+.portrait { width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(135deg, #2b1f6b, #0f4a55); display: grid; place-items: center; overflow: hidden; font-weight: 700; }
+.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.char-name { font-weight: 700; }
+.char-code { color: var(--muted); font-size: 12px; }
+.layers { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.nav-item { text-align: left; display: flex; flex-direction: column; padding: 8px 10px; background: transparent; border-color: transparent; white-space: normal; }
+.nav-item.nested { margin-left: 14px; border-left: 2px solid var(--line); border-radius: 0 8px 8px 0; }
+.nav-item.active { background: var(--panel-2); border-color: var(--accent); }
+.nav-title { font-weight: 600; }
+.nav-sub { color: var(--muted); font-size: 11px; }
+.add-block label { margin-bottom: 12px; }
+.add-block .row, .add-block .stack { margin-top: 4px; }
+.stack { display: grid; gap: 6px; }
+.add-block select { min-width: 0; }
+.portrait-row { margin-top: 12px; }
+.preview-head label { margin-bottom: 10px; }
+.file-info { font-size: 12px; margin-bottom: 10px; display: grid; gap: 4px; }
+.muted { color: var(--muted); }
+.export-row { flex-wrap: wrap; margin-bottom: 12px; }
+.issues { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.issues li { background: var(--panel-2); border-radius: 8px; padding: 7px 10px; font-size: 12px; border-left: 3px solid var(--muted); }
+.issues li.error { border-left-color: var(--error); }
+.issues li.warn { border-left-color: var(--warn); }
+.issues li.ok { border-left-color: var(--accent-2); }
+h4 { margin: 14px 0 6px; font-size: 13px; }
+pre.desc { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.5; margin: 0; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: min(460px, 92vw); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog h2 { margin: 0 0 12px; font-size: 16px; }
+dialog label { margin-bottom: 10px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 14px 0 0; flex-wrap: wrap; }
+#ai-note-wrap { display: flex; align-items: center; gap: 6px; flex: 1; max-width: 420px; }
+#ai-note-wrap[hidden] { display: none; }
+@media (max-width: 1100px) {
+    main { grid-template-columns: 220px 1fr; height: auto; }
+    #preview { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header class="top">
+    <h1>Neo Terra <span>Character Creator</span></h1>
+    <button type="button" id="new-btn">New</button>
+    <label class="file-btn">Open project…<input type="file" id="open-input" accept=".json,application/json" hidden></label>
+    <button type="button" id="save-btn">Save project</button>
+    <label class="file-btn">Import card…<input type="file" id="import-input" accept=".json,.png,application/json,image/png" hidden></label>
+    <button type="button" id="ai-btn">AI settings</button>
+    <div id="ai-note-wrap" hidden><input type="text" id="ai-note" placeholder="Optional note for ✨ Draft, e.g. make her colder"></div>
+    <span id="status">Autosaves in this browser</span>
+</header>
+<main>
+    <aside id="sidebar"></aside>
+    <section id="editor"></section>
+    <aside id="preview"></aside>
+</main>
+
+<dialog id="confirm-dialog">
+    <form method="dialog">
+        <p id="confirm-text"></p>
+        <menu><button value="">Cancel</button><button value="yes" class="primary">Continue</button></menu>
+    </form>
+</dialog>
+
+<dialog id="import-dialog">
+    <form method="dialog">
+        <h2 id="import-title">Import card</h2>
+        <p class="help">Start a new character from this card, or add it to the current one as a season version or a form. Season versions and forms keep only what differs.</p>
+        <label>Season<select id="import-season"></select></label>
+        <label>Form kind (for "Add as form")<select id="import-form-kind"></select></label>
+        <menu>
+            <button value="">Cancel</button>
+            <button value="form">Add as form</button>
+            <button value="season">Add as season version</button>
+            <button value="base" class="primary">New character from card</button>
+        </menu>
+    </form>
+</dialog>
+
+<dialog id="ai-dialog">
+    <form method="dialog">
+        <h2>AI drafting (optional)</h2>
+        <p class="help">Adds a ✨ Draft button to each section. Requests go straight from this page to the provider you choose. The key stays in this browser.</p>
+        <label>Provider<select id="ai-provider"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI-compatible (OpenAI, OpenRouter, NanoGPT, local…)</option></select></label>
+        <label>Base URL (blank for the provider default)<input type="text" id="ai-base" placeholder="https://api.anthropic.com or https://…/v1"></label>
+        <label>API key<input type="password" id="ai-key" autocomplete="off"></label>
+        <label>Model<input type="text" id="ai-model" placeholder="claude-sonnet-5-5"></label>
+        <label class="check"><input type="checkbox" id="ai-remember"> Remember the key on this computer (otherwise it is forgotten when the tab closes)</label>
+        <menu><button value="">Cancel</button><button value="save" class="primary">Save</button></menu>
+    </form>
+</dialog>
+
+<script type="application/json" id="nt-data">/*__DATA__*/</script>
+<script type="module">
+/*__CORE__*/
+/*__APP__*/
+</script>
+</body>
+</html>
