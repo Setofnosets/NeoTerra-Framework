@@ -199,3 +199,33 @@ test('profiles are JSON-serialisable and deterministic', () => {
     assert.deepEqual(first, second);
     assert.deepEqual(JSON.parse(JSON.stringify(first)), first);
 });
+
+test('reads corruption method, named relationships and counter sections as fields', () => {
+    const profile = parseCardProfile({
+        data: {
+            name: 'Bai Laohu',
+            description: [
+                '[{{char}} is Bai Laohu, a supervillainess known as Ivory Empress.',
+                '',
+                'Abilities: Aerokinesis.',
+                '',
+                'Draconic Countermeasures: Her wind disrupts dragon flight.',
+                '',
+                'Relationship with Crimson Crush: Calls her "little dragon".',
+                '',
+                'History with Vaiva: Old rivals.',
+                '',
+                'Main Weaknesses/Counters: Overwhelming flame.',
+                '',
+                'Corruption Method: A roar that compels the defeated to kneel.',
+                '',
+                'Likes: Tea.]',
+            ].join('\n'),
+        },
+    });
+    assert.equal(profile.corruptionMethod, 'A roar that compels the defeated to kneel.');
+    assert.deepEqual(profile.relationships.map((entry) => entry.with), ['Crimson Crush', 'Vaiva']);
+    assert.deepEqual(profile.counters, [{ label: 'Draconic Countermeasures', text: 'Her wind disrupts dragon flight.' }]);
+    assert.equal(profile.weakness, 'Overwhelming flame.');
+    assert.deepEqual(profile.extras, []);
+});

@@ -87,8 +87,9 @@ const FIELD_LABELS = Object.freeze({
     occupation: ['Occupation'],
     faction: ['Faction'],
     gear: ['Gear', 'Special Weapon'],
-    weakness: ['Weakness'],
+    weakness: ['Weakness', 'Weaknesses', 'Main Weaknesses/Counters', 'Weaknesses/Counters', 'Main Weakness'],
     combatStyle: ['Combat Style', 'Fighting Style'],
+    corruptionMethod: ['Corruption Method', 'Corruption Methods', 'Method of Corruption'],
 });
 
 const SENSITIVE_LABELS = Object.freeze([
@@ -350,6 +351,16 @@ function classifyLabel(rawLabel) {
     if (formMatch) {
         return { form: formMatch[1].trim().replace(/\s+/g, ' ') };
     }
+    // `Relationship with Crimson Crush` / `History with Vaiva`: a named tie.
+    const tieMatch = label.match(/^(?:relationship|relationships|history|rivalry|dynamic)\s+with\s+(.+)$/i);
+    if (tieMatch) {
+        return { relationship: tieMatch[1].trim().replace(/\s+/g, ' ') };
+    }
+    // `Draconic Countermeasures` / `Counters`: how this character answers a
+    // specific kind of opponent.
+    if (/(?:^|\s)(?:countermeasures?|counters?)$/i.test(label)) {
+        return { counter: true };
+    }
     if (/^.+['\u2019]s personality$/i.test(label)) {
         return { key: 'personality' };
     }
@@ -418,6 +429,8 @@ function collectFields(sections) {
     const forms = {};
     const sensitive = [];
     const extras = [];
+    const relationships = [];
+    const counters = [];
 
     for (const section of sections) {
         const classified = classifyLabel(section.rawLabel);
@@ -432,6 +445,14 @@ function collectFields(sections) {
             (fields[classified.key] ??= []).push(section);
             continue;
         }
+        if (classified.relationship) {
+            relationships.push({ with: classified.relationship, label: section.rawLabel, text: section.body });
+            continue;
+        }
+        if (classified.counter) {
+            counters.push({ label: section.rawLabel, text: section.body });
+            continue;
+        }
         // Alias labels are registry/profile metadata derived by `parseAliases`
         // from the whole description; they are never prose for the card block.
         if (classified.alias) {
@@ -444,11 +465,11 @@ function collectFields(sections) {
         extras.push({ label: section.rawLabel, text: section.body });
     }
 
-    return { fields, forms, sensitive, extras };
+    return { fields, forms, sensitive, extras, relationships, counters };
 }
 
 function buildProfile({ sections, name, source, description = '' }) {
-    const { fields, forms, sensitive, extras } = collectFields(sections);
+    const { fields, forms, sensitive, extras, relationships, counters } = collectFields(sections);
     const quotes = [];
     const descriptive = {};
     for (const key of DESCRIPTIVE_KEYS) {
@@ -500,6 +521,11 @@ function buildProfile({ sections, name, source, description = '' }) {
         combatStyle: pickSection(fields, 'combatStyle'),
         gear: pickSection(fields, 'gear'),
         weakness: pickSection(fields, 'weakness'),
+        corruptionMethod: pickSection(fields, 'corruptionMethod'),
+        // Named ties (`Relationship with X`, `History with X`).
+        relationships,
+        // Matchup sections (`Draconic Countermeasures`).
+        counters,
         // Spoken lines lifted out of the descriptive fields: voice samples.
         quotes,
         sensitive,

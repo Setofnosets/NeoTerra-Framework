@@ -706,6 +706,13 @@ export function gateCardProfile(card, { settings = {}, characterId = null, isPla
         combatStyle: text(card.combatStyle),
         gear: text(card.gear),
         weakness: text(card.weakness),
+        corruptionMethod: text(card.corruptionMethod),
+        relationships: asArray(card.relationships)
+            .map((section) => ({ with: section?.with ?? '', label: section?.label ?? '', text: text(section?.text) }))
+            .filter((section) => section.text.trim().length > 0),
+        counters: asArray(card.counters)
+            .map((section) => ({ label: section?.label ?? '', text: text(section?.text) }))
+            .filter((section) => section.text.trim().length > 0),
         likes: gateList(card.likes, settings, context),
         dislikes: gateList(card.dislikes, settings, context),
         goals: gateList(card.goals, settings, context),
@@ -1014,6 +1021,9 @@ function buildDetail({
             combatStyle: card?.combatStyle ?? '',
             gear: card?.gear ?? '',
             weakness: card?.weakness ?? '',
+            corruptionMethod: card?.corruptionMethod ?? '',
+            relationships: card?.relationships ?? [],
+            counters: card?.counters ?? [],
             sensitive: card?.sensitive ?? [],
             extras: card?.extras ?? [],
             forms: card?.forms ?? {},
@@ -1529,7 +1539,10 @@ function renderCardProfile(card, detail) {
         ['Combat style', card.combatStyle],
         ['Gear', card.gear],
         ['Weakness', card.weakness],
-    ].map(([label, value]) => cardRow(label, value)).join('');
+        ['Corruption method', card.corruptionMethod],
+    ].map(([label, value]) => cardRow(label, value)).join('')
+        + asArray(card.relationships).map((entry) => cardRow(entry.label || `Relationship with ${entry.with}`, entry.text)).join('')
+        + asArray(card.counters).map((entry) => cardRow(entry.label, entry.text)).join('');
     const extras = asArray(card.extras).map((entry) => cardRow(entry.label, entry.text)).join('');
     const sensitive = asArray(card.sensitive).map((entry) => cardRow(entry.label, entry.text)).join('');
     const formBody = findFormSection(card, detail.form?.label);
